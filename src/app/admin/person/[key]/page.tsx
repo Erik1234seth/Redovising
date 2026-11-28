@@ -49,7 +49,10 @@ const TABS = [
 
 type Tab = (typeof TABS)[number]['id'];
 
-/** Flikarna som ligger i Bokföring-menyn i stället för på raden. */
+/**
+ * Bokföringens flikar har ingen knapp i personkortet — Flöde är huvudvägen.
+ * De nås bara med en länk som pekar ut fliken, t.ex. #inlamning från kalendern.
+ */
 const BOKFORING: Tab[] = ['underlag', 'transaktioner', 'verifikationer', 'huvudbok', 'rapporter', 'inlamning'];
 
 export default function PersonPage() {
@@ -83,8 +86,6 @@ export default function PersonPage() {
   const [savingEmail, setSavingEmail] = useState(false);
   const [messaging, setMessaging] = useState(false);
   const [tab, setTab] = useState<Tab>('kontext');
-  const [menyOppen, setMenyOppen] = useState(false);
-  const bokforingMeny = useRef<HTMLDivElement>(null);
   const [uploading, setUploading] = useState<string | null>(null);
   const [dragging, setDragging] = useState(false);
   // Radera kräver två klick: första visar "Ja, radera", andra raderar på riktigt
@@ -121,16 +122,6 @@ export default function PersonPage() {
   }, [rawKey]);
 
   useEffect(load, [load]);
-
-  // Bokföring-menyn stängs när man klickar någon annanstans
-  useEffect(() => {
-    if (!menyOppen) return;
-    const stang = (e: MouseEvent) => {
-      if (!bokforingMeny.current?.contains(e.target as Node)) setMenyOppen(false);
-    };
-    document.addEventListener('mousedown', stang);
-    return () => document.removeEventListener('mousedown', stang);
-  }, [menyOppen]);
 
   // Länkar utifrån pekar ut en flik med #verifikationer
   useEffect(() => {
@@ -840,40 +831,6 @@ export default function PersonPage() {
               </button>
             );
           })}
-
-          {/* Bokföringens fyra steg i en meny — som egna flikar tog de upp hela raden */}
-          <div className="relative" ref={bokforingMeny}>
-            <button
-              onClick={() => setMenyOppen((o) => !o)}
-              aria-expanded={menyOppen}
-              aria-current={BOKFORING.includes(tab) ? 'true' : undefined}
-              className={`flex items-center gap-1.5 px-4 sm:px-5 py-3 text-xs font-semibold uppercase tracking-widest whitespace-nowrap border-b-2 -mb-px transition ${
-                BOKFORING.includes(tab)
-                  ? 'border-blue-500 text-blue-700'
-                  : 'border-transparent text-slate-500 hover:text-slate-700'
-              }`}
-            >
-              {BOKFORING.includes(tab) ? TABS.find((t) => t.id === tab)?.label : 'Bokföring'}
-              {BOKFORING.includes(tab) && markenFor(tab)}
-              <span className={`text-[9px] transition ${menyOppen ? 'rotate-180' : ''}`}>▼</span>
-            </button>
-            {menyOppen && (
-              <div className="absolute left-0 top-full mt-1 z-20 min-w-[200px] bg-white border border-slate-200 rounded-lg shadow-xl py-1">
-                {TABS.filter((t) => BOKFORING.includes(t.id)).map((t) => (
-                  <button
-                    key={t.id}
-                    onClick={() => { selectTab(t.id); setMenyOppen(false); }}
-                    className={`w-full flex items-center justify-between gap-3 px-4 py-2 text-xs font-semibold uppercase tracking-widest text-left transition ${
-                      tab === t.id ? 'text-blue-700 bg-slate-50' : 'text-slate-600 hover:text-slate-800 hover:bg-slate-50'
-                    }`}
-                  >
-                    {t.label}
-                    <span className="flex items-center gap-1.5">{markenFor(t.id)}</span>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
         </div>
 
         <div className="p-6">
