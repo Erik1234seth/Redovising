@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { isSieFile, tolkaSie, type SieResultat } from './parse';
+import { mappaKonto } from './konto-mappning';
 
 /**
  * Ingående balanser ur kundens SIE-filer, till NE-bilagan.
@@ -35,7 +36,11 @@ export function ibPerAr(sie: SieResultat): SparadIb[] {
     const rader = sie.ingaendeBalans.filter((ib) => ib.rar === rar.id);
     if (!rader.length) return [];
     const saldon: Record<string, number> = {};
-    for (const r of rader) saldon[r.konto] = Math.round(((saldon[r.konto] ?? 0) + r.belopp) * 100) / 100;
+    // Samma kontobyte som verifikationerna får vid importen
+    for (const r of rader) {
+      const konto = mappaKonto(r.konto)?.konto ?? r.konto;
+      saldon[konto] = Math.round(((saldon[konto] ?? 0) + r.belopp) * 100) / 100;
+    }
     return [{ start: rar.start, slut: rar.slut, saldon }];
   });
 }

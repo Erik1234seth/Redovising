@@ -1,6 +1,7 @@
 import { randomUUID } from 'crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { isSieFile, tolkaSie } from './parse';
+import { mappaKonto, type KontoByte } from './konto-mappning';
 
 /**
  * Lägger in verifikationerna ur ett SIE-underlag i kundens verifikationer.
@@ -27,6 +28,8 @@ const asDate = (value: string) => (/^\d{4}-\d{2}-\d{2}$/.test(value) ? value : n
 export interface SieImportResult {
   inlagda: number;
   dubbletter: number;
+  /** Konton som bytts enligt BAS-mappningen — sparas på underlaget. */
+  kontobyten?: KontoByte[];
   /** Tolkningens varningar och det som inte gick att lägga in rent — sparas på underlaget. */
   varningar?: string[];
   fel?: string;
@@ -53,6 +56,7 @@ export async function importSieUnderlag(supabase: SupabaseClient, underlagId: st
     verifikationer_dubbletter: result.dubbletter,
     verifikationer_fel: result.fel ?? null,
     varningar: result.varningar?.length ? result.varningar : null,
+    konto_mappning: result.kontobyten?.length ? result.kontobyten : null,
   }).eq('id', row.id);
 
   return result;
@@ -128,19 +132,33 @@ async function importRow(
     orgnr: orgnr || null,
   }));
 
-  const rader = fresh.flatMap((v, i) => v.transaktioner.map((t, radnr) => ({
-    verifikation_id: vers[i].id,
-    radnr,
-    konto: t.konto,
-    kontonamn: t.kontonamn || null,
-    belopp: t.belopp,
-    datum: asDate(t.datum),
-    text: t.text || null,
-    objekt: t.objekt,
-    kvantitet: Number.isFinite(t.kvantitet) ? t.kvantitet : null,
-    borttagen: t.borttagen,
-    tillagd: t.tillagd,
-  })));
+  // Kontona förs över till vår K1-kontoplan direkt — verifikationerna ändras
+  // på plats, inga rättelseverifikationer. Vad som bytts sparas på underlaget,
+  // räknat på hela filen så att det stämmer även när en fil körs om.
+  const byten = new Map<string, KontoByte>();
+  for (const t of sie.verifikationer.flatMap((v) => v.transaktioner)) {
+    const ny = mappaKonto(t.konto);
+    if (!ny) continue;
+    const b = byten.get(t.konto) ?? { fran: t.konto, till: ny.konto, namn: ny.namn, rader: 0 };
+    b.rader++;
+    byten.set(t.konto, b);
+  }
+  const rader = fresh.flatMap((v, i) => v.transaktioner.map((t, radnr) => {
+    const ny = mappaKonto(t.konto);
+    return {
+      verifikation_id: vers[i].id,
+      radnr,
+      konto: ny?.konto ?? t.konto,
+      kontonamn: ny?.namn ?? (t.kontonamn || null),
+      belopp: t.belopp,
+      datum: asDate(t.datum),
+      text: t.text || null,
+      objekt: t.objekt,
+      kvantitet: Number.isFinite(t.kvantitet) ? t.kvantitet : null,
+      borttagen: t.borttagen,
+      tillagd: t.tillagd,
+    };
+  }));
 
   try {
     for (let i = 0; i < vers.length; i += CHUNK) {
@@ -170,7 +188,8 @@ async function importRow(
   if (obalanserade) varningar.push(`${obalanserade} ${obalanserade === 1 ? 'verifikation går' : 'verifikationer går'} inte jämnt ut`);
   const utanDatum = fresh.filter((v) => !asDate(v.datum)).length;
   if (utanDatum) varningar.push(`${utanDatum} ${utanDatum === 1 ? 'verifikation saknar' : 'verifikationer saknar'} giltigt datum`);
-  return { inlagda: owned, dubbletter: sie.verifikationer.length - owned, varningar };
+  const kontobyten = [...byten.values()].sort((a, b) => a.fran.localeCompare(b.fran));
+  return { inlagda: owned, dubbletter: sie.verifikationer.length - owned, varningar, kontobyten };
 }
 
 /**

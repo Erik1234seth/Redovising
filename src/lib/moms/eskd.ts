@@ -133,6 +133,9 @@ export function rutaForKonto(konto: string): { ruta: Ruta; tecken: 1 | -1 } | nu
   if (k >= 3401 && k <= 3403) return { ruta: '06', tecken: -1 };
   if (k === 3404) return null;
 
+  // Momsfria intäkter i vår K1-kontoplan (dit SIE-importen för 3004 m.fl.)
+  if (k === 3100) return { ruta: '42', tecken: -1 };
+
   // Öres- och kronutjämning är ingen försäljning
   if (k === 3740) return null;
 

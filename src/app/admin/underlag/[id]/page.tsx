@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import type { SieResultat } from '@/lib/sie/parse';
+import type { KontoByte } from '@/lib/sie/konto-mappning';
 import { fullDate } from '../../_pipeline';
 import { VerifikationLista } from '../../_verifikationer';
 
@@ -23,6 +24,7 @@ interface Underlag {
   personKey: string | null;
   personEmail: string | null;
   import: { at: string; inlagda: number; dubbletter: number; fel: string | null } | null;
+  kontobyten: KontoByte[] | null;
 }
 
 export default function SieFilPage() {
@@ -113,6 +115,29 @@ export default function SieFilPage() {
             </Link>
           )}
         </div>
+      )}
+
+      {/* Kontona som byttes till vår K1-kontoplan när filen lades in */}
+      {underlag.kontobyten && underlag.kontobyten.length > 0 && (
+        <details className="rounded-xl border border-slate-200 bg-white p-4 text-sm">
+          <summary className="cursor-pointer text-slate-700">
+            {underlag.kontobyten.length} {underlag.kontobyten.length === 1 ? 'konto byttes' : 'konton byttes'} till vår kontoplan vid importen
+            <span className="text-slate-400"> · listan nedan visar filen som den är</span>
+          </summary>
+          <table className="mt-3 text-xs">
+            <tbody>
+              {underlag.kontobyten.map((b) => (
+                <tr key={b.fran}>
+                  <td className="pr-2 py-0.5 font-mono text-slate-500">{b.fran}</td>
+                  <td className="pr-2 text-slate-400">→</td>
+                  <td className="pr-3 font-mono text-slate-900">{b.till}</td>
+                  <td className="pr-3 text-slate-700">{b.namn}</td>
+                  <td className="text-slate-400">{b.rader} {b.rader === 1 ? 'rad' : 'rader'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </details>
       )}
 
       {sie.varningar.length > 0 && (
