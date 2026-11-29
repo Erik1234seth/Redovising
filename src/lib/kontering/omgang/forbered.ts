@@ -98,6 +98,7 @@ const DAG = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Stockholm', yea
 function kallaText(u: Underlagsrad): string {
   if (u.source === 'mejl') return 'via mejl';
   if (u.source === 'admin') return 'uppladdad av byrån';
+  if (u.source === 'appdata') return 'skapad av kunden i appen';
   return u.source ? `via ${u.source}` : '';
 }
 

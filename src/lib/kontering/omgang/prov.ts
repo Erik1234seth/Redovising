@@ -7,6 +7,7 @@ import { skrivResultat, godkannTransaktion } from './skriv';
 import { provaSvar, type Resultat } from './svar';
 import { valjKonto } from '../kontera';
 import { slaUppKonto } from '../regelverk';
+import { synkaAppdata } from '@/lib/underlag/appdata';
 
 /**
  * Flöde: konteringen sedan 2026-11-07. Omgången körs på valda underlag med
@@ -66,6 +67,9 @@ async function raderaFiler(modell: string, filer: Filpost[]) {
  * också sidorna (Kör om alla).
  */
 export async function underlagAttKora(supabase: SupabaseClient, userId: string, alla = false): Promise<string[]> {
+  // Kundens fakturor och registreringar i appen blir underlag först (@/lib/underlag/appdata)
+  await synkaAppdata(supabase, userId).catch((err) =>
+    console.error(`[flode] appdata för ${userId}:`, err instanceof Error ? err.message : err));
   const { data, error } = await supabase.from('bokforing_underlag')
     .select('id, file_name, mime_type, sortering, del_av, flode_at, kund_svar_at, verifikationer_inlagda_at')
     .eq('user_id', userId).limit(5000);

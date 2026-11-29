@@ -12,7 +12,7 @@ import { VerifikationLista } from '../../_verifikationer';
 import { Huvudbok } from '../../_huvudbok';
 import { Rapporter } from '../../_rapporter';
 import { TransaktionsLista } from '../../_transaktioner';
-import { kanLasasAvAi } from '@/lib/underlag/filtyp';
+import { arBehallare } from '@/lib/underlag/filtyp';
 import { BokslutChecklista, bokslutPunkter, type UppladdningsPunkt } from '../../_bokslut';
 import { MomsFil } from '../../_momsfil';
 import { Varningar } from '../../_varningar';
@@ -28,7 +28,8 @@ import { formateraPris, kundensPris } from '@/lib/kundpris';
  * höjd innan tidslinjen ens började; som rubriker i samma flik kostar de
  * ingenting. Adresserna bor under Mejl, där mejlen de hör till finns, och
  * filerna under Underlag — dit går det också att dra och släppa nya. Filer
- * som inte ska bokföras (NE-bilagor, avtal, våra egna) ligger under Övriga filer.
+ * som inte ska bokföras (NE-bilagor, avtal, våra egna) ligger i Arkiv — de
+ * syns inte i Flöde, och dit går det att ladda upp sådant som bara ska sparas.
  * Bokslut är checklistan över vad som finns och vad som saknas inför bokslutet.
  *
  * Vald flik läggs i adressen som #flik, så att en länk hit kan peka på en
@@ -38,7 +39,7 @@ const TABS = [
   { id: 'kontext', label: 'Kundkontext' },
   { id: 'bokslut', label: 'Bokslut' },
   { id: 'konversationer', label: 'Mejl' },
-  { id: 'filer', label: 'Övriga filer' },
+  { id: 'filer', label: 'Arkiv' },
   { id: 'underlag', label: 'Underlag' },
   { id: 'transaktioner', label: 'Transaktioner' },
   { id: 'verifikationer', label: 'Verifikationer' },
@@ -95,6 +96,7 @@ export default function PersonPage() {
   const [flyttar, setFlyttar] = useState<string | null>(null);
   const [bekraftaFlytt, setBekraftaFlytt] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const arkivInput = useRef<HTMLInputElement>(null);
 
   // Ligger i en useCallback för att kunna köras om efter ett manuellt SMS —
   // det ska synas i historiken direkt, utan att sidan laddas om.
@@ -364,9 +366,10 @@ export default function PersonPage() {
    * `efter` får id:na på filerna som kom fram och körs innan personen laddas
    * om, så att det den sparar finns med i omladdningen.
    */
-  const uploadFiles = async (files: File[], efter?: (ids: string[]) => Promise<void>) => {
+  const uploadFiles = async (files: File[], efter?: (ids: string[]) => Promise<void>, { arkiv = false } = {}) => {
     if (!person || uploading || !files.length) return;
-    const owner = { profileId: person.profileId, email: person.email };
+    // Till arkivet: sparas utan att bli underlag för bokföringen
+    const owner = { profileId: person.profileId, email: person.email, ...(arkiv ? { arkiv: true } : {}) };
     const ids: string[] = [];
     setError('');
     try {
@@ -396,6 +399,7 @@ export default function PersonPage() {
       if (efter && ids.length) await efter(ids).catch(() => setError('Filen laddades upp men kunde inte kopplas'));
       setUploading(null);
       if (fileInput.current) fileInput.current.value = '';
+      if (arkivInput.current) arkivInput.current.value = '';
       // En uppladdad SIE-fil lägger in verifikationer, så listan hämtas om
       setVerifikationer(null);
       setVerifikationerError('');
@@ -497,7 +501,7 @@ export default function PersonPage() {
   };
 
   /**
-   * Flyttar en fil mellan underlagen och övriga filer. Till övrigt tas det som
+   * Flyttar en fil mellan underlagen och arkivet. Till övrigt tas det som
    * lästs ut ur den bort, så transaktionerna och verifikationerna hämtas om.
    */
   const flyttaFil = async (id: string, sortering: 'underlag' | 'ovrigt') => {
@@ -596,7 +600,7 @@ export default function PersonPage() {
   }
   const ovrigaFiler = underlag.filter((f) => f.sortering === 'ovrigt');
 
-  /** Radera med två klick — samma i underlagen och bland övriga filer. */
+  /** Radera med två klick — samma i underlagen och i arkivet. */
   const raderaKnapp = (id: string, disabled: boolean) => (confirmDelete === id ? (
     <span className="flex items-center gap-2 shrink-0">
       <button
@@ -1250,18 +1254,46 @@ export default function PersonPage() {
           {/* Filer som är bra att ha men inte ska bokföras: NE-bilagor, avtal,
               brev, filer vi själva skickat. Sorteras bort innan något läses ut
               ur dem, så att de aldrig hamnar i konteringen. */}
+          {/* Arkivet: filer som hör till personen men inte till bokföringen. De
+              syns inte i Flöde. Uppladdat här läses aldrig av. */}
           {tab === 'filer' && (
-            ovrigaFiler.length === 0 ? (
-              <p className="text-slate-500 text-sm leading-relaxed">
-                Inga övriga filer. Hit sorteras filer som inte är underlag för bokföringen — till exempel en
-                NE-bilaga, ett avtal eller ett brev från Skatteverket — när de läses av, eller när du flyttar dem
-                från Underlag.
-              </p>
-            ) : (
-              <>
-                <p className="text-slate-400 text-xs mb-4">
-                  Bra att ha, men konteras inte. Ligger en fil fel, flytta den till Underlag — där läses den av med AI.
+            <div
+              onDragOver={(e) => { if (canUpload) { e.preventDefault(); setDragging(true); } }}
+              onDragLeave={() => setDragging(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setDragging(false);
+                if (canUpload) uploadFiles([...e.dataTransfer.files], undefined, { arkiv: true });
+              }}
+              className={`-m-2 p-2 rounded-xl border border-dashed transition ${
+                dragging ? 'border-blue-500 bg-blue-50' : 'border-transparent'
+              }`}
+            >
+              <div className="flex items-start justify-between gap-3 mb-4 flex-wrap">
+                <p className="text-slate-400 text-xs max-w-xl leading-relaxed">
+                  Sparas men bokförs inte, och syns inte i Flöde — NE-bilagor, avtal, brev från Skatteverket och annat.
+                  Hit sorteras sådant när det kommer in eller när Flöde läst det. Ligger en fil fel, flytta den till underlagen.
                 </p>
+                <input
+                  ref={arkivInput}
+                  type="file"
+                  multiple
+                  className="hidden"
+                  onChange={(e) => uploadFiles([...(e.target.files ?? [])], undefined, { arkiv: true })}
+                />
+                <button
+                  onClick={() => arkivInput.current?.click()}
+                  disabled={!canUpload || !!uploading}
+                  title={canUpload ? 'Eller dra och släpp filer i fliken' : 'Personen har varken konto eller mejladress'}
+                  className="px-3 py-1.5 text-xs bg-slate-50 hover:bg-slate-100 border border-slate-200 text-slate-900 rounded-lg transition disabled:opacity-40 disabled:cursor-not-allowed"
+                >
+                  + Ladda upp till arkivet
+                </button>
+              </div>
+              {uploading && <p className="text-blue-700 text-xs mb-3">Laddar upp {uploading}…</p>}
+              {ovrigaFiler.length === 0 ? (
+                <p className="text-slate-500 text-sm">Arkivet är tomt.</p>
+              ) : (
                 <ul className="divide-y divide-slate-200">
                   {ovrigaFiler.map((f) => (
                     <li key={f.id} className="flex items-start gap-3 py-2 first:pt-0 last:pb-0">
@@ -1278,11 +1310,11 @@ export default function PersonPage() {
                         Ladda ner
                       </a>
                       {/* Våra egna filer är kopior av kundens underlag och läses aldrig ut */}
-                      {f.sorteringOrsak !== 'Skickad av oss' && kanLasasAvAi(f.fileName, f.mimeType) && (
+                      {f.sorteringOrsak !== 'Skickad av oss' && !arBehallare(f.fileName, f.mimeType) && (
                         <button
                           onClick={() => flyttaFil(f.id, 'underlag')}
                           disabled={!!flyttar}
-                          title="Är ett underlag för bokföringen — flytta till Underlag och läs av den där"
+                          title="Är ett underlag för bokföringen — flytta till underlagen, så läser Flöde den"
                           className="text-slate-500 hover:text-slate-800 text-[11px] shrink-0 transition disabled:opacity-40"
                         >
                           {flyttar === f.id ? 'Flyttar…' : 'Till underlag'}
@@ -1292,8 +1324,8 @@ export default function PersonPage() {
                     </li>
                   ))}
                 </ul>
-              </>
-            )
+              )}
+            </div>
           )}
 
           {/* Filerna personen skickat, så det syns att de hamnat på rätt person.
@@ -1519,10 +1551,10 @@ export default function PersonPage() {
                             ? setBekraftaFlytt(f.id)
                             : flyttaFil(f.id, 'ovrigt'))}
                           disabled={!!flyttar}
-                          title="Inget underlag för bokföringen — flytta till Övriga filer. Det som lästs ut ur filen, och konteringen av det, tas bort."
+                          title="Inget underlag för bokföringen — flytta till arkivet. Det som lästs ut ur filen, och konteringen av det, tas bort."
                           className="text-slate-500 hover:text-slate-800 text-[11px] shrink-0 transition disabled:opacity-40"
                         >
-                          Till övriga
+                          Till arkivet
                         </button>
                       ))}
                       {raderaKnapp(f.id, false)}

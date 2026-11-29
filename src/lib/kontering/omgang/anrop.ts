@@ -69,6 +69,11 @@ Ett komplement används bara som komplement till underlagen — vi konterar bara
 Ett skattekontoutdrag och en resultat- eller balansrapport har inga egna affärer att ta ut; använd dem för att se vad som redan är bokfört.
 Skriv i ANTECKNINGAR om något på ett komplement inte stämmer med resten.
 
+SKAPAT I APPEN
+Filer som inkommit "skapad av kunden i appen" har systemet skrivit av det kunden själv lagt in i vår app. De är alltid "underlag".
+- En faktura skapad i appen är kundens egen kundfaktura och underlaget för försäljningen. En PDF eller bild av samma faktura är samma affär; följ DUBBLETTER som vanligt.
+- En registrering i appen är kundens egen uppgift om en affär, utan kvitto. Finns kvittot eller fakturan för samma affär — i omgången, bland KUNDENS TRANSAKTIONER eller BOKFÖRDA VERIFIKATIONER — är registreringen en dubblett med ref till det, oavsett vilken som kom först. Annars bokförs affären från registreringen, och det som saknas för att bokföra den skriver du i "saknas" som vanligt.
+
 KREDITKORT
 Köp med kreditkort bokförs mot 2890 Övriga kortfristiga skulder, och när kreditkortsfakturan betalas avräknas betalningen mot 2890. Motkontot 2890 för köpen bokför systemet — du markerar bara vilka köp som gjordes med kreditkortet.
 - Köpen bokförs från sina kvitton och fakturor, aldrig från kortets rader. Raderna på en kreditkortsfaktura eller ett kreditkortsutdrag är komplement: ta bara ut en rad när köpet redan finns (ett kvitto i omgången eller bland KUNDENS TRANSAKTIONER), som dubblett med ref till det, och med "kreditkort": true. Alla andra köprader hoppar du över, också när det inte finns något kvitto till dem.

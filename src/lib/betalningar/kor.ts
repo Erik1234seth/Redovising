@@ -46,6 +46,7 @@ interface TransaktionRad {
   motpart: string | null;
   uppgifter: Record<string, unknown> | null;
   kalla: string;
+  underlag_id: string | null;
 }
 
 const ISO = (d: Date) => d.toISOString().slice(0, 10);
@@ -141,13 +142,19 @@ export async function matchaBetalningar(supabase: SupabaseClient, userId: string
     .map(tillMatchFaktura);
   const egnaIdn = new Set(egna.map((f) => f.id));
 
+  // Fakturorna kunden skapat i appen bokförs från sina appfiler (@/lib/underlag/appdata),
+  // men matchas här som egna fakturor (A) — inte en gång till som inskickade
+  const { data: appfiler } = await supabase.from('bokforing_underlag').select('id').eq('user_id', userId).eq('source', 'appdata').limit(10000);
+  const franAppen = new Set((appfiler ?? []).map((u) => u.id as string));
+
   // Inskickade fakturor (B och C): transaktioner som AI:n läst ur kundens underlag
   const inskickade = (await allaSidor<TransaktionRad>((a, b) =>
     supabase.from('transaktioner')
-      .select('id, datum, belopp, valuta, riktning, motpart, uppgifter, kalla')
+      .select('id, datum, belopp, valuta, riktning, motpart, uppgifter, kalla, underlag_id')
       .eq('user_id', userId).is('dublett_av', null).not('kalla', 'in', '(bank,woocommerce)')
       .ilike('uppgifter->>dokumenttyp', '%faktura%')
       .order('id').range(a, b)))
+    .filter((t) => !t.underlag_id || !franAppen.has(t.underlag_id))
     .map(franTransaktion)
     .filter((f): f is MatchFaktura => !!f);
   const fakturor = [...egna, ...inskickade];

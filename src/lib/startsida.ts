@@ -303,7 +303,7 @@ export async function checklista(supabase: SupabaseClient, userId: string): Prom
   const [profil, bank, underlag, zettle, shopify, woo] = await Promise.all([
     supabase.from('profiles').select('ombud_klart_at').eq('id', userId).maybeSingle(),
     supabase.from('bank_kopplingar').select('session_id', { count: 'exact', head: true }).eq('user_id', userId),
-    supabase.from('bokforing_underlag').select('id', { count: 'exact', head: true }).eq('user_id', userId),
+    supabase.from('bokforing_underlag').select('id', { count: 'exact', head: true }).eq('user_id', userId).or('source.is.null,source.neq.appdata'),
     supabase.from('zettle_kopplingar').select('user_id', { count: 'exact', head: true }).eq('user_id', userId),
     supabase.from('shopify_butiker').select('shop', { count: 'exact', head: true }).eq('user_id', userId),
     supabase.from('woocommerce_butiker').select('url', { count: 'exact', head: true }).eq('user_id', userId),

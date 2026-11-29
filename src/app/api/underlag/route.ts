@@ -47,8 +47,9 @@ export async function GET(request: Request) {
       filer.push(...(data ?? []));
       if ((data ?? []).length < 1000) break;
     }
-    // Sparade mejl och bilagor i mejl vi själva skickat är inte kundens underlag
-    const synliga = filer.filter((f) => !(f.mime_type ?? '').startsWith('message/') && !arVarAdress(f.sender_email));
+    // Sparade mejl och bilagor i mejl vi själva skickat är inte kundens underlag,
+    // och appfilerna (@/lib/underlag/appdata) har kunden redan i Fakturor och Bokföring
+    const synliga = filer.filter((f) => !(f.mime_type ?? '').startsWith('message/') && !arVarAdress(f.sender_email) && f.source !== 'appdata');
     const huvud = synliga.filter((f) => !f.del_av);
     const sidor = new Map<string, number>();
     for (const f of synliga) if (f.del_av) sidor.set(f.del_av, (sidor.get(f.del_av) ?? 0) + 1);

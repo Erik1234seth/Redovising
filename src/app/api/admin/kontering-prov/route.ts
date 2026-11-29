@@ -3,6 +3,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { anvandJamforelse, godkannProv, raderaProv, raderaTransaktioner, redigeraProv, startaProv, underlagAttKora, uppdateraProv, type Provrad, type Redigering } from '@/lib/kontering/omgang/prov';
 import { FLODESMODELLER, arFlodesmodell, type Flodesmodell } from '@/lib/kontering/omgang/leverantor';
 import { utanOmkorda } from '@/lib/kontering/omgang/korningar';
+import { olasbar } from '@/lib/kontering/omgang/filer';
 import { korOmPending, pendingInfo } from '@/lib/kontering/pending';
 
 /**
@@ -181,6 +182,12 @@ export async function GET(request: NextRequest) {
       pending,
       gamla,
       anteckningar: Object.fromEntries((egna ?? []).filter((t) => t.byrans_anteckning?.trim()).map((t) => [t.id, t.byrans_anteckning])),
+      // Underlag AI:n inte kan läsa: de körs aldrig, så de visas i Granska i stället för att gömmas
+      olasbara: (underlag ?? []).flatMap((u) => {
+        if (u.sortering === 'ovrigt' || u.del_av) return [];
+        const orsak = olasbar(u);
+        return orsak ? [{ id: u.id, orsak }] : [];
+      }),
     });
   } catch (err) {
     return fel(err);

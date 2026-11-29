@@ -137,8 +137,13 @@ function FlodeSida() {
                   Personkort →
                 </Link>
               )}
+              {vald.key && (
+                <Link href={`/admin/person/${encodeURIComponent(vald.key)}#rapporter`} className="text-sm text-blue-700 hover:underline">
+                  Rapporter →
+                </Link>
+              )}
             </div>
-            <Flode key={vald.userId} userId={vald.userId} />
+            <Flode key={vald.userId} userId={vald.userId} personKey={vald.key} />
           </>
         ) : !listaOppen ? (
           <button onClick={() => setListaOppen(true)} className="w-full bg-white border border-dashed border-slate-300 rounded-xl p-10 text-center text-sm text-blue-700 hover:border-slate-400">

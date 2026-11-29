@@ -39,6 +39,16 @@ export function arZip(fileName: string, mimeType: string | null): boolean {
   return extension(fileName) === 'zip' || mime === 'application/zip' || mime === 'application/x-zip-compressed';
 }
 
+/** Sparade mejl (.eml) packas upp som zip-arkiv: bilagorna och texten blir egna underlag (zip.ts). */
+export function arEml(fileName: string, mimeType: string | null): boolean {
+  return extension(fileName) === 'eml' || (mimeType ?? '') === 'message/rfc822';
+}
+
+/** Zip och mejl: behållare vars innehåll blir underlag, men som själva aldrig läses ut. */
+export function arBehallare(fileName: string, mimeType: string | null): boolean {
+  return arZip(fileName, mimeType) || arEml(fileName, mimeType);
+}
+
 /**
  * Filer vi kan läsa transaktioner ur: kvittobilder, PDF-fakturor, kontoutdrag
  * och kalkylblad. SIE-filer räknas inte — de är redan bokförda och tolkas med

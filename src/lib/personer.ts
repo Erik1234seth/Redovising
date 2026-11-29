@@ -143,6 +143,22 @@ export function explainError(channel: 'mejl' | 'sms', raw: string | null | undef
   return error ? `SMS:et gick inte iväg: ${error.slice(0, 120)}` : 'SMS:et gick inte iväg.';
 }
 
+/**
+ * Hela tabellen, 1 000 rader i taget. Supabase lämnar högst 1 000 rader per
+ * fråga, och utan sidor försvann filer ur personkortet när underlagen blev fler.
+ */
+async function allaRader<T>(
+  fraga: (fran: number, till: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>,
+): Promise<{ data: T[]; error: { message: string } | null }> {
+  const data: T[] = [];
+  for (let fran = 0; ; fran += 1000) {
+    const { data: sida, error } = await fraga(fran, fran + 999);
+    if (error) return { data, error };
+    data.push(...(sida ?? []));
+    if ((sida ?? []).length < 1000) return { data, error: null };
+  }
+}
+
 export async function build(): Promise<Map<string, Built>> {
   const supabase = getSupabase();
 
@@ -160,9 +176,9 @@ export async function build(): Promise<Map<string, Built>> {
     supabase.from('orders').select('id, user_id, guest_email, guest_name, guest_phone, guest_company, package_type, bank, status, created_at'),
     supabase.from('email_log').select('id, to_email, subject, kind, status, error, created_at, issue_dismissed_at'),
     supabase.from('contact_files').select('id, contact_id, stage, file_name, created_at'),
-    supabase.from('bokforing_underlag').select('id, user_id, sender_email, source, file_name, mime_type, status, created_at, verifikationer_inlagda_at, verifikationer_antal, verifikationer_dubbletter, verifikationer_fel, transaktioner_utlasta_at, transaktioner_antal, transaktioner_notering, transaktioner_fel, varningar, kontroll_status, kontroll_saknas, kontroll_at, sortering, sortering_orsak'),
+    allaRader((a, b) => supabase.from('bokforing_underlag').select('id, user_id, sender_email, source, file_name, mime_type, status, created_at, verifikationer_inlagda_at, verifikationer_antal, verifikationer_dubbletter, verifikationer_fel, transaktioner_utlasta_at, transaktioner_antal, transaktioner_notering, transaktioner_fel, varningar, kontroll_status, kontroll_saknas, kontroll_at, sortering, sortering_orsak').order('id').range(a, b)),
     supabase.from('person_aliases').select('id, alias_email, person_key, created_at'),
-    supabase.from('mail_messages').select('customer_email, subject, sent_at').eq('direction', 'in'),
+    allaRader((a, b) => supabase.from('mail_messages').select('customer_email, subject, sent_at').eq('direction', 'in').order('id').range(a, b)),
   ]);
 
   // En tabell som fallerar får inte tyst göra tidslinjen ofullständig — då ser

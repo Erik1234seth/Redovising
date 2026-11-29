@@ -2,8 +2,8 @@ import { NextResponse, after } from 'next/server';
 import { createServerClient } from '@/lib/supabase-server';
 import { userFromRequest } from '@/lib/auth-user';
 import { sorteringVidUppladdning } from '@/lib/underlag/sortering';
-import { arZip } from '@/lib/underlag/filtyp';
-import { packaUppZip } from '@/lib/underlag/zip';
+import { arBehallare } from '@/lib/underlag/filtyp';
+import { packaUpp } from '@/lib/underlag/zip';
 import { komprimeraUnderlagen } from '@/lib/underlag/komprimera';
 
 /**
@@ -44,7 +44,7 @@ export async function POST(request: Request) {
       const regel = sorteringVidUppladdning(r.file_name, r.mime_type, r.sender_email);
       if (!Object.keys(regel).length) continue;
       await supabase.from('bokforing_underlag').update(regel).eq('id', r.id);
-      if (arZip(r.file_name, r.mime_type)) await packaUppZip(supabase, r);
+      if (arBehallare(r.file_name, r.mime_type)) await packaUpp(supabase, r);
     }
     // Kundens nya filer som inte gjorts kompakta än — oavsett sortering
     const { data: okomprimerade } = await supabase.from('bokforing_underlag').select('id')

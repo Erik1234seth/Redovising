@@ -1,6 +1,7 @@
 'use client';
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import Link from 'next/link';
 import { momsText, type Momsdel, type Omvand } from '@/lib/kontering/momsdelar';
 import { kr } from './_verifikationer';
 import { KontoLank } from './_k1-konto';
@@ -247,8 +248,8 @@ const Pending = createContext<Record<string, PendingInfo>>({});
 const DAGEN = new Intl.DateTimeFormat('sv-SE', { day: 'numeric', month: 'short' });
 const dagar = (d: string) => Math.floor((Date.now() - new Date(d).getTime()) / 86_400_000);
 
-/** En fil i Övrigt: sorterades bort, gav inga transaktioner eller kördes inte. */
-interface OvrigFil { id: string; namn: string; typ: string; orsak: string; varning: boolean; ny?: boolean }
+/** En fil under Utan transaktioner: ett underlag som inte gav några transaktioner, eller som inte kördes. */
+interface OvrigFil { id: string; namn: string; typ: string; orsak: string; varning: boolean; ny?: boolean; /** Falskt när AI:n inte kan läsa filen — då är Kör om meningslöst. */ kanKoras?: boolean }
 
 const arKopplad = (t: Tx) => !!t.kopplad?.startsWith('Kopplad');
 /** Klar: grön, godkänd, ändrad av byrån, eller kopplad till det som redan fanns. */
@@ -279,11 +280,12 @@ const Atgarder = createContext<{
   godkann: (plats: Plats, val: boolean) => Promise<void>;
   korOm: (text: string, underlagId: string, vilken: string) => Promise<void>;
   korOmFil: (underlagId: string) => Promise<void>;
+  tillArkivet: (underlagId: string) => Promise<void>;
   redigera: (plats: Plats, r: Redigering) => Promise<void>;
   radera: (plats: Plats) => Promise<void>;
 } | null>(null);
 
-export function Flode({ userId }: { userId: string }) {
+export function Flode({ userId, personKey }: { userId: string; /** Personkortets nyckel, för länken till arkivet. */ personKey?: string | null }) {
   const [underlag, setUnderlag] = useState<Underlag[] | null>(null);
   const [attKora, setAttKora] = useState<string[]>([]);
   const [rader, setRader] = useState<Provrad[]>([]);
@@ -300,6 +302,8 @@ export function Flode({ userId }: { userId: string }) {
   const [filsok, setFilsok] = useState('');
   const [startar, setStartar] = useState(false);
   const [startfel, setStartfel] = useState('');
+  /** Underlag AI:n inte kan läsa — visas i Granska. */
+  const [olasbara, setOlasbara] = useState<{ id: string; orsak: string }[]>([]);
 
   const ladda = useCallback(async () => {
     try {
@@ -313,6 +317,7 @@ export function Flode({ userId }: { userId: string }) {
       setPending(data.pending ?? {});
       setGamla(data.gamla ?? []);
       setAnteckningar(data.anteckningar ?? {});
+      setOlasbara(data.olasbara ?? []);
       setLaddfel('');
     } catch (err) {
       setLaddfel(err instanceof Error ? err.message : String(err));
@@ -433,11 +438,23 @@ export function Flode({ userId }: { userId: string }) {
         if (!m.has(h.underlagId)) m.set(h.underlagId, { id: h.underlagId, namn: h.namn, typ: 'Kördes inte', orsak: h.orsak, varning: h.varning });
       }
     }
-    for (const u of underlag ?? []) {
-      if (u.sortering === 'ovrigt' && !m.has(u.id)) m.set(u.id, { id: u.id, namn: visningsnamn(u), typ: 'Övrigt', orsak: u.sortering_orsak ?? '', varning: false });
-    }
-    return [...m.values()];
+    // Filer i arkivet (sortering ovrigt) visas i personkortet, inte här
+    const arkiv = new Set((underlag ?? []).filter((u) => u.sortering === 'ovrigt').map((u) => u.id));
+    return [...m.values()].filter((f) => !arkiv.has(f.id));
   }, [egna, underlag, senaste]);
+
+  /**
+   * Filerna i Granska: underlag AI:n inte kan läsa, och filer som fick en
+   * varning i en körning (trasiga, låsta, inget skrevs). Byrån avgör vad de är —
+   * kör om, flytta till arkivet eller be kunden om en ny fil.
+   */
+  const granskaFiler = useMemo<OvrigFil[]>(() => {
+    const namn = new Map((underlag ?? []).map((u) => [u.id, visningsnamn(u)]));
+    const ut: OvrigFil[] = olasbara.map((o) => ({ id: o.id, namn: namn.get(o.id) ?? 'Fil', typ: 'Kan inte läsas', orsak: o.orsak, varning: true, kanKoras: false }));
+    const finns = new Set(ut.map((f) => f.id));
+    return [...ut, ...ovriga.filter((f) => f.varning && !finns.has(f.id))];
+  }, [olasbara, ovriga, underlag]);
+  const utanTransaktioner = ovriga.filter((f) => !f.varning);
 
   const anteckningar = egna.flatMap((r) => r.resultat?.anteckningar ?? []);
   const kontroller = egna.flatMap((r) => r.resultat?.kontroller ?? []);
@@ -471,6 +488,30 @@ export function Flode({ userId }: { userId: string }) {
   /** Underlag som byrån räknat som körda utan att köra dem, med vad de hade förut — för Ångra. */
   const [hanterade, setHanterade] = useState<Record<string, string | null>>({});
   const [hanterar, setHanterar] = useState('');
+
+  // Till arkivet: två klick när filen redan gett transaktioner, eftersom de tas bort
+  const [arkiverar, setArkiverar] = useState('');
+  const [bekraftaArkiv, setBekraftaArkiv] = useState('');
+  const tillArkivet = useCallback(async (id: string) => {
+    setArkiverar(id);
+    setStartfel('');
+    try {
+      const res = await fetch('/api/admin/underlag', {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, sortering: 'ovrigt' }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Filen kunde inte flyttas till arkivet');
+      setValda((l) => l.filter((x) => x !== id));
+      setBekraftaArkiv('');
+      await ladda();
+    } catch (err) {
+      setStartfel(err instanceof Error ? err.message : String(err));
+      throw err;
+    } finally {
+      setArkiverar('');
+    }
+  }, [ladda]);
 
   async function markeraHanterad(id: string) {
     setHanterar(id);
@@ -556,7 +597,7 @@ export function Flode({ userId }: { userId: string }) {
     });
   }, [userId]);
 
-  const atgarder = useMemo(() => ({ sparaAnteckning, godkann, korOm, korOmFil: (id: string) => korOmFiler([id]), redigera, radera }), [sparaAnteckning, godkann, korOm, korOmFiler, redigera, radera]);
+  const atgarder = useMemo(() => ({ sparaAnteckning, godkann, korOm, korOmFil: (id: string) => korOmFiler([id]), tillArkivet, redigera, radera }), [sparaAnteckning, godkann, korOm, korOmFiler, tillArkivet, redigera, radera]);
 
   async function korValda() {
     setStartar(true);
@@ -601,11 +642,12 @@ export function Flode({ userId }: { userId: string }) {
 
   const filer = (underlag ?? []).filter((u) => u.sortering !== 'ovrigt' && (!filsok || [u.file_name, u.namn].some((x) => x?.toLowerCase().includes(filsok.toLowerCase()))));
   const nyaSet = new Set(attKora);
+  const antalIArkivet = (underlag ?? []).filter((u) => u.sortering === 'ovrigt').length;
 
   const FLIKAR: { id: Flik; namn: string; antal: number; farg: string }[] = [
     { id: 'transaktioner', namn: 'Transaktioner', antal: antal(klaraRader) + gamlaPoster.length, farg: 'bg-emerald-100 text-emerald-800' },
-    { id: 'granska', namn: 'Granska', antal: antal(granskaRader), farg: 'bg-amber-100 text-amber-800' },
-    { id: 'ovrigt', namn: 'Övrigt', antal: ovriga.length, farg: 'bg-slate-100 text-slate-600' },
+    { id: 'granska', namn: 'Granska', antal: antal(granskaRader) + granskaFiler.length, farg: 'bg-amber-100 text-amber-800' },
+    { id: 'ovrigt', namn: 'Utan transaktioner', antal: utanTransaktioner.length, farg: 'bg-slate-100 text-slate-600' },
     { id: 'underlag', namn: 'Underlag', antal: attKora.length, farg: 'bg-blue-100 text-blue-800' },
   ];
 
@@ -657,6 +699,14 @@ export function Flode({ userId }: { userId: string }) {
         {vald === 'granska' && (
           <>
             <OsakraMejl userId={userId} uppdaterad={rader} />
+            {granskaFiler.length > 0 && (
+              <div className="mb-4">
+                <h3 className="text-sm font-semibold text-slate-800 mb-2">
+                  Filer att titta på <span className="font-normal text-slate-500">{granskaFiler.length}</span>
+                </h3>
+                <div className="space-y-2">{granskaFiler.map((f) => <FilKort key={f.id} fil={f} />)}</div>
+              </div>
+            )}
             {pendingRader.length > 0 && (
               <div className="flex flex-wrap gap-1.5 mb-3">
                 {VYER.map((v) => (
@@ -688,8 +738,8 @@ export function Flode({ userId }: { userId: string }) {
 
         {vald === 'ovrigt' && (
           <div className="space-y-2">
-            {ovriga.map((f) => <FilKort key={f.id} fil={f} />)}
-            {!ovriga.length && <Tomt text="Inga övriga filer." />}
+            {utanTransaktioner.map((f) => <FilKort key={f.id} fil={f} />)}
+            {!utanTransaktioner.length && <Tomt text="Alla underlag gav transaktioner." />}
           </div>
         )}
 
@@ -703,6 +753,11 @@ export function Flode({ userId }: { userId: string }) {
                 {startar ? 'Skickar…' : valda.length ? `Kör om ${valda.length} valda` : 'Kör om valda'}
               </button>
               {startfel && <span className="text-sm text-red-600 basis-full">{startfel}</span>}
+              {antalIArkivet > 0 && personKey && (
+                <Link href={`/admin/person/${encodeURIComponent(personKey)}#filer`} className="text-xs text-blue-700 hover:underline basis-full">
+                  {antalIArkivet} {antalIArkivet === 1 ? 'fil' : 'filer'} som inte hör till bokföringen ligger i personkortets arkiv →
+                </Link>
+              )}
             </div>
             {filer.length > 0 && (() => {
               // Markerar alla som syns, alltså de som matchar sökningen
@@ -727,6 +782,23 @@ export function Flode({ userId }: { userId: string }) {
                     {u.del_av && <span className="text-slate-400 text-xs">sida</span>}
                     <span className="ml-auto flex items-center gap-3 shrink-0">
                       {u.transaktioner > 0 && <span className="text-xs text-slate-400 tabular-nums">{u.transaktioner} tx</span>}
+                      {bekraftaArkiv === u.id ? (
+                        <span className="flex items-center gap-2 text-xs">
+                          <button type="button" disabled={!!arkiverar} onClick={(e) => { e.preventDefault(); e.stopPropagation(); tillArkivet(u.id).catch(() => {}); }}
+                            className="font-medium text-red-700 hover:underline disabled:opacity-40">
+                            {arkiverar === u.id ? 'Flyttar…' : `Ja, ta bort ${u.transaktioner} tx`}
+                          </button>
+                          <button type="button" onClick={(e) => { e.preventDefault(); e.stopPropagation(); setBekraftaArkiv(''); }}
+                            className="text-slate-500 hover:underline">Avbryt</button>
+                        </span>
+                      ) : (
+                        <button type="button" disabled={!!arkiverar}
+                          title="Inget underlag för bokföringen — flytta till personkortets arkiv. Det som lästs ut ur filen tas bort."
+                          onClick={(e) => { e.preventDefault(); e.stopPropagation(); if (u.transaktioner > 0) setBekraftaArkiv(u.id); else tillArkivet(u.id).catch(() => {}); }}
+                          className="text-xs text-slate-500 hover:text-slate-800 hover:underline disabled:opacity-40">
+                          {arkiverar === u.id ? 'Flyttar…' : 'Till arkivet'}
+                        </button>
+                      )}
                       {u.id in hanterade && (
                         <span className="text-xs text-slate-500">
                           Räknas som körd ·{' '}
@@ -1325,12 +1397,18 @@ function Radera({ plats, radera, onStang }: { plats: Plats; radera: (p: Plats) =
   );
 }
 
-/** En fil i Övrigt: varför den hamnade här, och att öppna eller köra om den. */
+/** En fil under Utan transaktioner eller i Granska: varför den hamnade där, och att öppna, köra om eller arkivera den. */
 function FilKort({ fil: f }: { fil: OvrigFil }) {
   const a = useContext(Atgarder)!;
   const [oppen, setOppen] = useState(false);
   const [startar, setStartar] = useState(false);
   const [fel, setFel] = useState('');
+  const [arkiverar, setArkiverar] = useState(false);
+  async function tillArkivet() {
+    setArkiverar(true);
+    setFel('');
+    try { await a.tillArkivet(f.id); } catch (err) { setFel(err instanceof Error ? err.message : String(err)); } finally { setArkiverar(false); }
+  }
   async function korOm() {
     setStartar(true);
     setFel('');
@@ -1349,8 +1427,14 @@ function FilKort({ fil: f }: { fil: OvrigFil }) {
           <p className={f.varning ? 'text-amber-800' : 'text-slate-700'}>{f.orsak || 'Ingen förklaring.'}</p>
           <div className="flex flex-wrap items-center gap-2">
             <a href={filLank(f.id)} target="_blank" rel="noreferrer" className="border border-slate-300 hover:border-slate-400 text-slate-800 text-xs font-medium px-3 py-1.5 rounded-lg">Öppna filen</a>
-            <button onClick={korOm} disabled={startar} className="border border-slate-300 hover:border-slate-400 text-slate-800 text-xs font-medium px-3 py-1.5 rounded-lg disabled:opacity-40">
-              {startar ? 'Skickar…' : 'Kör om filen'}
+            {f.kanKoras !== false && (
+              <button onClick={korOm} disabled={startar} className="border border-slate-300 hover:border-slate-400 text-slate-800 text-xs font-medium px-3 py-1.5 rounded-lg disabled:opacity-40">
+                {startar ? 'Skickar…' : 'Kör om filen'}
+              </button>
+            )}
+            <button onClick={tillArkivet} disabled={arkiverar} title="Inget underlag för bokföringen — flytta till personkortets arkiv. Det som lästs ut ur filen tas bort."
+              className="border border-slate-300 hover:border-slate-400 text-slate-800 text-xs font-medium px-3 py-1.5 rounded-lg disabled:opacity-40">
+              {arkiverar ? 'Flyttar…' : 'Till arkivet'}
             </button>
             {fel && <span className="text-xs text-red-600">{fel}</span>}
           </div>

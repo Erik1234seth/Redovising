@@ -1,39 +1,37 @@
 import { arVarAdress } from './var-fil';
 import { isSieFile } from '@/lib/sie/parse';
-import { arZip, kanLasasAvAi } from './filtyp';
+import { arEml, arZip } from './filtyp';
 
 /**
- * Sorteringen av kundens filer: underlag för bokföringen, eller övriga filer
- * som är bra att ha men inte ska konteras.
+ * Sorteringen av kundens filer: underlag för bokföringen, eller arkivet
+ * (sortering 'ovrigt') med det som är bra att ha men inte ska konteras.
  *
- * Det som går att avgöra på namn och avsändare sorteras här, direkt när filen
- * kommer in. Resten sorterar AI-avläsningen (se `OVRIGTREGEL`), som ändå läser
- * hela filen — och då innan något hunnit bli transaktioner.
+ * Allt läses av Flöde först, och det som Flöde säger inte är en affär går till
+ * arkivet (@/lib/kontering/omgang/skriv). Här, när filen kommer in, sorteras
+ * bara det som inte är kundens underlag alls:
+ *   - filer vi själva skickat (kopior av sådant kunden redan har)
+ *   - behållare (zip, mejl) — innehållet blir egna underlag och läses av Flöde
+ * SIE-filer märks som underlag; de tolkas med kod.
+ *
+ * Filer som AI:n inte kan läsa sorteras inte bort — de syns i Granska i Flöde,
+ * där byrån avgör vad de är.
  *
  * `bokforing_underlag.sortering` är 'underlag', 'ovrigt' eller null (inte
- * sorterad än — visas bland underlagen tills avläsningen sorterat den).
+ * sorterad än — visas bland underlagen tills Flöde läst den).
  */
 
 export type Sortering = 'underlag' | 'ovrigt';
 
-/** Orsaken när Erik flyttat filen själv. Den gäller före AI:ns bedömning. */
+/** Orsaken när byrån flyttat filen själv. Den gäller före AI:ns bedömning. */
 export const FLYTTAD_FOR_HAND = 'Flyttad för hand';
-
-/** Bokslutsfliken sätter de här först i namnet (se laddaUppBokslut i personkortet). */
-const BOKSLUTSFILER = ['ne-bilaga', 'lager-inventarielista'];
 
 export function sorteraEfterRegler(fileName: string, mimeType: string | null, senderEmail: string | null):
   { sortering: Sortering; sortering_orsak: string } | null {
   if (arVarAdress(senderEmail)) return { sortering: 'ovrigt', sortering_orsak: 'Skickad av oss' };
-  const namn = fileName.trim().toLowerCase();
-  if (BOKSLUTSFILER.some((p) => namn.startsWith(p))) {
-    return { sortering: 'ovrigt', sortering_orsak: 'Bokslutsfil (NE-bilaga eller lagerlista)' };
-  }
   if (isSieFile(fileName)) return { sortering: 'underlag', sortering_orsak: 'SIE-fil' };
-  // Arkivet sparas som original; filerna i det blir egna underlag (zip.ts)
-  if (arZip(fileName, mimeType)) return { sortering: 'ovrigt', sortering_orsak: 'Zip-arkiv — filerna i det sparas som egna underlag' };
-  // Word och liknande läser vi inte av, och då kan de inte heller konteras
-  if (!kanLasasAvAi(fileName, mimeType)) return { sortering: 'ovrigt', sortering_orsak: 'Filtyp som inte läses av' };
+  // Originalet sparas i arkivet; filerna i det blir egna underlag (zip.ts)
+  if (arZip(fileName, mimeType)) return { sortering: 'ovrigt', sortering_orsak: 'Zip-arkiv — filerna i det ligger bland underlagen' };
+  if (arEml(fileName, mimeType)) return { sortering: 'ovrigt', sortering_orsak: 'Mejl — bilagorna och texten ligger bland underlagen' };
   return null;
 }
 

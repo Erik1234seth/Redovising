@@ -3,9 +3,9 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { UNDERLAG_BUCKET, folderFor, resolveUserId } from '@/lib/inmail/save-attachments';
 import { isSieFile } from '@/lib/sie/parse';
 import { importSieUnderlag } from '@/lib/sie/import';
-import { sorteringVidUppladdning } from '@/lib/underlag/sortering';
-import { arZip } from '@/lib/underlag/filtyp';
-import { packaUppZip } from '@/lib/underlag/zip';
+import { FLYTTAD_FOR_HAND, sorteringVidUppladdning } from '@/lib/underlag/sortering';
+import { arBehallare } from '@/lib/underlag/filtyp';
+import { packaUpp } from '@/lib/underlag/zip';
 import { komprimeraUnderlagen } from '@/lib/underlag/komprimera';
 
 // Uppackning av zip-arkiv och SIE-import kan ta tid
@@ -44,6 +44,8 @@ interface Body {
   size?: number;
   mimeType?: string;
   path?: string;
+  /** Till personkortets arkiv: inget underlag för bokföringen, så Flöde läser den aldrig. */
+  arkiv?: boolean;
 }
 
 /** Vem underlaget hör till: kontot om det finns, annars adressen. */
@@ -105,7 +107,9 @@ export async function POST(request: NextRequest) {
         file_path: body.path,
         file_size: size,
         mime_type: body.mimeType?.trim() || 'application/octet-stream',
-        ...sorteringVidUppladdning(fileName, body.mimeType?.trim() || null, email),
+        ...(body.arkiv
+          ? { sortering: 'ovrigt', sortering_orsak: FLYTTAD_FOR_HAND, sortering_at: new Date().toISOString() }
+          : sorteringVidUppladdning(fileName, body.mimeType?.trim() || null, email)),
       }).select('id').single();
 
       if (error) {
@@ -113,16 +117,16 @@ export async function POST(request: NextRequest) {
         return NextResponse.json({ error: `Kunde inte spara ${fileName}: ${error.message}` }, { status: 500 });
       }
       // SIE tolkas direkt, så verifikationerna finns hos kunden när sidan laddas om
-      const sie = isSieFile(fileName)
+      const sie = isSieFile(fileName) && !body.arkiv
         ? await importSieUnderlag(supabase, data.id).catch((err) => ({
           inlagda: 0, dubbletter: 0, fel: err instanceof Error ? err.message : 'Okänt fel',
         }))
         : null;
-      // Ett zip-arkiv packas upp direkt, så att filerna syns när sidan laddas om
-      const urZip = arZip(fileName, body.mimeType?.trim() || null)
-        ? await packaUppZip(supabase, {
+      // Ett zip-arkiv eller mejl packas upp direkt, så att filerna syns när sidan laddas om
+      const urZip = arBehallare(fileName, body.mimeType?.trim() || null) && !body.arkiv
+        ? await packaUpp(supabase, {
           id: data.id, user_id: userId, sender_email: email, source: 'admin',
-          gmail_message_id: null, file_path: body.path, file_name: fileName,
+          gmail_message_id: null, file_path: body.path, file_name: fileName, mime_type: body.mimeType?.trim() || null,
         })
         : [];
       // PDF:er och bilder görs kompakta efter svaret; originalet sparas bredvid

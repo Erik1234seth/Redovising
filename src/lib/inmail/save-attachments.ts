@@ -4,8 +4,8 @@ import { importSieUnderlag } from '@/lib/sie/import';
 import { profilForAdress } from './profil';
 import { arVarAdress } from '@/lib/underlag/var-fil';
 import { sorteringVidUppladdning } from '@/lib/underlag/sortering';
-import { arZip } from '@/lib/underlag/filtyp';
-import { packaUppZip } from '@/lib/underlag/zip';
+import { arBehallare } from '@/lib/underlag/filtyp';
+import { packaUpp } from '@/lib/underlag/zip';
 import { komprimeraUnderlagen } from '@/lib/underlag/komprimera';
 
 /**
@@ -164,13 +164,13 @@ async function insertRow(
       console.error(`[inmail/underlag] SIE-import av ${info.fileName}:`, err instanceof Error ? err.message : err));
   }
 
-  // Ett zip-arkiv packas upp innan svaret går tillbaka: Apps Script anropar
-  // mejlflödet strax efter, och då ska filerna i arkivet redan finnas där
+  // Ett zip-arkiv eller ett bifogat mejl packas upp innan svaret går tillbaka:
+  // Apps Script anropar mejlflödet strax efter, och då ska filerna redan finnas där
   // Ingen AI körs här — Flöde läser och sorterar filen (sedan 2026-11-09)
-  if (arZip(info.fileName, info.mimeType)) {
-    await packaUppZip(supabase, {
+  if (arBehallare(info.fileName, info.mimeType)) {
+    await packaUpp(supabase, {
       id: saved.id, user_id: userId, sender_email: info.email, source: 'mejl',
-      gmail_message_id: info.messageId, file_path: path, file_name: info.fileName,
+      gmail_message_id: info.messageId, file_path: path, file_name: info.fileName, mime_type: info.mimeType,
     });
   }
 

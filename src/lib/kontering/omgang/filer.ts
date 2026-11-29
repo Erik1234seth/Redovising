@@ -179,6 +179,17 @@ export function kanSkickas(u: Pick<Underlagsrad, 'file_name' | 'mime_type'>): bo
   return typ in BILD || typ in DOKUMENT || TEXT.includes(typ);
 }
 
+/**
+ * Varför AI:n inte kan läsa filen, eller null när den kan (eller när filen
+ * hanteras på annat sätt: SIE tolkas med kod, zip och mejl packas upp).
+ * Visas i Granska, så att byrån avgör vad filen är.
+ */
+export function olasbar(u: Pick<Underlagsrad, 'file_name' | 'mime_type'>): string | null {
+  const typ = filtyp(u as Underlagsrad);
+  if (TYSTA.includes(typ) || kanSkickas(u)) return null;
+  return typ && typ !== u.file_name.toLowerCase() ? `Filtypen .${typ} kan inte läsas av AI:n` : 'Filen saknar filändelse och kan inte läsas av AI:n';
+}
+
 /** Laddar ner och prövar ett underlag. */
 export async function kontrolleraFil(supabase: SupabaseClient, u: Underlagsrad): Promise<Kontroll> {
   const typ = filtyp(u);

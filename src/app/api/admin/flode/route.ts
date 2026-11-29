@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { createServerClient } from '@/lib/supabase-server';
 import { underlagAttKora } from '@/lib/kontering/omgang/prov';
 import { antalIGranska } from '@/lib/kontering/omgang/korningar';
+import { kunderMedAppdata, synkaAppdata } from '@/lib/underlag/appdata';
 import type { Provrad } from '@/lib/kontering/omgang/prov';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { FlodeKund } from '@/lib/admin-types';
@@ -41,6 +42,11 @@ async function lasKorningar(supabase: SupabaseClient): Promise<Map<string, Korni
 export async function GET() {
   try {
     const supabase = createServerClient();
+    // Kunder med bara fakturor eller registreringar i appen får sina appfiler
+    // först, så att de syns här (underlagAttKora nedan synkar övriga)
+    const medAppdata = await kunderMedAppdata(supabase).catch(() => [] as string[]);
+    await Promise.all(medAppdata.map((id) => synkaAppdata(supabase, id).catch((err) =>
+      console.error(`[admin/flode] appdata för ${id}:`, err instanceof Error ? err.message : err))));
     const { data: rader, error } = await supabase
       .from('bokforing_underlag')
       .select('user_id, created_at')
