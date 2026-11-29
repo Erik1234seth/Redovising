@@ -79,16 +79,19 @@ const siffrorAv = (t: unknown) => String(t ?? '').replace(/\D/g, '');
  * aldrig något. Okända läggs till som Ej ringd. "Info skickad" rörs inte.
  *
  * Firmor som finns i listan men inte i filen tas bort — men bara när filen
- * har rubrikrad som exporten. En fil i den köpta listans format är bara nya
- * firmor att lägga till och tar aldrig bort något.
+ * är i exportens format (med eller utan rubrikrad). En fil i den köpta
+ * listans format är bara nya firmor att lägga till och tar aldrig bort något.
  *
  * Utan bekraftat görs ingenting, svaret säger bara vad som skulle hända.
  * Sidan frågar då först om det är något som ska tas bort.
  */
 async function importera(supabase: ReturnType<typeof createServerClient>, fil: File, bekraftat: boolean) {
-  let filrader, harRubriker;
-  try { ({ rader: filrader, harRubriker } = lasImport(await fil.arrayBuffer())); }
-  catch { return fel('Filen gick inte att läsa. Är det en Excel-fil?'); }
+  let filrader, kanTaBort;
+  try { ({ rader: filrader, kanTaBort } = lasImport(await fil.arrayBuffer())); }
+  catch (e) {
+    const text = e instanceof Error && /Kolumnerna|kolumnen/.test(e.message) ? e.message : 'Filen gick inte att läsa. Är det en Excel-fil?';
+    return fel(text);
+  }
   if (filrader.length === 0) return fel('Hittade inga rader med namn i filen');
 
   const befintliga = await hamtaAlla(supabase, ALLA_KOLUMNER);
@@ -130,7 +133,7 @@ async function importera(supabase: ReturnType<typeof createServerClient>, fil: F
     }
   }
 
-  const tasBort = harRubriker ? befintliga.filter((r) => !iFilen.has(r.id)) : [];
+  const tasBort = kanTaBort ? befintliga.filter((r) => !iFilen.has(r.id)) : [];
   const sammanfattning = {
     rader: filrader.length,
     nya: nya.length,

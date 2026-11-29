@@ -80,24 +80,72 @@ function cellTillText(v: unknown, falt: Falt): string {
   return String(v ?? '').trim();
 }
 
+// Exportens kolumner i ordning, för en exporterad fil där rubrikraden tagits bort
+const EXPORT_UTAN_RUBRIKER: (Falt | null)[] = KOLUMNER.map((k) => (k.falt === 'info_skickad_at' || k.falt === 'updated_at' ? null : k.falt));
+
+const ARTELEFON = (t: string) => /^[0-9 +\-()]*$/.test(t) && t.replace(/\D/g, '').length >= 7;
+const ARPOSTNR = (t: string) => /^\d{3} ?\d{2}$/.test(t);
+
 /**
- * Läser första fliken. harRubriker säger om filen har en rubrikrad (som
- * exporten) eller är i den köpta listans format.
+ * Andel rader där telefon- och postnummerkolumnen ser ut som just det.
+ * Används för att avgöra kolumnerna i en fil utan rubriker och för att
+ * stoppa en fil där kolumnerna hamnat fel.
  */
-export function lasImport(fil: ArrayBuffer): { rader: ImportRad[]; harRubriker: boolean } {
+function passning(aoa: unknown[][], kolumner: (Falt | null)[]): number | null {
+  const iTel = kolumner.indexOf('telefon'), iPost = kolumner.indexOf('postnr');
+  let provade = 0, ratt = 0;
+  for (const rad of aoa) {
+    for (const [i, test, falt] of [[iTel, ARTELEFON, 'telefon'], [iPost, ARPOSTNR, 'postnr']] as const) {
+      if (i < 0) continue;
+      const t = cellTillText(rad[i], falt);
+      if (!t) continue;
+      provade++;
+      if (test(t)) ratt++;
+    }
+  }
+  return provade ? ratt / provade : null; // null = inget att pröva
+}
+
+/**
+ * Läser första fliken. Kolumnerna avgörs av rubrikraden om den finns (var
+ * som helst i filen, ifall den sorterats in bland raderna). Utan rubriker
+ * känns formatet igen på innehållet: exportens ordning eller köpta listans.
+ * Kastar ett fel om kolumnerna inte går att känna igen — hellre det än att
+ * adresser hamnar i telefonfältet.
+ *
+ * kanTaBort är sant för exportens format: då är filen hela listan, och
+ * firmor som saknas i den har tagits bort med flit. Köpta listans format är
+ * bara nya firmor.
+ */
+export function lasImport(fil: ArrayBuffer): { rader: ImportRad[]; kanTaBort: boolean } {
   const wb = XLSX.read(fil, { type: 'array', cellDates: true });
   const ark = wb.Sheets[wb.SheetNames[0]];
   if (!ark) throw new Error('Filen har ingen flik');
-  const aoa = XLSX.utils.sheet_to_json<unknown[]>(ark, { header: 1, defval: '', raw: true });
-  if (aoa.length === 0) return { rader: [], harRubriker: false };
+  const alla = XLSX.utils.sheet_to_json<unknown[]>(ark, { header: 1, defval: '', raw: true });
 
-  // Rubrikrad om "namn" finns bland första radens celler
-  const forsta = aoa[0].map((c) => RUBRIK_ALIAS[normalisera(String(c))] ?? null);
-  const harRubriker = forsta.includes('namn');
-  const kolumner = harRubriker ? forsta : KOPT_LISTA;
+  const somRubriker = (rad: unknown[]) => rad.map((c) => RUBRIK_ALIAS[normalisera(String(c))] ?? null);
+  const arRubrikrad = (rad: unknown[]) => { const r = somRubriker(rad); return r.includes('namn') && r.filter(Boolean).length >= 2; };
+  const rubrikrad = alla.find(arRubrikrad);
+  const aoa = alla.filter((r) => !arRubrikrad(r) && r.some((c) => String(c ?? '').trim()));
+  if (aoa.length === 0) return { rader: [], kanTaBort: false };
+
+  let kolumner: (Falt | null)[];
+  let kanTaBort: boolean;
+  if (rubrikrad) {
+    kolumner = somRubriker(rubrikrad);
+    kanTaBort = true;
+  } else {
+    const exp = passning(aoa, EXPORT_UTAN_RUBRIKER) ?? 0, kopt = passning(aoa, KOPT_LISTA) ?? 0;
+    if (exp >= 0.9 && exp >= kopt) { kolumner = EXPORT_UTAN_RUBRIKER; kanTaBort = true; }
+    else if (kopt >= 0.9) { kolumner = KOPT_LISTA; kanTaBort = false; }
+    else throw new Error('Kolumnerna i filen gick inte att känna igen. Exportera listan på nytt och behåll rubrikraden överst.');
+  }
+  if ((passning(aoa, kolumner) ?? 1) < 0.9) {
+    throw new Error('Telefon- eller postnummerkolumnen innehåller något annat än telefonnummer och postnummer. Kontrollera att rubrikerna står över rätt kolumner.');
+  }
 
   const rader: ImportRad[] = [];
-  for (const rad of aoa.slice(harRubriker ? 1 : 0)) {
+  for (const rad of aoa) {
     const ut: ImportRad = {};
     kolumner.forEach((falt, i) => {
       if (!falt) return;
@@ -106,7 +154,7 @@ export function lasImport(fil: ArrayBuffer): { rader: ImportRad[]; harRubriker: 
     });
     if (ut.namn) rader.push(ut);
   }
-  return { rader, harRubriker };
+  return { rader, kanTaBort };
 }
 
 /** "Ej intresserad" → ej_intresserad. Okänt → undefined, och statusen lämnas orörd. */
