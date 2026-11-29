@@ -120,20 +120,34 @@ export default function RinglistaPage() {
     });
   }, [rader, sok, filter, sortering, fallande]);
 
-  // Nya firmor läggs till, kända (samma personnummer eller telefon) får filens ifyllda fält
+  // Nya firmor läggs till, kända (samma personnummer eller telefon) får filens
+  // ifyllda fält och de som saknas i filen tas bort. Först en provkörning, så
+  // att man får bekräfta innan något tas bort.
   const importera = async (fil: File) => {
     setImporterar(true); setImportSvar(''); setFel('');
-    try {
+    const skicka = async (bekraftat: boolean) => {
       const form = new FormData();
       form.append('fil', fil);
+      if (bekraftat) form.append('bekraftat', '1');
       const res = await fetch('/api/admin/ringlista', { method: 'POST', body: form });
       const d = await res.json().catch(() => ({}));
       if (!res.ok || d.error) throw new Error(d.error || 'Importen misslyckades');
+      return d;
+    };
+    try {
+      const prov = await skicka(false);
+      if (prov.borttagna > 0) {
+        const namn = prov.borttagnaNamn.join('\n') + (prov.borttagna > prov.borttagnaNamn.length ? `\n… och ${prov.borttagna - prov.borttagnaNamn.length} till` : '');
+        const info = prov.borttagnaInfoSkickad ? `\n\n${prov.borttagnaInfoSkickad} av dem har fått info. De ligger kvar som leads i inkorgen.` : '';
+        if (!confirm(`${prov.borttagna} firmor finns i listan men inte i filen och tas bort:\n\n${namn}${info}\n\nDet går inte att ångra. Fortsätta?`)) return;
+      }
+      const d = await skicka(true);
       setImportSvar([
         `${d.rader} rader lästa`,
         `${d.nya} nya`,
         `${d.uppdaterade} uppdaterade`,
         `${d.oforandrade} oförändrade`,
+        d.borttagna ? `${d.borttagna} borttagna` : '',
         d.dubbletter ? `${d.dubbletter} dubbletter i filen hoppades över` : '',
       ].filter(Boolean).join(' · '));
       ladda();
@@ -158,7 +172,7 @@ export default function RinglistaPage() {
           Exportera Excel
         </a>
         <button onClick={() => filval.current?.click()} disabled={importerar}
-          title="Nya firmor läggs till. Firmor som redan finns (samma personnummer eller telefon) får de fält som är ifyllda i filen."
+          title="Nya firmor läggs till, de som redan finns (samma personnummer eller telefon) får filens ifyllda fält, och firmor som tagits bort ur en exporterad fil tas bort här också. Du får bekräfta innan något tas bort."
           className="px-3 py-1.5 text-sm rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-50">
           {importerar ? 'Importerar…' : 'Importera Excel'}
         </button>

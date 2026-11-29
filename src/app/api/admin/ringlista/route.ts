@@ -9,7 +9,7 @@ import { byggExport, lasImport, statusFranText, type Falt } from '@/lib/ringlist
  *
  * GET              → hela listan, utan personnummer
  * GET ?format=xlsx → hela listan som Excel-fil, med personnummer
- * POST (fil)       → importera en Excel-fil: nya firmor läggs till, kända uppdateras
+ * POST (fil)       → importera en Excel-fil: nya läggs till, kända uppdateras, saknade tas bort
  * POST spara       → ändra mejl, anteckning eller status på en rad
  * POST skicka-info → infomejl + välkomst-SMS, och personen blir lead
  *
@@ -77,10 +77,17 @@ const siffrorAv = (t: unknown) => String(t ?? '').replace(/\D/g, '');
  * Importen. En firma känns igen på personnumret, annars på telefonnumret.
  * Kända firmor får de fält som är ifyllda i filen — en tom cell raderar
  * aldrig något. Okända läggs till som Ej ringd. "Info skickad" rörs inte.
+ *
+ * Firmor som finns i listan men inte i filen tas bort — men bara när filen
+ * har rubrikrad som exporten. En fil i den köpta listans format är bara nya
+ * firmor att lägga till och tar aldrig bort något.
+ *
+ * Utan bekraftat görs ingenting, svaret säger bara vad som skulle hända.
+ * Sidan frågar då först om det är något som ska tas bort.
  */
-async function importera(supabase: ReturnType<typeof createServerClient>, fil: File) {
-  let filrader;
-  try { filrader = lasImport(await fil.arrayBuffer()); }
+async function importera(supabase: ReturnType<typeof createServerClient>, fil: File, bekraftat: boolean) {
+  let filrader, harRubriker;
+  try { ({ rader: filrader, harRubriker } = lasImport(await fil.arrayBuffer())); }
   catch { return fel('Filen gick inte att läsa. Är det en Excel-fil?'); }
   if (filrader.length === 0) return fel('Hittade inga rader med namn i filen');
 
@@ -97,6 +104,7 @@ async function importera(supabase: ReturnType<typeof createServerClient>, fil: F
   const nya: Record<string, unknown>[] = [];
   const andringar: { id: string; andring: Record<string, unknown> }[] = [];
   const settIFilen = new Set<string>();
+  const iFilen = new Set<unknown>();
   let dubbletter = 0;
 
   for (const f of filrader) {
@@ -114,12 +122,26 @@ async function importera(supabase: ReturnType<typeof createServerClient>, fil: F
 
     const finns = (p && viaPnr.get(p)) || (t && viaTel.get(t));
     if (finns) {
+      iFilen.add(finns.id);
       const andring = Object.fromEntries(Object.entries(varden).filter(([k, v]) => String(finns[k] ?? '') !== String(v)));
       if (Object.keys(andring).length) andringar.push({ id: String(finns.id), andring: { ...andring, updated_at: nu } });
     } else {
       nya.push({ status: 'ej_ringd', ...varden });
     }
   }
+
+  const tasBort = harRubriker ? befintliga.filter((r) => !iFilen.has(r.id)) : [];
+  const sammanfattning = {
+    rader: filrader.length,
+    nya: nya.length,
+    uppdaterade: andringar.length,
+    oforandrade: filrader.length - dubbletter - nya.length - andringar.length,
+    dubbletter,
+    borttagna: tasBort.length,
+    borttagnaNamn: tasBort.slice(0, 10).map((r) => String(r.namn)),
+    borttagnaInfoSkickad: tasBort.filter((r) => r.info_skickad_at).length,
+  };
+  if (!bekraftat) return NextResponse.json({ ok: true, provkorning: true, ...sammanfattning });
 
   for (let i = 0; i < nya.length; i += 500) {
     const { error } = await supabase.from('ringlista').insert(nya.slice(i, i + 500));
@@ -131,22 +153,20 @@ async function importera(supabase: ReturnType<typeof createServerClient>, fil: F
     const e = svar.find((s) => s.error)?.error;
     if (e) return fel(`Kunde inte uppdatera: ${e.message}`, 500);
   }
-  return NextResponse.json({
-    ok: true,
-    rader: filrader.length,
-    nya: nya.length,
-    uppdaterade: andringar.length,
-    oforandrade: filrader.length - dubbletter - nya.length - andringar.length,
-    dubbletter,
-  });
+  for (let i = 0; i < tasBort.length; i += 200) {
+    const { error } = await supabase.from('ringlista').delete().in('id', tasBort.slice(i, i + 200).map((r) => r.id));
+    if (error) return fel(`Kunde inte ta bort: ${error.message}`, 500);
+  }
+  return NextResponse.json({ ok: true, ...sammanfattning });
 }
 
 export async function POST(request: NextRequest) {
   const supabase = createServerClient();
   if (request.headers.get('content-type')?.startsWith('multipart/form-data')) {
-    const fil = (await request.formData().catch(() => null))?.get('fil');
+    const form = await request.formData().catch(() => null);
+    const fil = form?.get('fil');
     if (!(fil instanceof File)) return fel('Ingen fil skickades');
-    return importera(supabase, fil);
+    return importera(supabase, fil, form?.get('bekraftat') === '1');
   }
   const body = await request.json().catch(() => ({}));
   const id = String(body.id ?? '');

@@ -80,13 +80,16 @@ function cellTillText(v: unknown, falt: Falt): string {
   return String(v ?? '').trim();
 }
 
-/** Läser första fliken. Kastar ett fel med en begriplig text om filen inte går att läsa. */
-export function lasImport(fil: ArrayBuffer): ImportRad[] {
+/**
+ * Läser första fliken. harRubriker säger om filen har en rubrikrad (som
+ * exporten) eller är i den köpta listans format.
+ */
+export function lasImport(fil: ArrayBuffer): { rader: ImportRad[]; harRubriker: boolean } {
   const wb = XLSX.read(fil, { type: 'array', cellDates: true });
   const ark = wb.Sheets[wb.SheetNames[0]];
   if (!ark) throw new Error('Filen har ingen flik');
   const aoa = XLSX.utils.sheet_to_json<unknown[]>(ark, { header: 1, defval: '', raw: true });
-  if (aoa.length === 0) return [];
+  if (aoa.length === 0) return { rader: [], harRubriker: false };
 
   // Rubrikrad om "namn" finns bland första radens celler
   const forsta = aoa[0].map((c) => RUBRIK_ALIAS[normalisera(String(c))] ?? null);
@@ -103,7 +106,7 @@ export function lasImport(fil: ArrayBuffer): ImportRad[] {
     });
     if (ut.namn) rader.push(ut);
   }
-  return rader;
+  return { rader, harRubriker };
 }
 
 /** "Ej intresserad" → ej_intresserad. Okänt → undefined, och statusen lämnas orörd. */
