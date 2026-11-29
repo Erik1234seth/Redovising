@@ -513,6 +513,65 @@ export function Flode({ userId, personKey }: { userId: string; /** Personkortets
     }
   }, [ladda]);
 
+  // Radera: två klick, eftersom filen och det som bokförts från den försvinner för gott.
+  // `rad` är filen vars rad frågar; utan den frågar knappen för de markerade.
+  const [raderar, setRaderar] = useState(false);
+  const [bekraftaRadera, setBekraftaRadera] = useState<{ ids: string[]; rad?: string } | null>(null);
+  async function raderaFiler(ids: string[]) {
+    setRaderar(true);
+    setStartfel('');
+    try {
+      const res = await fetch('/api/admin/underlag', {
+        method: 'DELETE', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ids }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Filerna kunde inte raderas');
+      setValda((l) => l.filter((x) => !ids.includes(x)));
+      setBekraftaRadera(null);
+      await ladda();
+    } catch (err) {
+      setStartfel(err instanceof Error ? err.message : String(err));
+    } finally {
+      setRaderar(false);
+    }
+  }
+
+  // Ladda upp: samma väg som personkortet — en engångslänk per fil, rakt till lagringen.
+  // Zip och mejl packas upp av servern, och filerna blir nya underlag att köra.
+  const [laddarUpp, setLaddarUpp] = useState('');
+  const [dragOver, setDragOver] = useState(false);
+  const filInput = useRef<HTMLInputElement>(null);
+  async function laddaUpp(files: File[]) {
+    if (!files.length || laddarUpp) return;
+    setStartfel('');
+    try {
+      for (const [i, file] of files.entries()) {
+        setLaddarUpp(files.length > 1 ? ` ${i + 1}/${files.length}` : '…');
+        const meta = { profileId: userId, fileName: file.name, size: file.size, mimeType: file.type || 'application/octet-stream' };
+        const post = async (action: 'prepare' | 'confirm', extra: object = {}) => {
+          const res = await fetch('/api/admin/underlag/upload', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action, ...meta, ...extra }),
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(data.error || `${file.name} kunde inte laddas upp`);
+          return data;
+        };
+        const { path, signedUrl } = await post('prepare');
+        const put = await fetch(signedUrl, { method: 'PUT', headers: { 'Content-Type': meta.mimeType }, body: file });
+        if (!put.ok) throw new Error(`${file.name} kom inte fram till lagringen (${put.status})`);
+        await post('confirm', { path });
+      }
+    } catch (err) {
+      setStartfel(err instanceof Error ? err.message : 'Uppladdningen misslyckades');
+    } finally {
+      setLaddarUpp('');
+      if (filInput.current) filInput.current.value = '';
+      await ladda();
+    }
+  }
+
   async function markeraHanterad(id: string) {
     setHanterar(id);
     setStartfel('');
@@ -744,13 +803,36 @@ export function Flode({ userId, personKey }: { userId: string; /** Personkortets
         )}
 
         {vald === 'underlag' && (
-          <div className="bg-white border border-slate-200 rounded-xl">
+          <div className={`bg-white border rounded-xl ${dragOver ? 'border-blue-500 ring-2 ring-blue-200' : 'border-slate-200'}`}
+            onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDragOver(true); } }}
+            onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragOver(false); }}
+            onDrop={(e) => { if (!e.dataTransfer.files.length) return; e.preventDefault(); setDragOver(false); laddaUpp([...e.dataTransfer.files]); }}>
             <div className="flex flex-wrap items-center gap-2 px-4 py-3 border-b border-slate-200">
               <input value={filsok} onChange={(e) => setFilsok(e.target.value)} placeholder="Sök filnamn"
                 className="flex-1 min-w-48 border border-slate-300 rounded-lg px-3 py-1.5 text-sm text-slate-900 bg-white" />
               <button onClick={korValda} disabled={!valda.length || startar}
                 className="border border-blue-600 text-blue-700 text-sm font-medium px-3 py-1.5 rounded-lg disabled:opacity-40">
                 {startar ? 'Skickar…' : valda.length ? `Kör om ${valda.length} valda` : 'Kör om valda'}
+              </button>
+              {bekraftaRadera && !bekraftaRadera.rad ? (
+                <span className="flex items-center gap-2 text-sm">
+                  <button type="button" disabled={raderar} onClick={() => raderaFiler(bekraftaRadera.ids)}
+                    className="bg-red-600 hover:bg-red-700 text-white font-medium px-3 py-1.5 rounded-lg disabled:opacity-40">
+                    {raderar ? 'Raderar…' : `Ja, radera ${bekraftaRadera.ids.length} ${bekraftaRadera.ids.length === 1 ? 'fil' : 'filer'}`}
+                  </button>
+                  <button type="button" onClick={() => setBekraftaRadera(null)} className="text-slate-500 hover:underline">Avbryt</button>
+                </span>
+              ) : (
+                <button type="button" disabled={!valda.length || raderar} title="Raderar filerna och det som bokförts från dem"
+                  onClick={() => setBekraftaRadera({ ids: [...valda] })}
+                  className="border border-red-300 text-red-700 text-sm font-medium px-3 py-1.5 rounded-lg disabled:opacity-40">
+                  {valda.length ? `Radera ${valda.length} valda` : 'Radera valda'}
+                </button>
+              )}
+              <input ref={filInput} type="file" multiple className="hidden" onChange={(e) => laddaUpp([...(e.target.files ?? [])])} />
+              <button type="button" disabled={!!laddarUpp} onClick={() => filInput.current?.click()} title="Eller dra och släpp filer här"
+                className="bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium px-3 py-1.5 rounded-lg disabled:opacity-40">
+                {laddarUpp ? `Laddar upp${laddarUpp}` : '+ Ladda upp'}
               </button>
               {startfel && <span className="text-sm text-red-600 basis-full">{startfel}</span>}
               {antalIArkivet > 0 && personKey && (
@@ -782,6 +864,21 @@ export function Flode({ userId, personKey }: { userId: string; /** Personkortets
                     {u.del_av && <span className="text-slate-400 text-xs">sida</span>}
                     <span className="ml-auto flex items-center gap-3 shrink-0">
                       {u.transaktioner > 0 && <span className="text-xs text-slate-400 tabular-nums">{u.transaktioner} tx</span>}
+                      {/* Appens filer skapas om av synken — de tas bort i appen */}
+                      {u.sortering_orsak !== 'Skapat av kunden i appen' && (bekraftaRadera?.rad === u.id ? (
+                        <span className="flex items-center gap-2 text-xs">
+                          <button type="button" disabled={raderar} onClick={(e) => { e.preventDefault(); e.stopPropagation(); raderaFiler([u.id]); }}
+                            className="font-medium text-red-700 hover:underline disabled:opacity-40">
+                            {raderar ? 'Raderar…' : u.transaktioner > 0 ? `Ja, radera med ${u.transaktioner} tx` : 'Ja, radera'}
+                          </button>
+                          <button type="button" onClick={(e) => { e.preventDefault(); e.stopPropagation(); setBekraftaRadera(null); }}
+                            className="text-slate-500 hover:underline">Avbryt</button>
+                        </span>
+                      ) : (
+                        <button type="button" disabled={raderar} title="Raderar filen och det som bokförts från den"
+                          onClick={(e) => { e.preventDefault(); e.stopPropagation(); setBekraftaRadera({ ids: [u.id], rad: u.id }); }}
+                          className="text-xs text-slate-500 hover:text-red-700 hover:underline disabled:opacity-40">Radera</button>
+                      ))}
                       {bekraftaArkiv === u.id ? (
                         <span className="flex items-center gap-2 text-xs">
                           <button type="button" disabled={!!arkiverar} onClick={(e) => { e.preventDefault(); e.stopPropagation(); tillArkivet(u.id).catch(() => {}); }}
