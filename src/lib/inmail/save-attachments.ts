@@ -6,6 +6,7 @@ import { arVarAdress } from '@/lib/underlag/var-fil';
 import { sorteringVidUppladdning } from '@/lib/underlag/sortering';
 import { arZip } from '@/lib/underlag/filtyp';
 import { packaUppZip } from '@/lib/underlag/zip';
+import { komprimeraUnderlagen } from '@/lib/underlag/komprimera';
 
 /**
  * Sparar bilagorna i inkommande mejl som underlag — alla, oavsett filtyp.
@@ -172,6 +173,9 @@ async function insertRow(
       gmail_message_id: info.messageId, file_path: path, file_name: info.fileName,
     });
   }
+
+  // PDF:er och bilder görs kompakta direkt; originalet sparas bredvid. Kastar aldrig.
+  await komprimeraUnderlagen(supabase, [saved.id]);
 
   return { status: 'saved' };
 }

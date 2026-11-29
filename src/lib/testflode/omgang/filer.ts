@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { spreadsheetToText } from '@/lib/underlag/fil-delar';
+import { kompaktPdf, sidTokens, sidskala } from '@/lib/underlag/kompakt-pdf';
 
 /**
  * Filkontrollen före en omgång: varje underlag laddas ner och prövas innan
@@ -8,7 +9,9 @@ import { spreadsheetToText } from '@/lib/underlag/fil-delar';
  * inte klarar kontrollen skickas därför inte, och byrån får en varning.
  *
  *   bild      PNG, JPEG, WEBP, GIF — skickas som bild
- *   dokument  PDF och Word — skickas som fil, OpenAI läser texten (och PDF:ens sidor som bild)
+ *   dokument  PDF och Word — skickas som fil, OpenAI läser texten (och PDF:ens sidor som bild).
+ *             PDF:er görs kompakta (@/lib/underlag/kompakt-pdf) — redan när de kommer
+ *             in (@/lib/underlag/komprimera), och igen här för filer från före det
  *   text      Excel, CSV, TSV, TXT — görs om till text här, som i dagens flöde
  *
  * Mejl (.eml), zip-arkiv och SIE-filer skickas inte och ger ingen varning:
@@ -19,6 +22,8 @@ import { spreadsheetToText } from '@/lib/underlag/fil-delar';
 const BUCKET = 'bokforing-underlag';
 /** OpenAIs gräns per fil. */
 export const MAX_FIL_BYTE = 50 * 1024 * 1024;
+/** En PDF får vara större än så innan den gjorts kompakt — skanningar krymper ofta till en bråkdel. */
+const MAX_PDF_IN_BYTE = 100 * 1024 * 1024;
 /** Kalkylblad som text: längre än så kortas, och modellen får veta det. */
 const MAX_TEXTTECKEN = 150_000;
 
@@ -46,7 +51,7 @@ export interface Underlagsrad {
 
 export type Forberedd =
   | { typ: 'bild'; mime: string; bytes: Buffer }
-  | { typ: 'dokument'; mime: string; bytes: Buffer; sidor: number | null }
+  | { typ: 'dokument'; mime: string; bytes: Buffer; sidor: number | null; /** Uppskattade tokens för PDF:ens sidor efter deras yta. */ tokens?: number }
   | { typ: 'text'; text: string };
 
 export type Kontroll =
@@ -99,7 +104,7 @@ const KRYPTERAD_MAX_SIDOR = 30;
  * bilder och läggs i en ny PDF utan kryptering. Kräver filen ett lösenord för
  * att öppnas går det inte, och då skickas den inte.
  */
-async function avkryptera(bytes: Buffer): Promise<{ ok: true; bytes: Buffer; sidor: number } | { ok: false; orsak: string }> {
+async function avkryptera(bytes: Buffer): Promise<{ ok: true; bytes: Buffer; sidor: number; tokens: number } | { ok: false; orsak: string }> {
   const pdfjsLib: any = await import('pdfjs-dist/legacy/build/pdf.mjs'); // eslint-disable-line @typescript-eslint/no-explicit-any
   // Samma arbetare som avläsningen av inmejlade PDF:er (@/lib/inmail/handlers/new-transaction)
   const { resolve } = await import('path');
@@ -117,20 +122,23 @@ async function avkryptera(bytes: Buffer): Promise<{ ok: true; bytes: Buffer; sid
     const { PDFDocument } = await import('pdf-lib');
     const ny = await PDFDocument.create();
     const sidor = Math.min(Number(doc.numPages), KRYPTERAD_MAX_SIDOR);
+    let tokens = 0;
     for (let i = 1; i <= sidor; i++) {
       const sida = await doc.getPage(i);
       const bas = sida.getViewport({ scale: 1 });
-      // Längsta sidan som en bild vi skickar annars
+      // Längsta sidan som en bild vi skickar annars, på en sida lika liten som kompakta PDF:er
       const skala = Math.min(BILD_MAX_PX / Math.max(bas.width, bas.height), 3);
+      const k = sidskala(bas.width, bas.height);
       const vy = sida.getViewport({ scale: skala });
       const { canvas, context: ctx } = doc.canvasFactory.create(Math.ceil(vy.width), Math.ceil(vy.height));
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(0, 0, canvas.width, canvas.height);
       await sida.render({ canvasContext: ctx as any, viewport: vy }).promise; // eslint-disable-line @typescript-eslint/no-explicit-any
       const jpg = await ny.embedJpg(canvas.toBuffer('image/jpeg', 85));
-      ny.addPage([bas.width, bas.height]).drawImage(jpg, { x: 0, y: 0, width: bas.width, height: bas.height });
+      tokens += sidTokens(bas.width * k, bas.height * k);
+      ny.addPage([bas.width * k, bas.height * k]).drawImage(jpg, { x: 0, y: 0, width: bas.width * k, height: bas.height * k });
     }
-    return { ok: true, bytes: Buffer.from(await ny.save()), sidor };
+    return { ok: true, bytes: Buffer.from(await ny.save()), sidor, tokens };
   } catch (err) {
     return { ok: false, orsak: `Den krypterade PDF:en gick inte att göra om: ${err instanceof Error ? err.message : err}` };
   } finally {
@@ -177,13 +185,14 @@ export async function kontrolleraFil(supabase: SupabaseClient, u: Underlagsrad):
   if (TYSTA.includes(typ)) return { ok: false, tyst: true, orsak: typ === 'eml' ? 'Mejl skickas inte' : typ === 'zip' ? 'Zip-arkivets filer är egna underlag' : 'SIE-filer tolkas med kod' };
   const kanda = typ in BILD || typ in DOKUMENT || TEXT.includes(typ);
   if (!kanda) return { ok: false, tyst: false, orsak: `Filtypen .${typ || '?'} kan inte läsas av AI:n` };
-  if (u.file_size && u.file_size > MAX_FIL_BYTE) return { ok: false, tyst: false, orsak: 'Filen är större än 50 MB' };
+  const maxIn = typ === 'pdf' ? MAX_PDF_IN_BYTE : MAX_FIL_BYTE;
+  if (u.file_size && u.file_size > maxIn) return { ok: false, tyst: false, orsak: `Filen är större än ${Math.round(maxIn / 1024 / 1024)} MB` };
 
   const { data, error } = await supabase.storage.from(BUCKET).download(u.file_path);
   if (error || !data) return { ok: false, tyst: false, orsak: `Filen finns inte i lagringen${error?.message ? `: ${error.message}` : ''}` };
   const bytes = Buffer.from(await data.arrayBuffer());
   if (!bytes.length) return { ok: false, tyst: false, orsak: 'Filen är tom' };
-  if (bytes.length > MAX_FIL_BYTE) return { ok: false, tyst: false, orsak: 'Filen är större än 50 MB' };
+  if (bytes.length > maxIn) return { ok: false, tyst: false, orsak: `Filen är större än ${Math.round(maxIn / 1024 / 1024)} MB` };
 
   if (typ in BILD) {
     const riktig = bildtypUrInnehall(bytes);
@@ -199,9 +208,13 @@ export async function kontrolleraFil(supabase: SupabaseClient, u: Underlagsrad):
       if (krypterad) {
         const ny = await avkryptera(bytes);
         if (!ny.ok) return { ok: false, tyst: false, orsak: ny.orsak };
-        return { ok: true, fil: { typ: 'dokument', mime: DOKUMENT.pdf, bytes: ny.bytes, sidor: ny.sidor } };
+        if (ny.bytes.length > MAX_FIL_BYTE) return { ok: false, tyst: false, orsak: 'PDF:en är större än 50 MB även omgjord' };
+        return { ok: true, fil: { typ: 'dokument', mime: DOKUMENT.pdf, bytes: ny.bytes, sidor: ny.sidor, tokens: ny.tokens } };
       }
-      return { ok: true, fil: { typ: 'dokument', mime: DOKUMENT.pdf, bytes, sidor } };
+      const kompakt = await kompaktPdf(bytes);
+      if (kompakt.andrat.length) console.log(`[omgang] ${u.file_name}: ${kompakt.andrat.join(', ')}`);
+      if (kompakt.bytes.length > MAX_FIL_BYTE) return { ok: false, tyst: false, orsak: 'PDF:en är större än 50 MB även komprimerad' };
+      return { ok: true, fil: { typ: 'dokument', mime: DOKUMENT.pdf, bytes: kompakt.bytes, sidor, tokens: kompakt.tokens } };
     } catch (err) {
       return { ok: false, tyst: false, orsak: `PDF:en går inte att öppna: ${err instanceof Error ? err.message : err}` };
     }
@@ -235,6 +248,6 @@ export async function kontrolleraFil(supabase: SupabaseClient, u: Underlagsrad):
 export function uppskattadeTokens(f: Forberedd): number {
   if (f.typ === 'bild') return 1_700;
   if (f.typ === 'text') return Math.ceil(f.text.length / 3);
-  if (f.mime === DOKUMENT.pdf) return (f.sidor ?? 1) * 3_500;
+  if (f.mime === DOKUMENT.pdf) return f.tokens ?? (f.sidor ?? 1) * 4_500;
   return Math.ceil(f.bytes.length / 20);
 }

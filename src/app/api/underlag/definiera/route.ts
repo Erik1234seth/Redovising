@@ -4,11 +4,13 @@ import { userFromRequest } from '@/lib/auth-user';
 import { sorteringVidUppladdning } from '@/lib/underlag/sortering';
 import { arZip } from '@/lib/underlag/filtyp';
 import { packaUppZip } from '@/lib/underlag/zip';
+import { komprimeraUnderlagen } from '@/lib/underlag/komprimera';
 
 /**
  * Appen laddar upp underlag direkt till lagringen, utan att gå via servern.
  * Efteråt anropar den hit, och kundens nya underlag sorteras efter reglerna
- * (zip-arkiv, filtyper som inte går att läsa) och zip-arkiven packas upp.
+ * (zip-arkiv, filtyper som inte går att läsa), zip-arkiven packas upp och
+ * PDF:er och bilder görs kompakta (@/lib/underlag/komprimera).
  * Resten läser Flöde — ingen AI körs när filen kommer in (sedan 2026-11-09).
  *
  * Bara kundens egna underlag från det senaste dygnet som inte sorterats än.
@@ -44,6 +46,10 @@ export async function POST(request: Request) {
       await supabase.from('bokforing_underlag').update(regel).eq('id', r.id);
       if (arZip(r.file_name, r.mime_type)) await packaUppZip(supabase, r);
     }
+    // Kundens nya filer som inte gjorts kompakta än — oavsett sortering
+    const { data: okomprimerade } = await supabase.from('bokforing_underlag').select('id')
+      .eq('user_id', user.id).is('komprimerad_at', null).gte('created_at', dygn).limit(MAX_PER_ANROP);
+    await komprimeraUnderlagen(supabase, (okomprimerade ?? []).map((r) => r.id));
   });
   return NextResponse.json({ ok: true, antal: rader.length });
 }

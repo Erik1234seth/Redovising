@@ -29,6 +29,8 @@ import { KontoLank } from './_k1-konto';
 interface Underlag {
   id: string;
   file_name: string;
+  /** Beskrivande namn som Flöde satt (@/lib/underlag/namn). Null tills filen lästs. */
+  namn: string | null;
   mime_type: string | null;
   created_at: string;
   sortering: string | null;
@@ -39,6 +41,9 @@ interface Underlag {
   /** Kunden har mejlat om filen, eller skickat en sida till den. */
   kund_svar_at: string | null;
 }
+
+/** Filens namn i listorna: Flödes beskrivande namn, annars kundens filnamn. */
+const visningsnamn = (u: Pick<Underlag, 'namn' | 'file_name'>) => u.namn?.trim() || u.file_name;
 
 /** Kunden har skickat något nytt om filen sedan den lästes i Flöde. */
 const nyttFranKunden = (u: Underlag) => !!u.kund_svar_at && (!u.flode_at || u.kund_svar_at > u.flode_at);
@@ -341,15 +346,15 @@ export function Flode({ userId }: { userId: string }) {
    * bankrad, syns filen bara i fliken Underlag.
    */
   const poster = useMemo<Post[]>(() => {
-    const namn = new Map((underlag ?? []).map((u) => [u.id, u.file_name]));
+    const namn = new Map((underlag ?? []).map((u) => [u.id, visningsnamn(u)]));
     const alla: Post[] = [];
     for (const r of egna) for (const f of r.resultat?.filer ?? []) for (const t of f.transaktioner) {
       alla.push({
         nyckel: `${r.id}|${f.fil}|${t.nr}`,
         plats: { id: r.id, fil: f.fil, nr: t.nr },
         underlagId: f.underlagId,
-        filnamn: f.namn,
-        filer: [{ id: f.underlagId, namn: f.namn }],
+        filnamn: namn.get(f.underlagId) ?? f.namn,
+        filer: [{ id: f.underlagId, namn: namn.get(f.underlagId) ?? f.namn }],
         t,
         gammal: sammaGamla(t, f.gammalt),
         ny: r.korning === senaste,
@@ -402,7 +407,7 @@ export function Flode({ userId }: { userId: string }) {
 
   /** Det gamla flödets transaktioner, med filerna som Flöde kopplat till dem. */
   const gamlaPoster = useMemo<GammalPost[]>(() => {
-    const namn = new Map((underlag ?? []).map((u) => [u.id, u.file_name]));
+    const namn = new Map((underlag ?? []).map((u) => [u.id, visningsnamn(u)]));
     return gamla.map((g) => {
       const filer = [{ id: g.underlagId, namn: namn.get(g.underlagId) ?? 'Fil' }];
       for (const k of kopplingar) {
@@ -429,7 +434,7 @@ export function Flode({ userId }: { userId: string }) {
       }
     }
     for (const u of underlag ?? []) {
-      if (u.sortering === 'ovrigt' && !m.has(u.id)) m.set(u.id, { id: u.id, namn: u.file_name, typ: 'Övrigt', orsak: u.sortering_orsak ?? '', varning: false });
+      if (u.sortering === 'ovrigt' && !m.has(u.id)) m.set(u.id, { id: u.id, namn: visningsnamn(u), typ: 'Övrigt', orsak: u.sortering_orsak ?? '', varning: false });
     }
     return [...m.values()];
   }, [egna, underlag, senaste]);
@@ -594,7 +599,7 @@ export function Flode({ userId }: { userId: string }) {
     { id: 'avgora', namn: 'Att avgöra', antal: antal(granskaRader) - antal(pendingRader) },
   ];
 
-  const filer = (underlag ?? []).filter((u) => u.sortering !== 'ovrigt' && (!filsok || u.file_name.toLowerCase().includes(filsok.toLowerCase())));
+  const filer = (underlag ?? []).filter((u) => u.sortering !== 'ovrigt' && (!filsok || [u.file_name, u.namn].some((x) => x?.toLowerCase().includes(filsok.toLowerCase()))));
   const nyaSet = new Set(attKora);
 
   const FLIKAR: { id: Flik; namn: string; antal: number; farg: string }[] = [
@@ -718,7 +723,7 @@ export function Flode({ userId }: { userId: string }) {
                   <label className={`flex items-center gap-3 px-4 py-2.5 text-sm cursor-pointer ${valda.includes(u.id) ? 'bg-blue-50' : 'hover:bg-slate-50'}`}>
                     <input type="checkbox" checked={valda.includes(u.id)} className="accent-blue-600"
                       onChange={(e) => setValda((l) => (e.target.checked ? [...l, u.id] : l.filter((id) => id !== u.id)))} />
-                    <a href={filLank(u.id)} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} className={`text-blue-700 hover:underline truncate ${senastesUnderlag.has(u.id) ? 'font-bold' : ''}`}>{u.file_name}</a>
+                    <a href={filLank(u.id)} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} title={u.namn ? `Kundens filnamn: ${u.file_name}` : undefined} className={`text-blue-700 hover:underline truncate ${senastesUnderlag.has(u.id) ? 'font-bold' : ''}`}>{visningsnamn(u)}</a>
                     {u.del_av && <span className="text-slate-400 text-xs">sida</span>}
                     <span className="ml-auto flex items-center gap-3 shrink-0">
                       {u.transaktioner > 0 && <span className="text-xs text-slate-400 tabular-nums">{u.transaktioner} tx</span>}

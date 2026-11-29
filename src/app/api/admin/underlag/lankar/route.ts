@@ -26,13 +26,14 @@ export async function POST(request: Request) {
   if (!ids.length) return NextResponse.json({ error: 'Inga underlag valda' }, { status: 400 });
 
   const supabase = getSupabase();
-  const rader: { id: string; file_name: string | null; file_path: string | null }[] = [];
+  const rader: { id: string; file_name: string | null; file_path: string | null; original_path: string | null }[] = [];
   for (let i = 0; i < ids.length; i += 200) {
-    const { data, error } = await supabase.from('bokforing_underlag').select('id, file_name, file_path').in('id', ids.slice(i, i + 200));
+    const { data, error } = await supabase.from('bokforing_underlag').select('id, file_name, file_path, original_path').in('id', ids.slice(i, i + 200));
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
     rader.push(...(data ?? []));
   }
-  const medFil = rader.filter((r) => r.file_path);
+  // Originalet, som kunden skickade det, när filen gjorts kompakt (@/lib/underlag/komprimera)
+  const medFil = rader.filter((r) => r.file_path).map((r) => ({ ...r, file_path: r.original_path || r.file_path }));
   if (!medFil.length) return NextResponse.json({ filer: [] });
 
   const { data: lankar, error } = await supabase.storage.from(BUCKET).createSignedUrls(medFil.map((r) => r.file_path!), SIGNED_URL_TTL);

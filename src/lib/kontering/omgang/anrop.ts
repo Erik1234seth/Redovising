@@ -267,11 +267,15 @@ export function schema(regelIdn: string[]) {
         items: {
           type: 'object',
           additionalProperties: false,
-          required: ['fil', 'sort', 'vad', 'del_av', 'transaktioner'],
+          required: ['fil', 'sort', 'vad', 'titel', 'del_av', 'transaktioner'],
           properties: {
             fil: { type: 'string', description: 'F-numret, t.ex. F1' },
             sort: { type: 'string', enum: ['underlag', 'komplement', 'verifikationer', 'ovrigt'] },
             vad: text,
+            titel: {
+              type: 'string',
+              description: "Filens namn i byråns lista, högst 50 tecken, utan datum (det läggs till): motparten och vad det är. T.ex. \"McDonald's Alingsås 348 kr\", \"Telinet Energi, 10 elfakturor\", \"Kvitton Biltema, Clas Ohlson m.fl. (23 st)\", \"Kontoutdrag Swedbank\". En sida av ett dokument i en annan fil: tom sträng.",
+            },
             del_av: { type: 'string', description: 'F-numret för dokumentets första sida, tom sträng annars' },
             transaktioner: { type: 'array', items: transaktion },
           },
@@ -318,6 +322,8 @@ export interface SvarFil {
   fil: string;
   sort: 'underlag' | 'komplement' | 'verifikationer' | 'ovrigt';
   vad: string;
+  /** Kort namn till byråns lista. Saknas i svar från före 2026-11-29. */
+  titel?: string;
   del_av: string;
   transaktioner: SvarTransaktion[];
 }

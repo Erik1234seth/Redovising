@@ -1,6 +1,7 @@
 import { randomUUID } from 'crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { FLYTTAD_FOR_HAND } from '@/lib/underlag/sortering';
+import { reservtitel, underlagsnamn } from '@/lib/underlag/namn';
 import { valjKonto } from '../kontera';
 import { bokforForfallna } from '../preliminar';
 import { markeraDubbletter } from '@/lib/transaktioner/dubbletter';
@@ -108,6 +109,7 @@ export async function skrivResultat(supabase: SupabaseClient, userId: string, fi
     }
   }
 
+  await namnge(supabase, userId, resultat, perFil, (id) => rader.get(id)?.user_id === userId);
   await kopplaUnderlag(supabase, userId, resultat, kopplingar, skrivna);
   await pekaOm(supabase, resultat, inkommande, gamla ?? [], kopplingar, skrivna);
   await flyttaAnteckningar(supabase, userId, resultat, gamla ?? [], skrivna);
@@ -318,6 +320,30 @@ async function flyttaAnteckningar(
     const alla = [...new Set([data?.byrans_anteckning?.trim(), ...texter].filter((x): x is string => !!x))];
     const { error } = await supabase.from('transaktioner').update({ byrans_anteckning: alla.join('\n\n') }).eq('id', id).eq('user_id', userId);
     if (error) console.error(`[skriv] Kunde inte flytta anteckningen till ${id}:`, error.message);
+  }
+}
+
+/**
+ * Ger filerna sina beskrivande namn (@/lib/underlag/namn): modellens titel
+ * med transaktionernas datum först. En sida av ett dokument i en annan fil får
+ * dokumentets namn. Ett fel här stoppar inte körningen — namnet är bara för
+ * byråns lista.
+ */
+async function namnge(supabase: SupabaseClient, userId: string, resultat: Resultat, perFil: Map<string, Filpost>, egen: (id: string) => boolean) {
+  const namn = new Map<string, string>();
+  for (const f of resultat.filer) {
+    if (f.delAv || !egen(f.underlagId)) continue;
+    const n = underlagsnamn(f.titel || reservtitel(f.transaktioner, f.vad), f.transaktioner.map((t) => t.datum));
+    if (n) namn.set(f.underlagId, n);
+  }
+  for (const f of resultat.filer) {
+    if (!f.delAv || !egen(f.underlagId)) continue;
+    const huvud = namn.get(perFil.get(f.delAv)?.underlagId ?? '');
+    if (huvud) namn.set(f.underlagId, `${huvud} (forts.)`);
+  }
+  for (const [id, n] of namn) {
+    const { error } = await supabase.from('bokforing_underlag').update({ namn: n }).eq('id', id).eq('user_id', userId);
+    if (error) console.error(`[skriv] Kunde inte namnge ${id}:`, error.message);
   }
 }
 

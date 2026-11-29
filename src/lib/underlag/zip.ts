@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { isSieFile } from '@/lib/sie/parse';
 import { importSieUnderlag } from '@/lib/sie/import';
 import { sorteringVidUppladdning } from './sortering';
+import { komprimeraUnderlagen } from './komprimera';
 
 /**
  * Zip-arkiv packas upp när de kommer in, och varje fil i arkivet blir ett eget
@@ -140,6 +141,8 @@ export async function packaUppZip(supabase: SupabaseClient, arkiv: ZipRad): Prom
     }
 
     console.log(`[zip] ${arkiv.file_name}: ${filer.length} filer, ${nya.length} nya underlag`);
+    // Arkivets PDF:er och bilder görs kompakta som andra underlag. Kastar aldrig.
+    await komprimeraUnderlagen(supabase, nya);
     return nya;
   } catch (err) {
     const fel = err instanceof Error ? err.message : String(err);

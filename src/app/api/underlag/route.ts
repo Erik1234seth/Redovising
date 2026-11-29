@@ -23,6 +23,7 @@ interface Fil {
   id: string;
   file_name: string;
   file_path: string | null;
+  original_path: string | null;
   mime_type: string | null;
   created_at: string;
   source: string | null;
@@ -40,7 +41,7 @@ export async function GET(request: Request) {
     const filer: Fil[] = [];
     for (let fran = 0; ; fran += 1000) {
       const { data, error } = await supabase.from('bokforing_underlag')
-        .select('id, file_name, file_path, mime_type, created_at, source, sortering, del_av, sender_email')
+        .select('id, file_name, file_path, original_path, mime_type, created_at, source, sortering, del_av, sender_email')
         .eq('user_id', user.id).order('created_at', { ascending: false }).order('id').range(fran, fran + 999);
       if (error) throw new Error(error.message);
       filer.push(...(data ?? []));
@@ -77,8 +78,10 @@ export async function GET(request: Request) {
 
     const bank = await bankrader(supabase, user.id, idn, transaktioner);
 
-    // Alla sidor får en länk, så att detaljvyn kan bläddra mellan dem
-    const sokvagar = synliga.map((f) => f.file_path).filter((p): p is string => !!p);
+    // Alla sidor får en länk, så att detaljvyn kan bläddra mellan dem. Kunden
+    // ser originalet, inte den kompakta filen som AI:n läser (@/lib/underlag/komprimera).
+    const visas = (f: { file_path: string | null; original_path: string | null }) => f.original_path || f.file_path;
+    const sokvagar = synliga.map(visas).filter((p): p is string => !!p);
     const lankar = new Map<string, string>();
     for (let i = 0; i < sokvagar.length; i += 500) {
       const { data } = await supabase.storage.from(BUCKET).createSignedUrls(sokvagar.slice(i, i + 500), LANK_GILTIG_S);
@@ -93,7 +96,7 @@ export async function GET(request: Request) {
       const u = forsta?.uppgifter ?? {};
       const datumUr = (v: unknown) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
       const sidlankar = [f, ...synliga.filter((s) => s.del_av === f.id).sort((a, b) => a.file_name.localeCompare(b.file_name, 'sv', { numeric: true }))]
-        .map((s) => (s.file_path ? lankar.get(s.file_path) : undefined))
+        .map((s) => (visas(s) ? lankar.get(visas(s)!) : undefined))
         .filter((x): x is string => !!x);
       const koppling = bank.get(f.id) ?? [];
       return {
@@ -104,7 +107,7 @@ export async function GET(request: Request) {
         kalla: f.source === 'mejl' ? 'mejl' : 'uppladdat',
         ovrigt: f.sortering === 'ovrigt',
         sidor: 1 + (sidor.get(f.id) ?? 0),
-        url: f.file_path ? lankar.get(f.file_path) ?? null : null,
+        url: visas(f) ? lankar.get(visas(f)!) ?? null : null,
         transaktioner: egna.length,
         datum: forsta?.datum ?? null,
         motpart: forsta?.motpart ?? null,
@@ -221,7 +224,7 @@ export async function DELETE(request: Request) {
   const supabase = createServerClient();
   try {
     const { data: filer } = await supabase.from('bokforing_underlag')
-      .select('id, file_path').eq('user_id', user.id).or(`id.eq.${id},del_av.eq.${id}`);
+      .select('id, file_path, original_path').eq('user_id', user.id).or(`id.eq.${id},del_av.eq.${id}`);
     if (!filer?.some((f) => f.id === id)) return NextResponse.json({ error: 'Underlaget finns inte' }, { status: 404 });
     const idn = filer.map((f) => f.id);
 
@@ -237,7 +240,7 @@ export async function DELETE(request: Request) {
       return NextResponse.json({ error: 'Underlaget är redan bokfört och kan inte tas bort här. Hör av dig till oss om det ska bort.' }, { status: 409 });
     }
 
-    const sokvagar = filer.map((f) => f.file_path).filter((p): p is string => !!p);
+    const sokvagar = filer.flatMap((f) => [f.file_path, f.original_path]).filter((p): p is string => !!p);
     if (sokvagar.length) {
       const { error } = await supabase.storage.from(BUCKET).remove(sokvagar);
       if (error) throw new Error(error.message);

@@ -112,6 +112,8 @@ export interface ResultatFil {
   namn: string;
   sort: string | null;
   vad: string;
+  /** Modellens korta namn på filen (./anrop, `titel`). Tom i svar från före 2026-11-29. */
+  titel: string;
   delAv: string;
   transaktioner: ResultatTransaktion[];
   gammalt: GammalTransaktion[];
@@ -390,6 +392,7 @@ export async function provaSvar(
       namn: f.namn,
       sort: s?.sort ?? null,
       vad: s?.vad ?? '',
+      titel: s?.titel ?? '',
       delAv,
       transaktioner,
       gammalt: gammalt.get(f.underlagId) ?? [],

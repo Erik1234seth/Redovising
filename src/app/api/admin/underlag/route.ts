@@ -40,7 +40,7 @@ export async function GET() {
 
     const { data: rows, error } = await supabase
       .from('bokforing_underlag')
-      .select('id, user_id, sender_email, source, file_name, file_path, file_size, mime_type, status, created_at, verifikationer_inlagda_at, verifikationer_antal, verifikationer_dubbletter, verifikationer_fel, varningar')
+      .select('id, user_id, sender_email, source, file_name, file_path, original_path, file_size, mime_type, status, created_at, verifikationer_inlagda_at, verifikationer_antal, verifikationer_dubbletter, verifikationer_fel, varningar')
       .order('created_at', { ascending: false });
 
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
@@ -54,11 +54,12 @@ export async function GET() {
       : [];
     const byUser = new Map(profiles.map((p) => [p.id, p]));
 
-    // En signerad länk per fil. Misslyckas en enskild ska resten av listan
+    // En signerad länk per fil — till originalet, som kunden skickade det
+    // (@/lib/underlag/komprimera). Misslyckas en enskild ska resten av listan
     // fortfarande gå att använda, så felet blir en tom länk och inget mer.
     const signed = await Promise.all(
       underlag.map(async (r) => {
-        const { data } = await supabase.storage.from(BUCKET).createSignedUrl(r.file_path, SIGNED_URL_TTL);
+        const { data } = await supabase.storage.from(BUCKET).createSignedUrl(r.original_path || r.file_path, SIGNED_URL_TTL);
         return data?.signedUrl ?? null;
       }),
     );
@@ -177,13 +178,14 @@ export async function DELETE(request: NextRequest) {
 
     const { data: rows, error: fetchError } = await supabase
       .from('bokforing_underlag')
-      .select('file_path, user_id, sender_email, verifikationer_antal')
+      .select('file_path, original_path, user_id, sender_email, verifikationer_antal')
       .in('id', lista);
 
     if (fetchError) return NextResponse.json({ error: fetchError.message }, { status: 500 });
     if (!rows?.length) return NextResponse.json({ ok: true });
 
-    const sokvagar = rows.map((r) => r.file_path).filter(Boolean);
+    // Originalet följer med (@/lib/underlag/komprimera)
+    const sokvagar = rows.flatMap((r) => [r.file_path, r.original_path]).filter(Boolean);
     if (sokvagar.length) {
       const { error: storageError } = await supabase.storage.from(BUCKET).remove(sokvagar);
       if (storageError) return NextResponse.json({ error: storageError.message }, { status: 500 });

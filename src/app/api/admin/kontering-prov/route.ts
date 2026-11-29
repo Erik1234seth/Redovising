@@ -149,7 +149,7 @@ export async function GET(request: NextRequest) {
 
     const [{ data: rader, error }, { data: underlag, error: uFel }, attKora, allaAttKora, { data: kopplingar }, pending, gamla, { data: egna, error: aFel }] = await Promise.all([
       supabase.from('kontering_prov').select(RAD_KOLUMNER).eq('user_id', userId).order('created_at', { ascending: false }).order('del').limit(100),
-      supabase.from('bokforing_underlag').select('id, file_name, mime_type, created_at, sortering, sortering_orsak, del_av, flode_at, kund_svar_at')
+      supabase.from('bokforing_underlag').select('id, file_name, namn, mime_type, created_at, sortering, sortering_orsak, del_av, flode_at, kund_svar_at')
         .eq('user_id', userId).order('created_at', { ascending: false }).limit(2000),
       underlagAttKora(supabase, userId),
       underlagAttKora(supabase, userId, true),
