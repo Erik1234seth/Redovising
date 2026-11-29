@@ -35,7 +35,8 @@ export interface Ver {
   underlagId?: string | null;
   fileName?: string | null;
   kundVat?: string | null;
-  kundVatKalla?: 'hand' | 'flode' | null;
+  kundVatKalla?: 'hand' | 'auto' | 'flode' | null;
+  kundVatInfo?: string | null;
   motpart?: string | null;
 }
 

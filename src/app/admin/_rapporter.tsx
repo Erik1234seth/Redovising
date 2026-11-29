@@ -186,7 +186,9 @@ if (ibDifferens) varningar.push(`Den ingående balansen går inte jämnt ut, den
   return { kalla, rr, tillgangar, skulder, differens, ibDifferens, moms, varningar, helaAret };
 }
 
-export function Rapporter({ verifikationer, sieIb, startAr, forlangt, kundnamn, momsnr = null, telefon = null, epost = null, periodisk = false }: {
+export function Rapporter({ verifikationer, sieIb, startAr, forlangt, kundnamn, userId = null, momsnr = null, telefon = null, epost = null, periodisk = false }: {
+  /** Kundens profil — den periodiska sammanställningen letar upp VAT-nummer åt den. */
+  userId?: string | null;
   verifikationer: Ver[];
   sieIb: Record<string, SieIb>;
   startAr: number | null;
@@ -384,8 +386,7 @@ export function Rapporter({ verifikationer, sieIb, startAr, forlangt, kundnamn, 
         )}
       </section>
 
-      <PeriodiskSammanstallning verifikationer={verifikationer} fran={del.fran} tom={del.tom}
-        typ={del.id === 'ar' ? 'år' : del.id.includes('-K') ? 'kvartal' : 'månad'}
+      <PeriodiskSammanstallning verifikationer={verifikationer} fran={ar.fran} tom={ar.tom} userId={userId}
         momsnr={momsnr} namn={kundnamn} telefon={telefon} epost={epost} markerad={periodisk} />
     </div>
   );

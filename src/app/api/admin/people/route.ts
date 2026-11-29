@@ -200,7 +200,7 @@ async function verifikationerFor(owner: Owner): Promise<AdminVerifikation[]> {
   for (let from = 0; ; from += 500) {
     const { data, error } = await getSupabase()
       .from('verifikationer')
-      .select('id, kalla, underlag_id, serie, nummer, datum, text, registrerad, signatur, summa, balanserad, kund_vat_nummer, transaktioner(vat_nummer, motpart), bokforing_underlag(file_name), verifikation_rader(radnr, konto, kontonamn, belopp, text, objekt, borttagen, tillagd)')
+      .select('id, kalla, underlag_id, serie, nummer, datum, text, registrerad, signatur, summa, balanserad, kund_vat_nummer, kund_vat_kalla, transaktioner(vat_nummer, motpart), bokforing_underlag(file_name), verifikation_rader(radnr, konto, kontonamn, belopp, text, objekt, borttagen, tillagd)')
       .or(filter)
       .order('datum', { ascending: true, nullsFirst: true })
       .order('id')
@@ -230,7 +230,8 @@ async function verifikationerFor(owner: Owner): Promise<AdminVerifikation[]> {
         summa: Number(v.summa),
         balanserad: v.balanserad,
         kundVat: handVat ?? flodeVat,
-        kundVatKalla: handVat ? 'hand' : flodeVat ? 'flode' : null,
+        kundVatKalla: handVat ? (v.kund_vat_kalla ? 'auto' : 'hand') : flodeVat ? 'flode' : null,
+        kundVatInfo: v.kund_vat_kalla ?? null,
         motpart: trans?.motpart?.trim() || null,
         transaktioner: rows.sort((a, b) => a.radnr - b.radnr).map((t) => ({
           konto: t.konto,

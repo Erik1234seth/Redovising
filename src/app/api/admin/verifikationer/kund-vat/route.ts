@@ -17,8 +17,11 @@ export async function POST(request: NextRequest) {
   const fel = vat ? vatFel(vat) : null;
   if (vat && fel) return NextResponse.json({ error: `${vat} ${fel}` }, { status: 400 });
 
-  const { data, error } = await createServerClient().from('verifikationer').update({ kund_vat_nummer: vat }).eq('id', id).select('id');
+  // Ett nummer som tas bort ska inte letas upp automatiskt igen nästa gång rapporten öppnas
+  const idag = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Stockholm' }).format(new Date());
+  const kalla = vat ? null : `ej hittat ${idag}: borttaget för hand`;
+  const { data, error } = await createServerClient().from('verifikationer').update({ kund_vat_nummer: vat, kund_vat_kalla: kalla }).eq('id', id).select('id');
   if (error) return NextResponse.json({ error: `Kunde inte spara: ${error.message}` }, { status: 500 });
   if (!data?.length) return NextResponse.json({ error: 'Verifikationen finns inte längre — ladda om sidan' }, { status: 404 });
-  return NextResponse.json({ vat });
+  return NextResponse.json({ vat, kalla });
 }

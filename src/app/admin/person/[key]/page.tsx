@@ -1655,6 +1655,7 @@ export default function PersonPage() {
                 startAr={person.startAr}
                 forlangt={person.forlangtRakenskapsar}
                 kundnamn={person.name ?? person.key}
+                userId={person.profileId}
                 momsnr={bokslut?.momsNr ?? momsnrFranOrgnr(bokslut?.orgNr)}
                 telefon={person.phone}
                 epost={person.email}
