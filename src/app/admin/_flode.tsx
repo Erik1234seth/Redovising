@@ -1,6 +1,7 @@
 'use client';
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { felText, laddaUppUnderlag } from '@/lib/underlag/uppladdning';
 import Link from 'next/link';
 import { momsText, type Momsdel, type Omvand } from '@/lib/kontering/momsdelar';
 import { kr } from './_verifikationer';
@@ -581,24 +582,11 @@ export function Flode({ userId, personKey }: { userId: string; /** Personkortets
   async function laddaUpp(files: File[]) {
     if (!files.length || laddarUpp) return;
     setStartfel('');
+    setLaddarUpp('…');
     try {
-      for (const [i, file] of files.entries()) {
-        setLaddarUpp(files.length > 1 ? ` ${i + 1}/${files.length}` : '…');
-        const meta = { profileId: userId, fileName: file.name, size: file.size, mimeType: file.type || 'application/octet-stream' };
-        const post = async (action: 'prepare' | 'confirm', extra: object = {}) => {
-          const res = await fetch('/api/admin/underlag/upload', {
-            method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ action, ...meta, ...extra }),
-          });
-          const data = await res.json().catch(() => ({}));
-          if (!res.ok) throw new Error(data.error || `${file.name} kunde inte laddas upp`);
-          return data;
-        };
-        const { path, signedUrl } = await post('prepare');
-        const put = await fetch(signedUrl, { method: 'PUT', headers: { 'Content-Type': meta.mimeType }, body: file });
-        if (!put.ok) throw new Error(`${file.name} kom inte fram till lagringen (${put.status})`);
-        await post('confirm', { path });
-      }
+      // En fil som inte går stoppar inte resten; zip över 50 MB packas upp här
+      const { ids, fel } = await laddaUppUnderlag(files, { profileId: userId }, (t) => setLaddarUpp(`: ${t}`));
+      setStartfel(felText(fel, ids.length));
     } catch (err) {
       setStartfel(err instanceof Error ? err.message : 'Uppladdningen misslyckades');
     } finally {
@@ -907,7 +895,7 @@ export function Flode({ userId, personKey }: { userId: string; /** Personkortets
                 className="bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium px-3 py-1.5 rounded-lg disabled:opacity-40">
                 {laddarUpp ? `Laddar upp${laddarUpp}` : '+ Ladda upp'}
               </button>
-              {startfel && <span className="text-sm text-red-600 basis-full">{startfel}</span>}
+              {startfel && <span className="text-sm text-red-600 basis-full whitespace-pre-line">{startfel}</span>}
               {antalIArkivet > 0 && personKey && (
                 <Link href={`/admin/person/${encodeURIComponent(personKey)}#filer`} className="text-xs text-blue-700 hover:underline basis-full">
                   {antalIArkivet} {antalIArkivet === 1 ? 'fil' : 'filer'} som inte hör till bokföringen ligger i personkortets arkiv →

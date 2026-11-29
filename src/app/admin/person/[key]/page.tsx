@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { felText, laddaUppUnderlag } from '@/lib/underlag/uppladdning';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import type { Abonnemang, AdminMailMessage, AdminTransaktion, AdminVerifikation, BokslutData, MomsPeriod, Person, PersonUnderlag, Redovisningsmetod, TimelineEvent } from '@/lib/admin-types';
@@ -88,6 +89,8 @@ export default function PersonPage() {
   const [messaging, setMessaging] = useState(false);
   const [tab, setTab] = useState<Tab>('kontext');
   const [uploading, setUploading] = useState<string | null>(null);
+  /** Filerna som inte kom fram vid senaste uppladdningen. */
+  const [uploadFel, setUploadFel] = useState('');
   const [dragging, setDragging] = useState(false);
   // Radera kräver två klick: första visar "Ja, radera", andra raderar på riktigt
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
@@ -360,8 +363,9 @@ export default function PersonPage() {
 
   /**
    * Laddar upp underlag åt personen. Filen går direkt till lagringen med en
-   * engångslänk, så storleken begränsas inte av Vercel. En fil i taget, och
-   * första felet stoppar resten — då syns det vilken som inte kom fram.
+   * engångslänk, så storleken begränsas inte av Vercel. En fil i taget; en
+   * fil som inte går stoppar inte resten, och felen visas samlade efteråt.
+   * Zip-arkiv över 50 MB packas upp i webbläsaren (lib/underlag/uppladdning).
    *
    * `efter` får id:na på filerna som kom fram och körs innan personen laddas
    * om, så att det den sparar finns med i omladdningen.
@@ -370,29 +374,13 @@ export default function PersonPage() {
     if (!person || uploading || !files.length) return;
     // Till arkivet: sparas utan att bli underlag för bokföringen
     const owner = { profileId: person.profileId, email: person.email, ...(arkiv ? { arkiv: true } : {}) };
-    const ids: string[] = [];
+    let ids: string[] = [];
     setError('');
+    setUploading(files[0].name);
     try {
-      for (const [i, file] of files.entries()) {
-        setUploading(files.length > 1 ? `${file.name} (${i + 1}/${files.length})` : file.name);
-        const meta = { ...owner, fileName: file.name, size: file.size, mimeType: file.type || 'application/octet-stream' };
-        const post = async (action: 'prepare' | 'confirm', extra: object = {}) => {
-          const res = await fetch('/api/admin/underlag/upload', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ action, ...meta, ...extra }),
-          });
-          const data = await res.json().catch(() => ({}));
-          if (!res.ok) throw new Error(data.error || `${file.name} kunde inte laddas upp`);
-          return data;
-        };
-
-        const { path, signedUrl } = await post('prepare');
-        const put = await fetch(signedUrl, { method: 'PUT', headers: { 'Content-Type': meta.mimeType }, body: file });
-        if (!put.ok) throw new Error(`${file.name} kom inte fram till lagringen (${put.status})`);
-        const { id } = await post('confirm', { path });
-        ids.push(id);
-      }
+      const svar = await laddaUppUnderlag(files, owner, setUploading);
+      ids = svar.ids;
+      setUploadFel(felText(svar.fel, ids.length));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Uppladdningen misslyckades');
     } finally {
@@ -1291,6 +1279,12 @@ export default function PersonPage() {
                 </button>
               </div>
               {uploading && <p className="text-blue-700 text-xs mb-3">Laddar upp {uploading}…</p>}
+              {uploadFel && !uploading && (
+                <div className="text-red-600 text-xs mb-3 whitespace-pre-line flex items-start gap-2">
+                  <span className="flex-1">{uploadFel}</span>
+                  <button onClick={() => setUploadFel('')} className="text-slate-400 hover:text-slate-600">Stäng</button>
+                </div>
+              )}
               {ovrigaFiler.length === 0 ? (
                 <p className="text-slate-500 text-sm">Arkivet är tomt.</p>
               ) : (
@@ -1409,6 +1403,12 @@ export default function PersonPage() {
 
               {uploading && (
                 <p className="text-blue-700 text-xs mb-3">Laddar upp {uploading}…</p>
+              )}
+              {uploadFel && !uploading && (
+                <div className="text-red-600 text-xs mb-3 whitespace-pre-line flex items-start gap-2">
+                  <span className="flex-1">{uploadFel}</span>
+                  <button onClick={() => setUploadFel('')} className="text-slate-400 hover:text-slate-600">Stäng</button>
+                </div>
               )}
               {laddarNer && !laddarNer.endsWith('…') && (
                 <p className="text-red-600 text-xs mb-3">{laddarNer}</p>
