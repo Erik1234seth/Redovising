@@ -2,11 +2,14 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createServerClient } from '@/lib/supabase-server';
 import { handleNewLead } from '@/lib/sms/lead';
 import { ringlistaInfoEmail } from '@/lib/emails/lead-welcome';
+import { byggExport, lasImport, statusFranText, type Falt } from '@/lib/ringlista-excel';
 
 /**
  * Ringlistan: firmorna från Excel-filen som ringas upp en i taget.
  *
  * GET              → hela listan, utan personnummer
+ * GET ?format=xlsx → hela listan som Excel-fil, med personnummer
+ * POST (fil)       → importera en Excel-fil: nya firmor läggs till, kända uppdateras
  * POST spara       → ändra mejl, anteckning eller status på en rad
  * POST skicka-info → infomejl + välkomst-SMS, och personen blir lead
  *
@@ -28,29 +31,123 @@ function fornamnForst(namn: string): string {
   return fore ? `${fore} ${efter}` : namn;
 }
 
-export async function GET() {
-  const supabase = createServerClient();
-  const rader = [];
-  // Supabase ger högst 1 000 rader per fråga
+const LISTKOLUMNER = 'id, namn, bransch, email, telefon, postnr, ort, registrerad, anteckning, status, info_skickad_at, updated_at';
+const ALLA_KOLUMNER = `${LISTKOLUMNER}, personnummer, sni, adress, reklam`;
+
+// Supabase ger högst 1 000 rader per fråga
+async function hamtaAlla(supabase: ReturnType<typeof createServerClient>, kolumner: string) {
+  const rader: Record<string, unknown>[] = [];
   for (let fran = 0; ; fran += 1000) {
-    const { data, error } = await supabase.from('ringlista')
-      .select('id, namn, bransch, email, telefon, postnr, ort, registrerad, anteckning, status, info_skickad_at, updated_at')
-      .order('id').range(fran, fran + 999);
-    if (error) return fel(error.message, 500);
-    rader.push(...(data ?? []));
-    if (!data || data.length < 1000) break;
+    const { data, error } = await supabase.from('ringlista').select(kolumner).order('id').range(fran, fran + 999);
+    if (error) throw new Error(error.message);
+    rader.push(...((data ?? []) as unknown as Record<string, unknown>[]));
+    if (!data || data.length < 1000) return rader;
   }
+}
+
+export async function GET(request: NextRequest) {
+  const supabase = createServerClient();
+  const excel = request.nextUrl.searchParams.get('format') === 'xlsx';
+  let rader;
+  try { rader = await hamtaAlla(supabase, excel ? ALLA_KOLUMNER : LISTKOLUMNER) as unknown as Rad[]; }
+  catch (e) { return fel(e instanceof Error ? e.message : 'Kunde inte hämta listan', 500); }
   // Samma ordning som de utskrivna listorna: bransch (kolumn C), sedan
   // mobilnumret från störst till minst. Sorteras här och inte i databasen,
   // som lägger Å, Ä och Ö bland A och O.
   const sv = new Intl.Collator('sv');
   const siffror = (t: string | null) => Number((t ?? '').replace(/\D/g, '')) || 0;
   rader.sort((a, b) => sv.compare(a.bransch ?? '', b.bransch ?? '') || siffror(b.telefon) - siffror(a.telefon));
+  if (excel) {
+    const fil = byggExport(rader as unknown as Record<string, unknown>[]);
+    return new NextResponse(new Uint8Array(fil), {
+      headers: {
+        'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        'Content-Disposition': `attachment; filename="Ringlista ${new Date().toISOString().slice(0, 10)}.xlsx"`,
+      },
+    });
+  }
   return NextResponse.json({ rader });
+}
+
+type Rad = { bransch: string | null; telefon: string | null };
+
+const siffrorAv = (t: unknown) => String(t ?? '').replace(/\D/g, '');
+
+/**
+ * Importen. En firma känns igen på personnumret, annars på telefonnumret.
+ * Kända firmor får de fält som är ifyllda i filen — en tom cell raderar
+ * aldrig något. Okända läggs till som Ej ringd. "Info skickad" rörs inte.
+ */
+async function importera(supabase: ReturnType<typeof createServerClient>, fil: File) {
+  let filrader;
+  try { filrader = lasImport(await fil.arrayBuffer()); }
+  catch { return fel('Filen gick inte att läsa. Är det en Excel-fil?'); }
+  if (filrader.length === 0) return fel('Hittade inga rader med namn i filen');
+
+  const befintliga = await hamtaAlla(supabase, ALLA_KOLUMNER);
+  const viaPnr = new Map<string, Record<string, unknown>>();
+  const viaTel = new Map<string, Record<string, unknown>>();
+  for (const r of befintliga) {
+    const p = siffrorAv(r.personnummer), t = siffrorAv(r.telefon);
+    if (p) viaPnr.set(p, r);
+    if (t) viaTel.set(t, r);
+  }
+
+  const nu = new Date().toISOString();
+  const nya: Record<string, unknown>[] = [];
+  const andringar: { id: string; andring: Record<string, unknown> }[] = [];
+  const settIFilen = new Set<string>();
+  let dubbletter = 0;
+
+  for (const f of filrader) {
+    const varden: Record<string, unknown> = {};
+    for (const [falt, v] of Object.entries(f) as [Falt, string][]) {
+      if (falt === 'status') { const s = statusFranText(v); if (s) varden.status = s; }
+      else if (falt === 'email') { if (v.includes('@')) varden.email = v.toLowerCase(); }
+      else if (falt === 'registrerad') { if (/^\d{4}-\d{2}-\d{2}$/.test(v)) varden.registrerad = v; }
+      else varden[falt] = v;
+    }
+    const p = siffrorAv(f.personnummer), t = siffrorAv(f.telefon);
+    const nyckel = p ? `p${p}` : t ? `t${t}` : `n${f.namn}`;
+    if (settIFilen.has(nyckel)) { dubbletter++; continue; }
+    settIFilen.add(nyckel);
+
+    const finns = (p && viaPnr.get(p)) || (t && viaTel.get(t));
+    if (finns) {
+      const andring = Object.fromEntries(Object.entries(varden).filter(([k, v]) => String(finns[k] ?? '') !== String(v)));
+      if (Object.keys(andring).length) andringar.push({ id: String(finns.id), andring: { ...andring, updated_at: nu } });
+    } else {
+      nya.push({ status: 'ej_ringd', ...varden });
+    }
+  }
+
+  for (let i = 0; i < nya.length; i += 500) {
+    const { error } = await supabase.from('ringlista').insert(nya.slice(i, i + 500));
+    if (error) return fel(`Kunde inte lägga till: ${error.message}`, 500);
+  }
+  for (let i = 0; i < andringar.length; i += 20) {
+    const svar = await Promise.all(andringar.slice(i, i + 20).map(({ id, andring }) =>
+      supabase.from('ringlista').update(andring).eq('id', id)));
+    const e = svar.find((s) => s.error)?.error;
+    if (e) return fel(`Kunde inte uppdatera: ${e.message}`, 500);
+  }
+  return NextResponse.json({
+    ok: true,
+    rader: filrader.length,
+    nya: nya.length,
+    uppdaterade: andringar.length,
+    oforandrade: filrader.length - dubbletter - nya.length - andringar.length,
+    dubbletter,
+  });
 }
 
 export async function POST(request: NextRequest) {
   const supabase = createServerClient();
+  if (request.headers.get('content-type')?.startsWith('multipart/form-data')) {
+    const fil = (await request.formData().catch(() => null))?.get('fil');
+    if (!(fil instanceof File)) return fel('Ingen fil skickades');
+    return importera(supabase, fil);
+  }
   const body = await request.json().catch(() => ({}));
   const id = String(body.id ?? '');
   if (!id) return fel('id krävs');

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 /**
  * Ringlistan: firmorna som ska ringas upp, en rad per firma.
@@ -93,6 +93,9 @@ export default function RinglistaPage() {
   const [sortering, setSortering] = useState<Sortering>('standard');
   const [fallande, setFallande] = useState(false);
   const [antal, setAntal] = useState(PER_SIDA);
+  const [importerar, setImporterar] = useState(false);
+  const [importSvar, setImportSvar] = useState('');
+  const filval = useRef<HTMLInputElement>(null);
 
   const ladda = useCallback(() => {
     fetch('/api/admin/ringlista').then((r) => r.json()).then((d) => {
@@ -117,6 +120,27 @@ export default function RinglistaPage() {
     });
   }, [rader, sok, filter, sortering, fallande]);
 
+  // Nya firmor läggs till, kända (samma personnummer eller telefon) får filens ifyllda fält
+  const importera = async (fil: File) => {
+    setImporterar(true); setImportSvar(''); setFel('');
+    try {
+      const form = new FormData();
+      form.append('fil', fil);
+      const res = await fetch('/api/admin/ringlista', { method: 'POST', body: form });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok || d.error) throw new Error(d.error || 'Importen misslyckades');
+      setImportSvar([
+        `${d.rader} rader lästa`,
+        `${d.nya} nya`,
+        `${d.uppdaterade} uppdaterade`,
+        `${d.oforandrade} oförändrade`,
+        d.dubbletter ? `${d.dubbletter} dubbletter i filen hoppades över` : '',
+      ].filter(Boolean).join(' · '));
+      ladda();
+    } catch (e) { setFel(e instanceof Error ? e.message : 'Importen misslyckades'); }
+    finally { setImporterar(false); if (filval.current) filval.current.value = ''; }
+  };
+
   const raknare = (f: Filter) => (rader ?? []).filter((r) => traffar(r, f)).length;
   const andra = (id: string, andring: Partial<Rad>) => setRader((l) => l?.map((r) => (r.id === id ? { ...r, ...andring } : r)) ?? null);
 
@@ -129,7 +153,19 @@ export default function RinglistaPage() {
         </div>
         <input value={sok} onChange={(e) => setSok(e.target.value)} placeholder="Sök namn, ort, telefon…"
           className="w-full sm:w-64 bg-white border border-slate-300 rounded-lg px-3 py-1.5 text-sm text-slate-900 focus:outline-none focus:border-blue-500" />
+        <a href="/api/admin/ringlista?format=xlsx" title="Hela listan som Excel-fil, med personnummer"
+          className="px-3 py-1.5 text-sm rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50">
+          Exportera Excel
+        </a>
+        <button onClick={() => filval.current?.click()} disabled={importerar}
+          title="Nya firmor läggs till. Firmor som redan finns (samma personnummer eller telefon) får de fält som är ifyllda i filen."
+          className="px-3 py-1.5 text-sm rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-50">
+          {importerar ? 'Importerar…' : 'Importera Excel'}
+        </button>
+        <input ref={filval} type="file" accept=".xlsx,.xls,.csv" className="hidden"
+          onChange={(e) => { const f = e.target.files?.[0]; if (f) importera(f); }} />
       </div>
+      {importSvar && <p className="text-emerald-700 text-sm mb-3">{importSvar}</p>}
 
       <div className="flex gap-1 mb-4 flex-wrap items-center">
         {(['ej_ringd', 'ringd', 'info_skickad', 'ej_intresserad', 'alla'] as const).map((s) => (
