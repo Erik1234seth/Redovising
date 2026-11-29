@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { AdminVerifikation, MomsPeriod } from '@/lib/admin-types';
 import {
-  RUTNAMN, arMomsavrakning, byggEskd, eskdOrgNr, eskdPeriod, ignoreradeKonton, latin1, periodDatum, raknaRutor,
+  RUTNAMN, arMomsavrakning, byggEskd, eskdOrgNr, eskdPeriod, ignoreradeKonton, latin1, periodDatum, raknaRutor, rutaForKonto,
   type Periodtyp, type Ruta,
 } from '@/lib/moms/eskd';
 import { Varningar } from './_varningar';
@@ -79,7 +79,19 @@ export function momsForPeriod(verifikationer: Ver[], fran: string, tom: string) 
     varningar.push(`Konto ${k.konto}${k.kontonamn ? ` ${k.kontonamn}` : ''} (${kr2.format(k.belopp)} kr) hamnar inte i någon ruta`);
   }
 
-  return { rutor: raknaRutor(rader), antal: medrakade.length, varningar };
+  // Vad varje ruta består av, per konto — rapporten visar det när man klickar på rutan
+  const perKonto: Partial<Record<Ruta, { konto: string; kontonamn: string; belopp: number }[]>> = {};
+  for (const t of rader) {
+    const m = rutaForKonto(t.konto);
+    if (!m) continue;
+    const lista = (perKonto[m.ruta] ??= []);
+    const finns = lista.find((x) => x.konto === t.konto);
+    if (finns) finns.belopp = Math.round((finns.belopp + t.belopp * m.tecken) * 100) / 100;
+    else lista.push({ konto: t.konto, kontonamn: t.kontonamn, belopp: Math.round(t.belopp * m.tecken * 100) / 100 });
+  }
+  for (const lista of Object.values(perKonto)) lista?.sort((a, b) => a.konto.localeCompare(b.konto));
+
+  return { rutor: raknaRutor(rader), perKonto, antal: medrakade.length, varningar };
 }
 
 export function MomsFil({ verifikationer, orgNr, momsPeriod, lastPeriod, onPeriod }: {

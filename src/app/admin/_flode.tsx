@@ -267,7 +267,34 @@ function fragan(t: Tx): string | null {
   return null;
 }
 
-type Flik = 'transaktioner' | 'granska' | 'ovrigt' | 'underlag';
+type Flik = 'verifikationer' | 'granska' | 'ovrigt' | 'underlag';
+
+/** En verifikation i bokföringen — Flödes egen, SIE-filens eller annan (GET /api/admin/verifikationer). */
+interface Verif {
+  id: string;
+  kalla: string;
+  underlagId: string | null;
+  transaktionId: string | null;
+  betalning: boolean;
+  serie: string;
+  nummer: string;
+  datum: string;
+  text: string;
+  summa: number;
+  balanserad: boolean;
+  filnamn: string | null;
+  rader: { konto: string; kontonamn: string; belopp: number; text: string }[];
+}
+
+/**
+ * Verifikationens belopp: debetsidan, räknad ur raderna. Kolumnen summa går inte
+ * att lita på — SIE-importen sparar skillnaden mellan debet och kredit (0 när den
+ * går jämnt ut), Flöde debetsumman.
+ */
+const omslutning = (v: Pick<Verif, 'rader'>) => Math.round(v.rader.reduce((s, r) => s + (r.belopp > 0 ? r.belopp : 0), 0) * 100) / 100;
+
+const KALLA: Record<string, string> = { ai: 'Flöde', sie: 'SIE', manuell: 'Manuell', zettle: 'Zettle', shopify: 'Shopify' };
+const VER_SIDA = 100;
 
 /** Granska: allt, det som väntar på mer information, eller det som byrån själv ska avgöra. */
 type GranskaVy = 'alla' | 'pending' | 'avgora';
@@ -304,12 +331,21 @@ export function Flode({ userId, personKey }: { userId: string; /** Personkortets
   const [startfel, setStartfel] = useState('');
   /** Underlag AI:n inte kan läsa — visas i Granska. */
   const [olasbara, setOlasbara] = useState<{ id: string; orsak: string }[]>([]);
+  /** Kundens verifikationer, nyast först. Null tills de hämtats. */
+  const [verifs, setVerifs] = useState<Verif[] | null>(null);
+  const [nyVer, setNyVer] = useState(false);
 
   const ladda = useCallback(async () => {
     try {
-      const res = await fetch(`/api/admin/kontering-prov?userId=${encodeURIComponent(userId)}`);
+      const [res, vRes] = await Promise.all([
+        fetch(`/api/admin/kontering-prov?userId=${encodeURIComponent(userId)}`),
+        fetch(`/api/admin/verifikationer?userId=${encodeURIComponent(userId)}`),
+      ]);
       const data = await res.json();
       if (data.error) throw new Error(data.error);
+      const vData = await vRes.json().catch(() => ({}));
+      if (vData.error) throw new Error(vData.error);
+      setVerifs(vData.verifikationer ?? []);
       setUnderlag(data.underlag);
       setAttKora(data.attKora ?? []);
       setRader(data.korningar);
@@ -462,8 +498,8 @@ export function Flode({ userId, personKey }: { userId: string; /** Personkortets
 
   const antal = (r: Rad[]) => r.reduce((n, g) => n + g.length, 0);
 
-  // Första gången: Granska om något väntar där, annars Transaktioner
-  const vald: Flik = flik ?? (granskaRader.length ? 'granska' : 'transaktioner');
+  // Första gången: Granska om något väntar där, annars verifikationerna
+  const vald: Flik = flik ?? (granskaRader.length ? 'granska' : 'verifikationer');
 
   const godkann = useCallback(async (plats: Plats, godkand: boolean) => {
     const res = await fetch('/api/admin/kontering-prov', {
@@ -703,10 +739,25 @@ export function Flode({ userId, personKey }: { userId: string; /** Personkortets
   const nyaSet = new Set(attKora);
   const antalIArkivet = (underlag ?? []).filter((u) => u.sortering === 'ovrigt').length;
 
+  // Det som bokförts syns som verifikationer. Klara transaktioner utan verifikation (inte bokförda än) listas för sig.
+  const bokforda = new Set((verifs ?? []).map((v) => v.transaktionId).filter(Boolean));
+  const utanVer = klaraRader.filter((r) => r.every((p) => !p.t.transaktionId || !bokforda.has(p.t.transaktionId)));
+  const gamlaUtanVer = gamlaPoster.filter((p) => !bokforda.has(p.g.id));
+  const postPerTx = new Map(poster.filter((p) => p.t.transaktionId).map((p) => [p.t.transaktionId!, p]));
+  const passarVer = (v: Verif) => {
+    if (period.fran && (!v.datum || v.datum < period.fran)) return false;
+    if (period.tom && (!v.datum || v.datum > period.tom)) return false;
+    if (!q) return true;
+    const p = v.transaktionId ? postPerTx.get(v.transaktionId) : undefined;
+    const hay = [`${v.serie}${v.nummer}`, v.text, v.filnamn ?? '', p?.t.motpart ?? '', String(omslutning(v)), kr.format(omslutning(v)),
+      ...v.rader.flatMap((r) => [r.konto, r.kontonamn, String(Math.abs(r.belopp))])].join(' ').toLowerCase();
+    return q.split(/\s+/).every((w) => hay.includes(w));
+  };
+
   const FLIKAR: { id: Flik; namn: string; antal: number; farg: string }[] = [
-    { id: 'transaktioner', namn: 'Transaktioner', antal: antal(klaraRader) + gamlaPoster.length, farg: 'bg-emerald-100 text-emerald-800' },
+    { id: 'verifikationer', namn: 'Preliminära verifikationer', antal: (verifs?.length ?? 0) + utanVer.length + gamlaUtanVer.length, farg: 'bg-emerald-100 text-emerald-800' },
     { id: 'granska', namn: 'Granska', antal: antal(granskaRader) + granskaFiler.length, farg: 'bg-amber-100 text-amber-800' },
-    { id: 'ovrigt', namn: 'Utan transaktioner', antal: utanTransaktioner.length, farg: 'bg-slate-100 text-slate-600' },
+    { id: 'ovrigt', namn: 'Utan verifikationer', antal: utanTransaktioner.length, farg: 'bg-slate-100 text-slate-600' },
     { id: 'underlag', namn: 'Underlag', antal: attKora.length, farg: 'bg-blue-100 text-blue-800' },
   ];
 
@@ -747,11 +798,33 @@ export function Flode({ userId, personKey }: { userId: string; /** Personkortets
         {fel.map((r) => <p key={r.id} className="mb-3 text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">Körningen {TID.format(new Date(r.created_at))} misslyckades: {r.fel}</p>)}
         {laddfel && <p className="mb-3 text-red-600 text-sm">{laddfel}</p>}
 
-        {vald === 'transaktioner' && (
+        {vald === 'verifikationer' && (
           <>
-            {filterRad}
-            <Lista rader={klaraRader.filter(passar)} gamla={gamlaPoster.filter(passarGammal)}
-              tom={klaraRader.length || gamlaPoster.length ? 'Inget matchar sökningen.' : 'Inga klara transaktioner än.'} />
+            <div className="flex items-start gap-2">
+              <div className="flex-1">{filterRad}</div>
+              {!nyVer && (
+                <button onClick={() => setNyVer(true)} title="Lägg in en verifikation för hand"
+                  className="bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium px-3 py-1.5 rounded-lg whitespace-nowrap">+ Ny verifikation</button>
+              )}
+            </div>
+            {nyVer && (
+              <div className="bg-white border border-blue-300 rounded-xl px-4 py-4 mb-3 shadow-sm">
+                <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2">Ny verifikation</h4>
+                <AndraVer userId={userId} onStang={() => setNyVer(false)} onSparad={async () => { setNyVer(false); await ladda(); }}
+                  v={{ id: '', kalla: 'manuell', underlagId: null, transaktionId: null, betalning: false, serie: 'M', nummer: '', datum: new Date().toISOString().slice(0, 10), text: '', summa: 0, balanserad: true, filnamn: null,
+                    rader: [{ konto: '', kontonamn: '', belopp: 0, text: '' }, { konto: '', kontonamn: '', belopp: 0, text: '' }] }} />
+              </div>
+            )}
+            {verifs === null
+              ? <p className="text-slate-500 text-sm">Hämtar verifikationerna…</p>
+              : <VerLista verifs={verifs.filter(passarVer)} postPerTx={postPerTx} onAndrad={ladda}
+                  tom={verifs.length ? 'Inget matchar sökningen.' : 'Inga verifikationer än.'} />}
+            {(utanVer.length > 0 || gamlaUtanVer.length > 0) && (
+              <div className="mt-6">
+                <h3 className="text-sm font-medium text-slate-700 mb-2">Inte bokförda än <span className="text-xs font-normal text-slate-400">— klara i Flöde men utan verifikation</span></h3>
+                <Lista rader={utanVer.filter(passar)} gamla={gamlaUtanVer.filter(passarGammal)} tom="Inget matchar sökningen." />
+              </div>
+            )}
           </>
         )}
 
@@ -798,7 +871,7 @@ export function Flode({ userId, personKey }: { userId: string; /** Personkortets
         {vald === 'ovrigt' && (
           <div className="space-y-2">
             {utanTransaktioner.map((f) => <FilKort key={f.id} fil={f} />)}
-            {!utanTransaktioner.length && <Tomt text="Alla underlag gav transaktioner." />}
+            {!utanTransaktioner.length && <Tomt text="Alla underlag gav verifikationer." />}
           </div>
         )}
 
@@ -945,6 +1018,230 @@ function PendingMarke({ info }: { info: PendingInfo }) {
       )}
       {info.provadAt && <span className="text-slate-400 whitespace-nowrap">Prövad igen {DAGEN.format(new Date(info.provadAt))}</span>}
     </span>
+  );
+}
+
+/** Verifikationerna, nyast först, hundra åt gången. */
+function VerLista({ verifs, postPerTx, onAndrad, tom }: { verifs: Verif[]; postPerTx: Map<string, Post>; onAndrad: () => Promise<void>; tom: string }) {
+  const [oppen, setOppen] = useState<string | null>(null);
+  const [visa, setVisa] = useState(VER_SIDA);
+  if (!verifs.length) return <Tomt text={tom} />;
+  return (
+    <div className="space-y-2">
+      {verifs.slice(0, visa).map((v) => (
+        <VerKort key={v.id} v={v} post={v.transaktionId ? postPerTx.get(v.transaktionId) : undefined}
+          oppen={oppen === v.id} onKlick={() => setOppen((o) => (o === v.id ? null : v.id))} onAndrad={onAndrad} />
+      ))}
+      {verifs.length > visa && (
+        <button onClick={() => setVisa((n) => n + VER_SIDA)} className="w-full text-sm text-blue-700 hover:underline py-2">
+          Visa {Math.min(VER_SIDA, verifs.length - visa)} till ({verifs.length - visa} kvar)
+        </button>
+      )}
+    </div>
+  );
+}
+
+/**
+ * En verifikation. Flödes egna visar också AI:ns resonemang och filerna, från
+ * transaktionen den bokfördes från. Alla går att ändra rad för rad.
+ */
+function VerKort({ v, post, oppen, onKlick, onAndrad }: { v: Verif; post?: Post; oppen: boolean; onKlick: () => void; onAndrad: () => Promise<void> }) {
+  const a = useContext(Atgarder)!;
+  const [lage, setLage] = useState<'' | 'andra' | 'radera' | 'anteckna'>('');
+  const [fel, setFel] = useState('');
+  const [raderar, setRaderar] = useState(false);
+  const t = post?.t;
+  const k = t?.kontering;
+  const titel = t ? (t.motpart || t.beskrivning || v.text) : v.text;
+  const filer = post?.filer ?? (v.underlagId ? [{ id: v.underlagId, namn: v.filnamn ?? 'Fil' }] : []);
+  const kalla = KALLA[v.kalla] ?? v.kalla;
+
+  async function radera() {
+    setRaderar(true);
+    setFel('');
+    try {
+      // Flödes egen: transaktionen tas bort med verifikationen, annars bokförs den igen
+      if (post && !v.betalning) await a.radera(post.plats);
+      else {
+        const res = await fetch('/api/admin/verifikationer', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ids: [v.id] }) });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || 'Verifikationen kunde inte raderas');
+        await onAndrad();
+      }
+    } catch (err) {
+      setFel(err instanceof Error ? err.message : String(err));
+      setRaderar(false);
+    }
+  }
+
+  return (
+    <div className={`bg-white border rounded-xl transition ${oppen ? 'border-blue-300 shadow-sm' : 'border-slate-200 hover:border-slate-300'}`}>
+      <div role="button" tabIndex={0} onClick={onKlick} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onKlick(); } }}
+        className="px-4 py-3 cursor-pointer select-none">
+        <div className="flex items-baseline gap-3">
+          <span className={`text-xs tabular-nums w-20 shrink-0 ${post?.ny ? 'font-bold text-slate-900' : 'text-slate-500'}`}>{v.datum || 'utan datum'}</span>
+          <span className="text-xs tabular-nums text-slate-400 w-14 shrink-0">{v.serie}{v.nummer}</span>
+          <span className={`truncate ${post?.ny ? 'font-bold text-slate-950' : 'text-slate-700'}`}>{titel || '—'}</span>
+          <span className="ml-auto tabular-nums text-slate-900 whitespace-nowrap">{kr.format(omslutning(v))} kr</span>
+        </div>
+        <div className="flex items-center gap-2 mt-1 text-sm">
+          <span className="w-20 shrink-0" />
+          <span className={`text-xs rounded-full px-2 py-px ${v.kalla === 'ai' ? 'bg-blue-50 text-blue-800' : 'bg-slate-100 text-slate-600'}`}>{kalla}</span>
+          {v.betalning && <span className="text-xs text-slate-500">Betalning</span>}
+          {!v.balanserad && <span className="text-xs text-red-600">Går inte jämnt ut</span>}
+          {t?.andrad && <span className="text-xs text-emerald-700">✎ Ändrad</span>}
+          <span className="text-slate-500 text-xs truncate">
+            {v.rader.filter((r) => !/^(19|26)/.test(r.konto)).slice(0, 2).map((r) => `${r.konto} ${r.kontonamn}`).join(' · ')}
+          </span>
+          {filer[0] && <span className="ml-auto text-xs text-slate-400 truncate max-w-[40%]">{filer[0].namn}{filer.length > 1 && <span className="ml-1 text-slate-500">+{filer.length - 1}</span>}</span>}
+        </div>
+      </div>
+
+      {oppen && (
+        <div className="border-t border-slate-200 px-4 py-4 space-y-4 text-sm">
+          {lage === 'andra' ? (
+            <AndraVer v={v} onStang={() => setLage('')} onSparad={async () => { setLage(''); await onAndrad(); }} />
+          ) : (
+            <div className="grid gap-4 md:grid-cols-2">
+              <section>
+                <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1">Verifikation {v.serie}{v.nummer}</h4>
+                {v.text && v.text !== titel && <p className="text-slate-600 mb-1">{v.text}</p>}
+                <VerRader rader={v.rader} />
+              </section>
+              <section className="text-slate-600 space-y-1">
+                {k && (
+                  <>
+                    <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1">AI:ns resonemang</h4>
+                    <p className="text-slate-700 leading-relaxed">{k.motivering}</p>
+                    {t?.antaganden && <p className="text-slate-500">Antaganden: {t.antaganden}</p>}
+                  </>
+                )}
+                {filer.length > 0 && (
+                  <div className="pt-1">
+                    <p className="text-xs text-slate-500">{filer.length === 1 ? 'Underlag' : `${filer.length} underlag`}</p>
+                    <ul className="space-y-0.5">
+                      {filer.map((f) => <li key={f.id}><a href={filLank(f.id)} target="_blank" rel="noreferrer" className="text-blue-700 hover:underline break-all">{f.namn}</a></li>)}
+                    </ul>
+                  </div>
+                )}
+              </section>
+            </div>
+          )}
+
+          {lage === 'anteckna' && post && <Anteckna post={post} onStang={() => setLage('')} />}
+          {fel && <p className="text-xs text-red-600">{fel}</p>}
+
+          {!lage && (
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <button onClick={() => setLage('andra')} className="border border-slate-300 hover:border-slate-400 text-slate-800 text-xs font-medium px-3 py-1.5 rounded-lg">Ändra</button>
+              {post && <button onClick={() => setLage('anteckna')} className="border border-slate-300 hover:border-slate-400 text-slate-800 text-xs font-medium px-3 py-1.5 rounded-lg">Anteckna och kör om</button>}
+              <button onClick={() => setLage('radera')} className="ml-auto text-xs font-medium text-red-600 hover:text-red-700 px-2">Radera</button>
+            </div>
+          )}
+          {lage === 'radera' && (
+            <div className="flex flex-wrap items-center gap-3 rounded-lg bg-red-50 border border-red-200 px-3 py-2">
+              <span className="text-red-800 text-xs flex-1">Verifikationen tas bort ur bokföringen{post && !v.betalning ? ', med transaktionen Flöde läste ut' : ''}. Det går inte att ångra.</span>
+              <button onClick={radera} disabled={raderar} className="text-xs font-medium text-white bg-red-600 hover:bg-red-700 px-3 py-1.5 rounded-lg disabled:opacity-40">{raderar ? 'Raderar…' : 'Ja, radera'}</button>
+              <button onClick={() => setLage('')} className="text-xs text-slate-600 hover:underline">Avbryt</button>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Raderna med debet och kredit i var sin kolumn, och summan under. */
+function VerRader({ rader }: { rader: Verif['rader'] }) {
+  const debet = rader.reduce((s, r) => s + (r.belopp > 0 ? r.belopp : 0), 0);
+  const kredit = rader.reduce((s, r) => s + (r.belopp < 0 ? -r.belopp : 0), 0);
+  return (
+    <table className="w-full text-xs tabular-nums text-slate-700">
+      <thead><tr className="text-slate-400"><th className="text-left font-normal pr-3">Konto</th><th /><th className="text-right font-normal pr-3">Debet</th><th className="text-right font-normal">Kredit</th></tr></thead>
+      <tbody>
+        {rader.map((r, i) => (
+          <tr key={i}>
+            <td className="pr-3"><KontoLank konto={r.konto} className="text-slate-800">{r.konto}</KontoLank></td>
+            <td className="pr-3">{r.kontonamn}</td>
+            <td className="pr-3 text-right">{r.belopp > 0 ? kr.format(r.belopp) : ''}</td>
+            <td className="text-right">{r.belopp < 0 ? kr.format(-r.belopp) : ''}</td>
+          </tr>
+        ))}
+        <tr className="border-t border-slate-200 text-slate-500">
+          <td colSpan={2} />
+          <td className="pr-3 text-right">{kr.format(debet)}</td>
+          <td className="text-right">{kr.format(kredit)}</td>
+        </tr>
+      </tbody>
+    </table>
+  );
+}
+
+/** Ändra datum, text och rader. Sparas först när debet och kredit går jämnt ut. */
+function AndraVer({ v, userId, onStang, onSparad }: { v: Verif; /** Ny verifikation: kunden den läggs in hos. */ userId?: string; onStang: () => void; onSparad: () => Promise<void> }) {
+  type R = { konto: string; debet: string; kredit: string };
+  const tal = (n: number) => (n ? String(n).replace('.', ',') : '');
+  const [datum, setDatum] = useState(v.datum);
+  const [text, setText] = useState(v.text);
+  const [rader, setRader] = useState<R[]>(v.rader.map((r) => ({ konto: r.konto, debet: r.belopp > 0 ? tal(r.belopp) : '', kredit: r.belopp < 0 ? tal(-r.belopp) : '' })));
+  const [sparar, setSparar] = useState(false);
+  const [fel, setFel] = useState('');
+  const las = (s: string) => Number(s.replace(/\s/g, '').replace(',', '.')) || 0;
+  const belopp = (r: R) => Math.round((las(r.debet) - las(r.kredit)) * 100) / 100;
+  const diff = Math.round(rader.reduce((s, r) => s + belopp(r), 0) * 100) / 100;
+  const ifylld = rader.filter((r) => belopp(r) !== 0).length >= 2;
+  const namn = new Map(v.rader.map((r) => [r.konto, r.kontonamn]));
+  const satt = (i: number, f: Partial<R>) => setRader((l) => l.map((r, j) => (j === i ? { ...r, ...f } : r)));
+
+  async function spara() {
+    setSparar(true);
+    setFel('');
+    try {
+      const res = await fetch('/api/admin/verifikationer', {
+        method: userId ? 'POST' : 'PATCH', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...(userId ? { userId } : { id: v.id }), datum, text, rader: rader.map((r) => ({ konto: r.konto.trim(), belopp: belopp(r) })) }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'Verifikationen kunde inte sparas');
+      await onSparad();
+    } catch (err) {
+      setFel(err instanceof Error ? err.message : String(err));
+      setSparar(false);
+    }
+  }
+
+  const falt = 'border border-slate-300 rounded-lg px-2 py-1 text-sm text-slate-900 bg-white';
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap gap-2">
+        <input type="date" value={datum} onChange={(e) => setDatum(e.target.value)} className={falt} />
+        <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Text, t.ex. vad affären gäller" className={`${falt} flex-1 min-w-48`} />
+      </div>
+      <table className="w-full text-sm">
+        <thead><tr className="text-xs text-slate-400"><th className="text-left font-normal">Konto</th><th /><th className="text-right font-normal">Debet</th><th className="text-right font-normal">Kredit</th><th /></tr></thead>
+        <tbody>
+          {rader.map((r, i) => (
+            <tr key={i}>
+              <td className="py-0.5 pr-2 w-24"><input value={r.konto} onChange={(e) => satt(i, { konto: e.target.value })} inputMode="numeric" className={`${falt} w-20 tabular-nums`} /></td>
+              <td className="py-0.5 pr-2 text-xs text-slate-500 truncate">{namn.get(r.konto.trim()) ?? ''}</td>
+              <td className="py-0.5 pr-2 w-32"><input value={r.debet} onChange={(e) => satt(i, { debet: e.target.value, kredit: e.target.value ? '' : r.kredit })} inputMode="decimal" className={`${falt} w-28 text-right tabular-nums`} /></td>
+              <td className="py-0.5 pr-2 w-32"><input value={r.kredit} onChange={(e) => satt(i, { kredit: e.target.value, debet: e.target.value ? '' : r.debet })} inputMode="decimal" className={`${falt} w-28 text-right tabular-nums`} /></td>
+              <td className="py-0.5 w-6"><button type="button" onClick={() => setRader((l) => l.filter((_, j) => j !== i))} title="Ta bort raden" className="text-slate-400 hover:text-red-600">×</button></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div className="flex flex-wrap items-center gap-3">
+        <button type="button" onClick={() => setRader((l) => [...l, { konto: '', debet: '', kredit: '' }])} className="text-xs text-blue-700 hover:underline">+ Rad</button>
+        {ifylld && <span className={`text-xs ${diff ? 'text-red-600' : 'text-emerald-700'}`}>{diff ? `Skiljer ${kr.format(Math.abs(diff))} kr` : 'Går jämnt ut'}</span>}
+        <span className="ml-auto flex items-center gap-2">
+          <button onClick={onStang} className="text-xs text-slate-600 hover:underline">Avbryt</button>
+          <button onClick={spara} disabled={sparar || diff !== 0 || !ifylld} className="text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 px-3 py-1.5 rounded-lg disabled:opacity-40">{sparar ? 'Sparar…' : 'Spara'}</button>
+        </span>
+      </div>
+      {fel && <p className="text-xs text-red-600">{fel}</p>}
+      {v.kalla === 'ai' && <p className="text-xs text-slate-400">Körs filen om i Flöde ersätts verifikationen med det Flöde kommer fram till.</p>}
+    </div>
   );
 }
 

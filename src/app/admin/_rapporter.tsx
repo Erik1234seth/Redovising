@@ -199,6 +199,9 @@ export function Rapporter({ verifikationer, sieIb, startAr, forlangt, kundnamn }
   const [delId, setDelId] = useState('ar');
   const del = val.find((d) => d.id === delId) ?? val[0];
   const [visaKonton, setVisaKonton] = useState(false);
+  /** Raderna som fällts ut med ett klick: "sektion|grupp", eller "moms|ruta". */
+  const [oppna, setOppna] = useState<Set<string>>(new Set());
+  const vaxla = (nyckel: string) => setOppna((o) => { const n = new Set(o); if (n.has(nyckel)) n.delete(nyckel); else n.add(nyckel); return n; });
 
   const rapport = useMemo(() => (ar && del ? raknaRapporter(verifikationer, sieIb, ar, del) : null), [verifikationer, sieIb, ar, del]);
 
@@ -251,20 +254,35 @@ export function Rapporter({ verifikationer, sieIb, startAr, forlangt, kundnamn }
             {s.grupper.length > 0 && (
               <tr><td colSpan={kolumner.length + 1} className="pt-4 pb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">{s.rubrik}</td></tr>
             )}
-            {s.grupper.map((g) => (
+            {s.grupper.map((g) => { const oppen = visaKonton || oppna.has(`${s.rubrik}|${g.namn}`); return (
               <Fragment key={g.namn}>
-                {visaKonton && g.konton.map((k) => (
-                  <tr key={`${k.konto}${k.namn}`} className="text-slate-600 text-xs">
-                    <td className="py-0.5 pr-3 pl-4"><span className="tabular-nums text-slate-400 mr-2">{k.konto}</span>{k.namn || '—'}</td>
+                {!visaKonton && (
+                  <tr onClick={() => vaxla(`${s.rubrik}|${g.namn}`)} title={oppen ? 'Dölj kontona' : 'Visa hur mycket som kommer från varje konto'}
+                    className={`border-t border-slate-100 text-slate-900 cursor-pointer hover:bg-slate-50 ${oppen ? 'bg-slate-50' : ''}`}>
+                    <td className="py-1.5 pr-3">
+                      <span className="inline-block w-3 text-slate-400 text-[10px]">{oppen ? '▾' : '▸'}</span>
+                      {g.namn}
+                      {!oppen && g.konton.some((k) => k.konto) && (
+                        <span className="ml-2 text-xs tabular-nums text-slate-400">{g.konton.filter((k) => k.konto).map((k) => k.konto).join(', ')}</span>
+                      )}
+                    </td>
+                    {g.v.map((x, i) => <td key={i} className="py-1.5 pl-3 text-right tabular-nums">{belopp(x)}</td>)}
+                  </tr>
+                )}
+                {oppen && g.konton.map((k) => (
+                  <tr key={`${k.konto}${k.namn}`} className={`text-slate-600 text-xs ${visaKonton ? '' : 'bg-slate-50'}`}>
+                    <td className="py-0.5 pr-3 pl-6"><span className="tabular-nums text-slate-400 mr-2">{k.konto}</span>{k.namn || '—'}</td>
                     {k.v.map((x, i) => <td key={i} className="py-0.5 pl-3 text-right tabular-nums">{belopp(x)}</td>)}
                   </tr>
                 ))}
-                <tr className={visaKonton ? 'border-b border-slate-100 text-slate-900' : 'border-t border-slate-100 text-slate-900'}>
-                  <td className="py-1.5 pr-3">{visaKonton ? `Summa ${g.namn.toLowerCase()}` : g.namn}</td>
-                  {g.v.map((x, i) => <td key={i} className="py-1.5 pl-3 text-right tabular-nums">{belopp(x)}</td>)}
-                </tr>
+                {visaKonton && (
+                  <tr className="border-b border-slate-100 text-slate-900">
+                    <td className="py-1.5 pr-3">Summa {g.namn.toLowerCase()}</td>
+                    {g.v.map((x, i) => <td key={i} className="py-1.5 pl-3 text-right tabular-nums">{belopp(x)}</td>)}
+                  </tr>
+                )}
               </Fragment>
-            ))}
+            ); })}
             {s.summa && (
               <tr className="border-t-2 border-slate-300 font-semibold text-slate-900">
                 <td className="py-2 pr-3">{s.summa.namn}</td>
@@ -329,13 +347,26 @@ export function Rapporter({ verifikationer, sieIb, startAr, forlangt, kundnamn }
         ) : (
           <table className="w-full text-sm">
             <tbody>
-              {momsRutor.map((r) => (
-                <tr key={r} className="border-t border-slate-100">
-                  <td className="py-1 pr-3 text-slate-500 w-12 tabular-nums">{r}</td>
-                  <td className="py-1 pr-3 text-slate-700">{RUTNAMN[r]}</td>
-                  <td className="py-1 pl-3 text-right tabular-nums w-36">{kr.format(rapport.moms.rutor[r] ?? 0)}</td>
-                </tr>
-              ))}
+              {momsRutor.map((r) => { const oppen = oppna.has(`moms|${r}`); const konton = rapport.moms.perKonto[r] ?? []; return (
+                <Fragment key={r}>
+                  <tr onClick={() => vaxla(`moms|${r}`)} title={oppen ? 'Dölj kontona' : 'Visa hur mycket som kommer från varje konto'}
+                    className={`border-t border-slate-100 cursor-pointer hover:bg-slate-50 ${oppen ? 'bg-slate-50' : ''}`}>
+                    <td className="py-1 pr-3 text-slate-500 w-12 tabular-nums"><span className="inline-block w-3 text-slate-400 text-[10px]">{oppen ? '▾' : '▸'}</span>{r}</td>
+                    <td className="py-1 pr-3 text-slate-700">
+                      {RUTNAMN[r]}
+                      {!oppen && konton.length > 0 && <span className="ml-2 text-xs tabular-nums text-slate-400">{konton.map((k) => k.konto).join(', ')}</span>}
+                    </td>
+                    <td className="py-1 pl-3 text-right tabular-nums w-36 text-slate-900">{kr.format(rapport.moms.rutor[r] ?? 0)}</td>
+                  </tr>
+                  {oppen && konton.map((k) => (
+                    <tr key={k.konto} className="text-slate-600 text-xs bg-slate-50">
+                      <td />
+                      <td className="py-0.5 pr-3 pl-3"><span className="tabular-nums text-slate-400 mr-2">{k.konto}</span>{k.kontonamn || '—'}</td>
+                      <td className="py-0.5 pl-3 text-right tabular-nums">{kr.format(k.belopp)}</td>
+                    </tr>
+                  ))}
+                </Fragment>
+              ); })}
               <tr className="border-t-2 border-slate-300 font-semibold text-slate-900">
                 <td className="py-2 pr-3 tabular-nums">49</td>
                 <td className="py-2 pr-3">{(rapport.moms.rutor['49'] ?? 0) < 0 ? 'Moms att få tillbaka' : 'Moms att betala'}</td>
