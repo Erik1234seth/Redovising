@@ -89,6 +89,8 @@ export interface Person {
   betalsatt: Betalsatt | null;
   /** Säljer till företag i andra EU-länder och ska lämna periodisk sammanfattning. Sätts för hand. */
   periodiskSammanfattning: boolean;
+  /** Periodisk sammanställning per månad eller kvartal (`profiles.ps_period`). Null = månad om kunden säljer varor. */
+  psPeriod?: 'månad' | 'kvartal' | null;
   /** Första räkenskapsåret är förlängt, längre än tolv månader (`profiles.forlangt_rakenskapsar`). Sätts för hand. */
   forlangtRakenskapsar: boolean;
   /**
@@ -434,6 +436,10 @@ export interface InlamningKund {
   foretag: string | null;
   momsPeriod: MomsPeriod | null;
   perioder: InlamningPeriod[];
+  /** Profilens org_nr som det står, för kvittenskontrollen på inlämningssidan. */
+  orgNr?: string | null;
+  /** Periodisk sammanställning per månad eller kvartal, när perioderna gäller den. */
+  psTyp?: 'månad' | 'kvartal';
 }
 
 /** En att göra-punkt på Ärenden-sidan (`arenden`). */

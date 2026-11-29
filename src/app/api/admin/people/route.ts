@@ -340,7 +340,7 @@ const MOMSPERIODER: MomsPeriod[] = ['månadsvis', 'kvartalsvis', 'helår', 'inge
  */
 export async function PATCH(request: NextRequest) {
   try {
-    const { contactId, profileId, stage, redovisningsmetod, momsPeriod, betalsatt, periodiskSammanfattning, forlangtRakenskapsar, startAr, neUppgifter } = await request.json();
+    const { contactId, profileId, stage, redovisningsmetod, momsPeriod, betalsatt, periodiskSammanfattning, psPeriod, forlangtRakenskapsar, startAr, neUppgifter } = await request.json();
     const supabase = getSupabase();
 
     // NE-uppgifterna för ett inkomstår ersätter det som fanns för just det året
@@ -407,6 +407,17 @@ export async function PATCH(request: NextRequest) {
         return NextResponse.json({ error: 'Personen har inget konto att spara det på' }, { status: 400 });
       }
       const { error } = await supabase.from('profiles').update({ periodisk_sammanfattning: periodiskSammanfattning }).eq('id', profileId);
+      if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+      return NextResponse.json({ ok: true });
+    }
+
+    // Periodisk sammanställning per månad eller kvartal — styr rapporten och kön på Inlämning
+    if (psPeriod !== undefined) {
+      if (psPeriod !== null && psPeriod !== 'månad' && psPeriod !== 'kvartal') {
+        return NextResponse.json({ error: 'psPeriod måste vara månad, kvartal eller null' }, { status: 400 });
+      }
+      if (!profileId) return NextResponse.json({ error: 'Personen har inget konto att spara det på' }, { status: 400 });
+      const { error } = await supabase.from('profiles').update({ ps_period: psPeriod }).eq('id', profileId);
       if (error) return NextResponse.json({ error: error.message }, { status: 500 });
       return NextResponse.json({ ok: true });
     }

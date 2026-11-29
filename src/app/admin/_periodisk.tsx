@@ -5,6 +5,7 @@ import {
   EU_LAND, byggPsFil, normaliseraVat, periodiskSammanstallning, psPerioder, psPeriodkod, psTelefon, vatFel,
   type PsPost, type PsRad,
 } from '@/lib/moms/periodisk';
+import { vardag } from '@/lib/deadlines';
 import { DragFil } from './_dragfil';
 import { Varningar } from './_varningar';
 import type { Ver } from './_verifikationer';
@@ -23,10 +24,10 @@ import type { Ver } from './_verifikationer';
 const hela = new Intl.NumberFormat('sv-SE', { maximumFractionDigits: 0 });
 const kr = new Intl.NumberFormat('sv-SE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-/** Sista dagen att lämna: den 25:e månaden efter perioden. */
+/** Sista dagen att lämna: den 25:e månaden efter perioden, eller närmaste vardag efter. */
 function sistaDag(tom: string): string {
   const ar = Number(tom.slice(0, 4)); const m = Number(tom.slice(5, 7));
-  return m === 12 ? `${ar + 1}-01-25` : `${ar}-${String(m + 1).padStart(2, '0')}-25`;
+  return vardag(m === 12 ? `${ar + 1}-01-25` : `${ar}-${String(m + 1).padStart(2, '0')}-25`);
 }
 
 const nyckel = (namn: string) => namn.toLowerCase().replace(/[^a-z0-9åäöæøü]/g, '');
@@ -36,7 +37,7 @@ const ejHittat = (info?: string | null) => !!info && /^(ej hittat|Sökningen mis
 
 type Andring = { vat: string | null; kalla: 'hand' | 'auto' | null; info: string | null };
 
-export function PeriodiskSammanstallning({ verifikationer, fran, tom, userId, momsnr, namn, telefon, epost, markerad }: {
+export function PeriodiskSammanstallning({ verifikationer, fran, tom, userId, momsnr, namn, telefon, epost, markerad, psPeriod, last }: {
   verifikationer: Ver[];
   /** Räkenskapsåret, som delas upp i månader eller kvartal. */
   fran: string;
@@ -49,6 +50,13 @@ export function PeriodiskSammanstallning({ verifikationer, fran, tom, userId, mo
   epost: string | null;
   /** Personkortets kryss "Ska ha periodisk sammanfattning". */
   markerad: boolean;
+  /** Månad eller kvartal som sparats på kunden (`profiles.ps_period`). */
+  psPeriod?: 'månad' | 'kvartal' | null;
+  /**
+   * Låser rapporten till en enda period, som på sidan Inlämning: `fran`–`tom`
+   * är då perioden, valet månad/kvartal döljs och filen visas direkt.
+   */
+  last?: 'månad' | 'kvartal';
 }) {
   // Nummer som skrivits in eller hittats sedan sidan laddades
   const [andrat, setAndrat] = useState<Map<string, Andring>>(new Map());
@@ -65,14 +73,20 @@ export function PeriodiskSammanstallning({ verifikationer, fran, tom, userId, mo
   }) : verifikationer), [verifikationer, andrat]);
   const helaAret = useMemo(() => periodiskSammanstallning(vers, fran, tom), [vers, fran, tom]);
 
-  // Månad eller kvartal: varor redovisas per månad, bara tjänster per kvartal. Valet sparas per kund i webbläsaren.
-  const lagring = `ps-typ:${userId ?? namn}`;
-  const [valdTyp, setValdTyp] = useState<'månad' | 'kvartal' | null>(null);
-  useEffect(() => {
-    try { const s = localStorage.getItem(lagring); if (s === 'månad' || s === 'kvartal') setValdTyp(s); } catch { /* utan lagring blir det standard */ }
-  }, [lagring]);
-  const typ = valdTyp ?? (helaAret.harVaror ? 'månad' : 'kvartal');
-  const byttTyp = (t: 'månad' | 'kvartal') => { setValdTyp(t); try { localStorage.setItem(lagring, t); } catch { /* bara bekvämlighet */ } };
+  // Månad eller kvartal: varor redovisas per månad, bara tjänster per kvartal. Valet sparas på kunden,
+  // så att kön på sidan Inlämning räknar med samma perioder.
+  const [valdTyp, setValdTyp] = useState<'månad' | 'kvartal' | null>(psPeriod ?? null);
+  // Ändras valet på kundkortet följer rapporten med
+  useEffect(() => { setValdTyp(psPeriod ?? null); }, [psPeriod]);
+  const typ = last ?? valdTyp ?? (helaAret.harVaror ? 'månad' : 'kvartal');
+  const byttTyp = (t: 'månad' | 'kvartal') => {
+    const fore = valdTyp;
+    setValdTyp(t);
+    if (!userId) return;
+    fetch('/api/admin/people', {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ profileId: userId, psPeriod: t }),
+    }).then((r) => { if (!r.ok) throw new Error(); }).catch(() => { setValdTyp(fore); setFel('Kunde inte spara valet månad/kvartal'); });
+  };
 
   const perioder = useMemo(() => psPerioder(fran, tom, typ)
     .map((p) => ({ ...p, ps: periodiskSammanstallning(vers, p.fran, p.tom) }))
@@ -194,6 +208,7 @@ export function PeriodiskSammanstallning({ verifikationer, fran, tom, userId, mo
     <section>
       <div className="flex items-center gap-2 flex-wrap mb-1">
         <h3 className="text-slate-900 text-base font-semibold mr-auto">Periodisk sammanställning</h3>
+        {!last && (
         <div className="inline-flex rounded-lg border border-slate-200 overflow-hidden text-xs">
           {(['månad', 'kvartal'] as const).map((t) => (
             <button key={t} onClick={() => byttTyp(t)}
@@ -202,6 +217,7 @@ export function PeriodiskSammanstallning({ verifikationer, fran, tom, userId, mo
             </button>
           ))}
         </div>
+        )}
       </div>
       <p className="text-slate-500 text-xs mb-2">
         {fran} – {tom} · försäljning till företag i andra EU-länder (3108 varor, 3308 tjänster).
@@ -297,7 +313,9 @@ export function PeriodiskSammanstallning({ verifikationer, fran, tom, userId, mo
             </thead>
             <tbody>
               {perioder.map((p) => {
-                const oppen = oppna.has(p.id);
+                // En låst period är öppen med filen synlig från start; klick fäller ihop
+                const oppen = last ? !oppna.has(p.id) : oppna.has(p.id);
+                const filSyns = last ? visaFil !== p.id : visaFil === p.id;
                 const fil = filFor(p);
                 const utan = p.ps.utanVat.length;
                 const sen = sistaDag(p.tom);
@@ -315,7 +333,7 @@ export function PeriodiskSammanstallning({ verifikationer, fran, tom, userId, mo
                       <td className="py-1.5 pl-3 text-right tabular-nums">{p.ps.summa.tjanster ? hela.format(p.ps.summa.tjanster) : ''}</td>
                       <td className="py-1.5 pl-3 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                         <button onClick={() => setVisaFil(visaFil === p.id ? '' : p.id)} disabled={!fil}
-                          className={`${knapp} bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-900 mr-1`}>{visaFil === p.id ? 'Dölj' : 'Visa'}</button>
+                          className={`${knapp} bg-slate-50 hover:bg-slate-100 border-slate-200 text-slate-900 mr-1`}>{filSyns ? 'Dölj' : 'Visa'}</button>
                         <button onClick={() => fil && laddaNer(fil)} disabled={!fil} title="Ladda upp filen i Skatteverkets e-tjänst Filöverföring"
                           className={`${knapp} bg-blue-50 hover:bg-blue-100 border-blue-200 text-blue-700`}>Ladda ner</button>
                       </td>
@@ -344,7 +362,7 @@ export function PeriodiskSammanstallning({ verifikationer, fran, tom, userId, mo
                     {oppen && !p.ps.rader.length && (
                       <tr className="text-xs bg-slate-50"><td colSpan={5} className="py-1 pl-6 text-slate-500">Ingen köpare med VAT-nummer än — perioden får ingen fil.</td></tr>
                     )}
-                    {visaFil === p.id && fil && (
+                    {filSyns && fil && (
                       <tr><td colSpan={5} className="pb-2">
                         <div className="flex items-center gap-3 flex-wrap mt-1">
                           <DragFil namn={fil.filnamn} mime="text/plain" bytes={fil.bytes} />
@@ -356,12 +374,14 @@ export function PeriodiskSammanstallning({ verifikationer, fran, tom, userId, mo
                   </Fragment>
                 );
               })}
+              {!last && (
               <tr className="border-t-2 border-slate-300 font-semibold text-slate-900">
                 <td className="py-2 pr-3" colSpan={2}>Hela året · ska stämma med momsdeklarationernas ruta 35 och 39</td>
                 <td className="py-2 pl-3 text-right tabular-nums">{helaAret.summa.varor ? hela.format(helaAret.summa.varor) : ''}</td>
                 <td className="py-2 pl-3 text-right tabular-nums">{helaAret.summa.tjanster ? hela.format(helaAret.summa.tjanster) : ''}</td>
                 <td />
               </tr>
+              )}
             </tbody>
           </table>
         </>

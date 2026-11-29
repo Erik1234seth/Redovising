@@ -13,11 +13,14 @@ import { periodDatum, type Periodtyp } from '@/lib/moms/eskd';
  * NE-bilagan: 2 maj året efter. Byråanstånd skjuter den till mitten av juni,
  * men det måste sökas och räknas därför inte med.
  *
+ * Periodisk sammanställning: den 25:e månaden efter perioden, elektroniskt.
+ * Varor per månad, bara tjänster får lämnas per kvartal.
+ *
  * Infaller dagen på en lördag, söndag eller helgdag flyttas den till nästa
  * vardag, precis som Skatteverket gör.
  */
 
-export type DeklTyp = 'moms' | 'ne';
+export type DeklTyp = 'moms' | 'ne' | 'ps';
 
 export interface Deadlineperiod {
   typ: DeklTyp;
@@ -95,6 +98,14 @@ export function momsperiod(typ: Periodtyp, ar: number, nr: number): Deadlineperi
     return { typ: 'moms', period: `${ar}-K${nr}`, label: `kvartal ${nr} ${ar}`, fran, tom, deadline: momsdag(ar, nr * 3), periodtyp: typ, ar, nr };
   }
   return { typ: 'moms', period: `${ar}-${String(nr).padStart(2, '0')}`, label: `${MANADER[nr - 1]} ${ar}`, fran, tom, deadline: momsdag(ar, nr), periodtyp: typ, ar, nr };
+}
+
+/** Periodisk sammanställning för en månad eller ett kvartal, med samma periodnycklar som momsen. */
+export function psperiod(typ: 'månad' | 'kvartal', ar: number, nr: number): Deadlineperiod {
+  const m = momsperiod(typ, ar, nr);
+  const sista = typ === 'kvartal' ? nr * 3 : nr;
+  const deadline = sista === 12 ? vardag(utc(ar + 1, 1, 25)) : vardag(utc(ar, sista + 1, 25));
+  return { ...m, typ: 'ps', deadline };
 }
 
 export function neperiod(ar: number): Deadlineperiod {

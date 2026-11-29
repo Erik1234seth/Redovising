@@ -186,7 +186,7 @@ if (ibDifferens) varningar.push(`Den ingående balansen går inte jämnt ut, den
   return { kalla, rr, tillgangar, skulder, differens, ibDifferens, moms, varningar, helaAret };
 }
 
-export function Rapporter({ verifikationer, sieIb, startAr, forlangt, kundnamn, userId = null, momsnr = null, telefon = null, epost = null, periodisk = false }: {
+export function Rapporter({ verifikationer, sieIb, startAr, forlangt, kundnamn, userId = null, momsnr = null, telefon = null, epost = null, periodisk = false, psPeriod = null }: {
   /** Kundens profil — den periodiska sammanställningen letar upp VAT-nummer åt den. */
   userId?: string | null;
   verifikationer: Ver[];
@@ -200,6 +200,8 @@ export function Rapporter({ verifikationer, sieIb, startAr, forlangt, kundnamn, 
   epost?: string | null;
   /** Personkortets kryss för periodisk sammanfattning. */
   periodisk?: boolean;
+  /** Periodisk sammanställning per månad eller kvartal, sparat på kunden. */
+  psPeriod?: 'månad' | 'kvartal' | null;
 }) {
   const lista = useMemo(() => perioder(verifikationer, startAr, forlangt), [verifikationer, startAr, forlangt]);
   const [arId, setArId] = useState('');
@@ -387,7 +389,7 @@ export function Rapporter({ verifikationer, sieIb, startAr, forlangt, kundnamn, 
       </section>
 
       <PeriodiskSammanstallning verifikationer={verifikationer} fran={ar.fran} tom={ar.tom} userId={userId}
-        momsnr={momsnr} namn={kundnamn} telefon={telefon} epost={epost} markerad={periodisk} />
+        momsnr={momsnr} namn={kundnamn} telefon={telefon} epost={epost} markerad={periodisk} psPeriod={psPeriod} />
     </div>
   );
 }

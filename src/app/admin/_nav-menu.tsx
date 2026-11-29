@@ -3,11 +3,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import type { Arende, FlodeKund, InkorgKonversation } from '@/lib/admin-types';
+import type { FlodeKund, InkorgKonversation } from '@/lib/admin-types';
 
 /**
- * Huvudsidorna, som vanliga länkar i menyraden. Ringlista, Kalender,
- * Flödesschema och Testflöde ligger i dropdownen Mer (sedan 2026-11-25).
+ * Huvudsidorna, som vanliga länkar i menyraden: Flöde, Inlämning och Inkorg.
+ * Resten ligger i dropdownen Mer (Ringlista m.fl. sedan 2026-11-25, Ärenden,
+ * Löpande bokföring och Bokslut sedan 2026-11-29).
  *
  * SMS-utkast, Underlag, Möten och Systemstatus togs bort härifrån 2026-10-10.
  * Sidorna finns kvar på sina adresser tills Inkorgen, Ärenden och Översikten
@@ -15,22 +16,25 @@ import type { Arende, FlodeKund, InkorgKonversation } from '@/lib/admin-types';
  *
  * Siffran i hörnet räknas som på översikten, från samma routes som sidorna:
  * - Inkorg: olästa konversationer
- * - Ärenden: öppna ärenden för idag och försenade
+ * - Ärenden: ingen siffra (borttagen 2026-11-29)
  * - Kalender: det som står i kalendern idag, med möten
  * - Flöde: kunder med nya underlag att köra
- * Röd när något är försenat. En siffra som inte gick att hämta visas inte alls.
+ * - Inlämning: deklarationer kvar att lämna in, deadline inom 30 dagar eller försenade
+ * Röd när något är försenat, utom Inlämning som alltid är blå. En siffra som
+ * inte gick att hämta visas inte alls.
  */
 
 const ITEMS: { href: string; label: string }[] = [
   { href: '/admin/flode', label: 'Flöde' },
+  { href: '/admin/inlamning', label: 'Inlämning' },
   { href: '/admin/inkorg', label: 'Inkorg' },
+];
+
+/** Under Mer. Ärenden, Löpande bokföring och Bokslut flyttades hit 2026-11-29. */
+const MER: { href: string; label: string }[] = [
   { href: '/admin/arenden', label: 'Ärenden' },
   { href: '/admin/kontoplan/lopande', label: 'Löpande bokföring' },
   { href: '/admin/kontoplan/bokslut', label: 'Bokslut' },
-];
-
-/** Under Mer. */
-const MER: { href: string; label: string }[] = [
   { href: '/admin/ringlista', label: 'Ringlista' },
   { href: '/admin/kalender', label: 'Kalender' },
   { href: '/admin/flodesschema', label: 'Flödesschema' },
@@ -64,19 +68,20 @@ const hamta = <T,>(url: string, valj: (d: Record<string, unknown>) => T): Promis
 
 async function raknaAlla(): Promise<Raknare> {
   const idag = new Date().toLocaleDateString('sv-SE');
-  const [flode, inkorg, arenden, kalender] = await Promise.all([
+  const [flode, inlamning, inkorg, kalender] = await Promise.all([
     hamta('/api/admin/flode', (d) => (d.kunder as FlodeKund[]).filter((k) => k.nya > 0).length),
+    hamta('/api/admin/inlamning/ko?antal=1', (d) => Object.values(d as Record<string, { antal: number; forsenade: number }>)
+      // Alltid blå, även när något är försenat (Eriks val 2026-11-29)
+      .reduce((s, t) => ({ antal: s.antal + t.antal, bradskande: false }), { antal: 0, bradskande: false })),
     hamta('/api/admin/inkorg', (d) => d.konversationer as InkorgKonversation[]),
-    hamta('/api/admin/arenden', (d) => d.arenden as Arende[]),
     hamta(`/api/admin/kalender?fran=${idag}&tom=${idag}`, (d) => ((d.handelser as unknown[]).length + (d.moten as unknown[]).length)),
   ]);
 
-  const oppna = (arenden ?? []).filter((a) => a.status === 'oppen' && a.datum && a.datum <= idag);
-
   return {
     '/admin/flode': flode !== null ? { antal: flode, bradskande: false } : null,
+    '/admin/inlamning': inlamning,
     '/admin/inkorg': inkorg ? { antal: inkorg.filter((k) => k.olast).length, bradskande: false } : null,
-    '/admin/arenden': arenden ? { antal: oppna.length, bradskande: oppna.some((a) => a.datum! < idag) } : null,
+    // Ärenden har ingen siffra sedan 2026-11-29 — Erik ville inte se de röda varningarna
     '/admin/kalender': kalender !== null ? { antal: kalender, bradskande: false } : null,
   };
 }

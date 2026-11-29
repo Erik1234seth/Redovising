@@ -21,7 +21,7 @@ import { flaggaBokforing } from '@/lib/inlamning-status';
  * och varningarna för filen — görs i panelen till höger när kunden väljs.
  */
 
-const TYPER: DeklTyp[] = ['moms', 'ne'];
+const TYPER: DeklTyp[] = ['moms', 'ne', 'ps'];
 
 export async function GET(request: NextRequest) {
   const supabase = createServerClient();
@@ -38,7 +38,7 @@ export async function GET(request: NextRequest) {
   }
 
   const typ = params.get('typ') as DeklTyp;
-  if (!TYPER.includes(typ)) return NextResponse.json({ error: 'typ måste vara moms eller ne' }, { status: 400 });
+  if (!TYPER.includes(typ)) return NextResponse.json({ error: 'typ måste vara moms, ne eller ps' }, { status: 400 });
 
   try {
     const idag = new Date().toISOString().slice(0, 10);

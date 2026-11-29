@@ -3,10 +3,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import type { AdminMote, Arende, InkorgKonversation, InlamningKund, Person } from '@/lib/admin-types';
-import { Varningspanel } from './_varningspanel';
 
 /**
  * Översikten: det som kräver handling idag, på en sida.
+ *
+ * Sidan ska vara lugn att öppna (Erik 2026-11-29): inget rött, inga ärenden,
+ * ingen felpanel och inga deadlines som redan passerat. Felen finns kvar under
+ * Systemstatus, ärendena under Mer → Ärenden och det försenade på Inlämning.
  *
  * Varje del hämtas från samma route som sidan den länkar till, så siffrorna
  * här är alltid desamma som där. En del som inte går att hämta visar ett
@@ -71,8 +74,10 @@ export default function OversiktPage() {
         deadlines.set(nyckel, rad);
       }
     }
-    const deadlineLista = [...deadlines.values()].sort((a, b) => a.datum.localeCompare(b.datum));
-    const kvarAttLamna = deadlineLista.reduce((n, r) => n + r.kvar, 0);
+    const allaDeadlines = [...deadlines.values()].sort((a, b) => a.datum.localeCompare(b.datum));
+    const kvarAttLamna = allaDeadlines.reduce((n, r) => n + r.kvar, 0);
+    // Bara de som inte passerat — det försenade syns på Inlämning
+    const deadlineLista = allaDeadlines.filter((r) => r.datum >= d);
 
     const vecka = new Date(Date.now() - 7 * 86_400_000).toISOString();
     const nyaLeads = (data.personer ?? [])
@@ -110,16 +115,13 @@ export default function OversiktPage() {
         <Link href="/admin/status" className="text-sm text-slate-600 hover:text-blue-700">Systemstatus</Link>
       </div>
 
-      <Varningspanel />
-
       {!s ? <p className="text-slate-500 text-sm">Hämtar…</p> : (
         <>
-          <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mb-6">
+          {/* Ärendena visas inte här sedan 2026-11-29 — de finns under Mer → Ärenden */}
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
             {kort('Olästa i inkorgen', data?.inkorg ? s.olasta.length : null, '/admin/inkorg', 'bla')}
-            {kort('Utkast att skicka', data?.inkorg ? s.utkast.length : null, '/admin/inkorg', 'amber')}
-            {kort('Ärenden idag', data?.arenden ? s.iDag.length + s.forsenade.length : null, '/admin/arenden', s.forsenade.length ? 'rod' : 'gra',
-              s.forsenade.length ? `varav ${s.forsenade.length} försenade` : undefined)}
-            {kort('Kvar att lämna in', data?.moms ? s.kvarAttLamna : null, '/admin/kalender', s.deadlineLista.some((r) => r.forsenad) ? 'rod' : 'gra',
+            {kort('Utkast att skicka', data?.inkorg ? s.utkast.length : null, '/admin/inkorg', 'bla')}
+            {kort('Kvar att lämna in', data?.moms ? s.kvarAttLamna : null, '/admin/inlamning', 'bla',
               s.deadlineLista.find((r) => r.kvar) ? `nästa ${datum(s.deadlineLista.find((r) => r.kvar)!.datum)}` : undefined)}
             {kort('Nya leads, 7 dagar', data?.personer ? s.nyaLeads.length : null, '/admin/personer', 'gron')}
           </div>
@@ -143,28 +145,6 @@ export default function OversiktPage() {
                 {s.utkast.length > 8 && <Link href="/admin/inkorg" className="text-xs text-blue-700 hover:underline">+ {s.utkast.length - 8} till</Link>}
               </section>
 
-              <section className={panel}>
-                <h2 className={rubrik}>Ärenden idag</h2>
-                {!s.forsenade.length && !s.iDag.length ? tom('Inget att göra idag.') : (
-                  <ul className="space-y-1.5">
-                    {[...s.forsenade, ...s.iDag].map((a) => (
-                      <li key={a.id} className="flex items-start gap-2">
-                        <span className={`text-[11px] tabular-nums shrink-0 mt-0.5 ${a.datum && a.datum < d ? 'text-red-600 font-semibold' : 'text-slate-500'}`}>
-                          {a.datum && a.datum < d ? datum(a.datum) : 'idag'}
-                        </span>
-                        <span className="text-sm text-slate-900 mr-auto">{a.titel}</span>
-                        {a.personKey && (
-                          <Link href={`/admin/person/${encodeURIComponent(a.personKey)}`} className="text-xs text-blue-700 hover:underline shrink-0">
-                            {a.personNamn || a.personKey}
-                          </Link>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                <Link href="/admin/arenden" className="text-xs text-blue-700 hover:underline mt-2 inline-block">Alla ärenden →</Link>
-              </section>
-
               {s.motenSnart.length > 0 && (
                 <section className={panel}>
                   <h2 className={rubrik}>Möten idag och imorgon</h2>
@@ -186,14 +166,14 @@ export default function OversiktPage() {
             <div className="space-y-4">
               <section className={panel}>
                 <h2 className={rubrik}>Nästa deadlines</h2>
-                {!s.deadlineLista.length ? tom('Ingen avslutad period att lämna in just nu.') : (
+                {!s.deadlineLista.length ? tom('Inga kommande deadlines just nu.') : (
                   <ul className="space-y-1.5">
                     {s.deadlineLista.slice(0, 6).map((r) => (
                       <li key={`${r.datum}|${r.typ}`}>
                         <Link href="/admin/kalender" className="flex items-center gap-3 hover:text-blue-700">
-                          <span className={`text-xs w-20 shrink-0 ${r.forsenad ? 'text-red-600 font-semibold' : 'text-slate-500'}`}>{datum(r.datum)}</span>
+                          <span className="text-xs w-20 shrink-0 text-slate-500">{datum(r.datum)}</span>
                           <span className="text-sm text-slate-900 mr-auto">{r.typ} · {[...r.perioder].join(', ')}</span>
-                          <span className={`text-xs font-semibold px-2 py-0.5 rounded ${r.kvar ? 'bg-red-50 text-red-700' : 'bg-emerald-50 text-emerald-700'}`}>
+                          <span className={`text-xs font-semibold px-2 py-0.5 rounded ${r.kvar ? 'bg-blue-50 text-blue-700' : 'bg-emerald-50 text-emerald-700'}`}>
                             {r.kvar ? `${r.kvar} av ${r.totalt} kvar` : 'klart ✓'}
                           </span>
                         </Link>
@@ -211,7 +191,7 @@ export default function OversiktPage() {
                     {data.saknarOmbud.map((k) => (
                       <li key={k.profileId}>
                         <Link href={`/admin/person/${encodeURIComponent(k.email ?? k.profileId)}`}
-                          className="inline-block text-xs px-2 py-1 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 hover:bg-amber-100">
+                          className="inline-block text-xs px-2 py-1 rounded-lg bg-slate-50 border border-slate-200 text-slate-800 hover:bg-slate-100">
                           {k.namn}
                         </Link>
                       </li>

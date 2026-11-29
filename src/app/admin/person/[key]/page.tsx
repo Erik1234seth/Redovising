@@ -310,6 +310,24 @@ export default function PersonPage() {
     }
   };
 
+  /** Månadsvis eller kvartalsvis — styr perioderna i Rapporter och kön på sidan Inlämning. */
+  const setPsPeriod = async (value: 'månad' | 'kvartal') => {
+    if (!person?.profileId || savingPeriodisk) return;
+    const fore = person.psPeriod ?? null;
+    setPerson({ ...person, psPeriod: value });
+    setSavingPeriodisk(true);
+    const res = await fetch('/api/admin/people', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ profileId: person.profileId, psPeriod: value }),
+    }).catch(() => null);
+    setSavingPeriodisk(false);
+    if (!res?.ok) {
+      setPerson((p) => (p ? { ...p, psPeriod: fore } : p));
+      setError('Månadsvis/kvartalsvis kunde inte sparas');
+    }
+  };
+
   /**
    * Kopplar en till adress till personen. Laddar om efteråt i stället för att
    * skriva i state: kopplingen slår ihop personen med allt som redan kommit in
@@ -1058,11 +1076,26 @@ export default function PersonPage() {
               <section className="pt-6 border-t border-slate-200">
                 <h3 className="text-xs font-semibold text-slate-600 uppercase tracking-widest mb-4">Periodisk sammanfattning</h3>
                 {person.profileId ? (
-                  <label className="inline-flex items-center gap-2 text-sm text-slate-800 cursor-pointer">
-                    <input type="checkbox" checked={person.periodiskSammanfattning} disabled={savingPeriodisk}
-                      onChange={(e) => setPeriodisk(e.target.checked)} className="w-4 h-4 accent-blue-600" />
-                    Ska ha periodisk sammanfattning
-                  </label>
+                  <div className="flex items-center gap-4 flex-wrap">
+                    <label className="inline-flex items-center gap-2 text-sm text-slate-800 cursor-pointer">
+                      <input type="checkbox" checked={person.periodiskSammanfattning} disabled={savingPeriodisk}
+                        onChange={(e) => setPeriodisk(e.target.checked)} className="w-4 h-4 accent-blue-600" />
+                      Ska ha periodisk sammanfattning
+                    </label>
+                    {person.periodiskSammanfattning && (
+                      <>
+                        <div className="inline-flex rounded-lg border border-slate-200 overflow-hidden text-xs">
+                          {(['månad', 'kvartal'] as const).map((t) => (
+                            <button key={t} type="button" onClick={() => setPsPeriod(t)} disabled={savingPeriodisk}
+                              className={`px-3 py-1.5 ${person.psPeriod === t ? 'bg-slate-800 text-white' : 'bg-white text-slate-700 hover:bg-slate-50'}`}>
+                              {t === 'månad' ? 'Månadsvis' : 'Kvartalsvis'}
+                            </button>
+                          ))}
+                        </div>
+                        {!person.psPeriod && <span className="text-xs text-amber-700">Välj månadsvis eller kvartalsvis</span>}
+                      </>
+                    )}
+                  </div>
                 ) : (
                   <p className="text-slate-500 text-sm">Personen har inget konto än.</p>
                 )}
@@ -1659,7 +1692,7 @@ export default function PersonPage() {
                 momsnr={bokslut?.momsNr ?? momsnrFranOrgnr(bokslut?.orgNr)}
                 telefon={person.phone}
                 epost={person.email}
-                periodisk={person.periodiskSammanfattning}
+                periodisk={person.periodiskSammanfattning} psPeriod={person.psPeriod ?? null}
               />
             )
           )}
