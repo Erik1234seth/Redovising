@@ -357,6 +357,12 @@ export interface AdminVerifikation {
   signatur: string;
   summa: number;
   balanserad: boolean;
+  /** Köparens VAT-nummer till periodisk sammanställning: inskrivet för hand, annars Flödes från transaktionen. */
+  kundVat?: string | null;
+  /** Varifrån kundVat kom: 'hand' (Rapporter) eller 'flode' (transaktionen). */
+  kundVatKalla?: 'hand' | 'flode' | null;
+  /** Köparen eller säljaren enligt Flöde, om verifikationen kommer därifrån. */
+  motpart?: string | null;
   transaktioner: {
     konto: string;
     kontonamn: string;

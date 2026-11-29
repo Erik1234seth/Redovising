@@ -12,6 +12,7 @@ import { isSieFile } from '@/lib/sie/parse';
 import { VerifikationLista } from '../../_verifikationer';
 import { Huvudbok } from '../../_huvudbok';
 import { Rapporter } from '../../_rapporter';
+import { momsnrFranOrgnr } from '@/lib/momsnr';
 import { TransaktionsLista } from '../../_transaktioner';
 import { arBehallare } from '@/lib/underlag/filtyp';
 import { BokslutChecklista, bokslutPunkter, type UppladdningsPunkt } from '../../_bokslut';
@@ -1654,6 +1655,10 @@ export default function PersonPage() {
                 startAr={person.startAr}
                 forlangt={person.forlangtRakenskapsar}
                 kundnamn={person.name ?? person.key}
+                momsnr={bokslut?.momsNr ?? momsnrFranOrgnr(bokslut?.orgNr)}
+                telefon={person.phone}
+                epost={person.email}
+                periodisk={person.periodiskSammanfattning}
               />
             )
           )}

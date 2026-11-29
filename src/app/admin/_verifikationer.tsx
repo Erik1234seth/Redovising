@@ -34,6 +34,9 @@ export interface Ver {
   kalla?: string;
   underlagId?: string | null;
   fileName?: string | null;
+  kundVat?: string | null;
+  kundVatKalla?: 'hand' | 'flode' | null;
+  motpart?: string | null;
 }
 
 // En stor SIE-fil kan ha tusentals verifikationer. Alla på en gång gör sidan seg.

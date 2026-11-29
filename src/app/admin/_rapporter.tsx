@@ -5,6 +5,7 @@ import type { SieIb } from '@/lib/sie/ingaende-balans';
 import { RUTNAMN, periodDatum, type Ruta } from '@/lib/moms/eskd';
 import { giltiga, ingaendeBalans, perioder, type Period } from './_huvudbok';
 import { momsForPeriod } from './_momsfil';
+import { PeriodiskSammanstallning } from './_periodisk';
 import { Varningar } from './_varningar';
 import { kr, type Ver } from './_verifikationer';
 
@@ -185,12 +186,18 @@ if (ibDifferens) varningar.push(`Den ingående balansen går inte jämnt ut, den
   return { kalla, rr, tillgangar, skulder, differens, ibDifferens, moms, varningar, helaAret };
 }
 
-export function Rapporter({ verifikationer, sieIb, startAr, forlangt, kundnamn }: {
+export function Rapporter({ verifikationer, sieIb, startAr, forlangt, kundnamn, momsnr = null, telefon = null, epost = null, periodisk = false }: {
   verifikationer: Ver[];
   sieIb: Record<string, SieIb>;
   startAr: number | null;
   forlangt: boolean;
   kundnamn: string;
+  /** Till filen för periodisk sammanställning. */
+  momsnr?: string | null;
+  telefon?: string | null;
+  epost?: string | null;
+  /** Personkortets kryss för periodisk sammanfattning. */
+  periodisk?: boolean;
 }) {
   const lista = useMemo(() => perioder(verifikationer, startAr, forlangt), [verifikationer, startAr, forlangt]);
   const [arId, setArId] = useState('');
@@ -376,6 +383,10 @@ export function Rapporter({ verifikationer, sieIb, startAr, forlangt, kundnamn }
           </table>
         )}
       </section>
+
+      <PeriodiskSammanstallning verifikationer={verifikationer} fran={del.fran} tom={del.tom}
+        typ={del.id === 'ar' ? 'år' : del.id.includes('-K') ? 'kvartal' : 'månad'}
+        momsnr={momsnr} namn={kundnamn} telefon={telefon} epost={epost} markerad={periodisk} />
     </div>
   );
 }
