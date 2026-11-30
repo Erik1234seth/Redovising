@@ -7,6 +7,8 @@ import { generateSmsReply } from '@/lib/sms/answer';
 import { notifyIncomingSms } from '@/lib/sms/notify';
 import { skapaArendenFranMeddelande } from '@/lib/arenden/fran-meddelande';
 import { kollaArenden } from '@/lib/arenden/ai-koll';
+import { agentPa } from '@/lib/agent/brytare';
+import { laggJobb } from '@/lib/agent/ko';
 
 // AI-svaret plus två vektorsökningar tar längre tid än Twilios webhook-timeout på 15 s.
 // Därför kvitteras webhooken direkt och svaret genereras efteråt, via Twilios
@@ -157,6 +159,14 @@ export async function POST(request: Request) {
 
   if (optout) {
     console.log(`[sms] ${from} är avregistrerad, inget svar skickas`);
+    return emptyTwiml();
+  }
+
+  // AI-medarbetaren tar över svaret och ärendena (@/lib/agent)
+  if (agentPa() && await laggJobb({
+    typ: 'sms', personKey: sender.email ?? from, userId: sender.userId,
+    ref: { typ: 'sms', id: messageSid ?? undefined, fran: from },
+  })) {
     return emptyTwiml();
   }
 

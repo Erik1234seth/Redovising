@@ -5,6 +5,8 @@ import { sorteringVidUppladdning } from '@/lib/underlag/sortering';
 import { arBehallare } from '@/lib/underlag/filtyp';
 import { packaUpp } from '@/lib/underlag/zip';
 import { komprimeraUnderlagen } from '@/lib/underlag/komprimera';
+import { agentPa } from '@/lib/agent/brytare';
+import { laggJobb } from '@/lib/agent/ko';
 
 /**
  * Appen laddar upp underlag direkt till lagringen, utan att gå via servern.
@@ -50,6 +52,14 @@ export async function POST(request: Request) {
     const { data: okomprimerade } = await supabase.from('bokforing_underlag').select('id')
       .eq('user_id', user.id).is('komprimerad_at', null).gte('created_at', dygn).limit(MAX_PER_ANROP);
     await komprimeraUnderlagen(supabase, (okomprimerade ?? []).map((r) => r.id));
+
+    // AI-medarbetaren ser vad kunden laddat upp i appen. Jobben slås ihop per kund.
+    if (agentPa() && rader.length) {
+      const { data: profil } = await supabase.from('profiles').select('email').eq('id', user.id).maybeSingle();
+      for (const r of rader) {
+        await laggJobb({ typ: 'underlag', personKey: profil?.email ?? null, userId: user.id, ref: { typ: 'underlag', id: r.id, text: 'uppladdat i appen' } });
+      }
+    }
   });
   return NextResponse.json({ ok: true, antal: rader.length });
 }

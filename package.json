@@ -12,7 +12,8 @@
     "ai-test": "node --env-file=.env.local ai-test/run.mjs",
     "index-basdokument": "node --env-file=.env.local ai-test/index-basdokument.mjs",
     "k1": "node scripts/k1-till-json.mjs",
-    "provkontera": "npx -y tsx --env-file=.env.local scripts/provkontera.mts"
+    "provkontera": "npx -y tsx --env-file=.env.local scripts/provkontera.mts",
+    "agent-setup": "npx -y tsx --env-file=.env.local scripts/agent-setup.mts"
   },
   "keywords": [],
   "author": "",

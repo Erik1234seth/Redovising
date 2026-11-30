@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import type { AdminMote, Arende, InkorgKonversation, InlamningKund, Person } from '@/lib/admin-types';
+import MarkdownMessage from '@/components/MarkdownMessage';
 
 /**
  * Översikten: det som kräver handling idag, på en sida.
@@ -29,6 +30,8 @@ interface Data {
   ne: InlamningKund[] | null;
   saknarOmbud: { profileId: string; namn: string; email: string | null; sedan: string }[] | null;
   personer: Person[] | null;
+  /** AI-medarbetarens senaste morgonsammanfattning (@/lib/agent). */
+  morgon: { sammanfattning: string; klar_at: string } | null;
 }
 
 const hamta = <T,>(url: string, valj: (d: Record<string, unknown>) => T): Promise<T | null> =>
@@ -45,8 +48,9 @@ export default function OversiktPage() {
       hamta('/api/admin/inlamning?typ=ne', (d) => d.kunder as InlamningKund[]),
       hamta('/api/admin/oversikt', (d) => d.saknarOmbud as Data['saknarOmbud']),
       hamta('/api/admin/people', (d) => d.people as Person[]),
-    ]).then(([inkorg, a, moms, ne, saknarOmbud, personer]) => setData({
-      inkorg, arenden: a?.arenden ?? null, moten: a?.moten ?? null, moms, ne, saknarOmbud, personer,
+      hamta('/api/admin/agent/korningar?morgon=1', (d) => d.morgon as Data['morgon']),
+    ]).then(([inkorg, a, moms, ne, saknarOmbud, personer, morgon]) => setData({
+      inkorg, arenden: a?.arenden ?? null, moten: a?.moten ?? null, moms, ne, saknarOmbud, personer, morgon,
     }));
   }, []);
 
@@ -117,6 +121,17 @@ export default function OversiktPage() {
 
       {!s ? <p className="text-slate-500 text-sm">Hämtar…</p> : (
         <>
+          {/* Medarbetarens morgonsammanfattning, bara dagens */}
+          {data?.morgon && new Date(data.morgon.klar_at).toLocaleDateString('sv-SE') === d && (
+            <section className={`${panel} mb-6`}>
+              <div className="flex items-center mb-2">
+                <h2 className={`${rubrik} mb-0 mr-auto`}>Från medarbetaren i morse</h2>
+                <Link href="/admin/medarbetare" className="text-xs text-slate-500 hover:text-blue-700">Chatta</Link>
+              </div>
+              <div className="text-sm text-slate-700"><MarkdownMessage content={data.morgon.sammanfattning} /></div>
+            </section>
+          )}
+
           {/* Ärendena visas inte här sedan 2026-11-29 — de finns under Mer → Ärenden */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
             {kort('Olästa i inkorgen', data?.inkorg ? s.olasta.length : null, '/admin/inkorg', 'bla')}

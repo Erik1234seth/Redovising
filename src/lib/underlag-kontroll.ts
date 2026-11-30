@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { send } from '@vercel/queue';
+import { agentPa } from '@/lib/agent/brytare';
 import { callOpenAI, parseJSON } from '@/lib/inmail/openai-client';
 import { byggMejlkontext } from '@/lib/mejlkontext';
 import { arZip, kanLasasAvAi } from '@/lib/underlag/filtyp';
@@ -311,7 +312,8 @@ async function svara(supabase: SupabaseClient, profil: Profil, opts: UnderlagsJo
   const tidigare = filer.filter((f) => valda.has(f.id) && !egna.has(f.gmail_message_id ?? ''));
 
   // Kundens svar gäller filer vi redan har — de ska köras om i Flöde med svaret
-  if (tidigare.length) {
+  // Med AI-medarbetaren på är det bara den som markerar kundens svar (@/lib/agent)
+  if (tidigare.length && !agentPa()) {
     await supabase.from('bokforing_underlag').update({ kund_svar_at: new Date().toISOString() }).in('id', tidigare.map((f) => f.id));
   }
 

@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import type { AdminUnderlag } from '@/lib/admin-types';
-import { importPendingSie, reimportAfterDelete } from '@/lib/sie/import';
-import { FLYTTAD_FOR_HAND } from '@/lib/underlag/sortering';
+import { importPendingSie } from '@/lib/sie/import';
+import { flyttaUnderlag, raderaUnderlag } from '@/lib/underlag/agent-andringar';
 
 /**
  * Underlagen kunderna laddat upp i bokföringsfliken, och knapparna som för dem
@@ -127,36 +127,16 @@ export async function PATCH(request: NextRequest) {
   }
 }
 
-/**
- * Erik flyttar en fil själv. Det gäller sedan före AI-avläsningens bedömning.
- *
- * Blir filen en övrig fil tas det som lästs ut ur den bort — transaktionerna
- * med sina konteringar och verifikationerna AI:n skrev av — så att inget ur
- * den bokförs. Tillbaka bland underlagen läses den av på nytt med AI.
- */
+/** Erik flyttar en fil själv. Det gäller sedan före AI-avläsningens bedömning. */
 async function flytta(supabase: ReturnType<typeof getSupabase>, id: string, sortering: unknown) {
   if (sortering !== 'underlag' && sortering !== 'ovrigt') {
     return NextResponse.json({ error: 'sortering måste vara underlag eller ovrigt' }, { status: 400 });
   }
-
-  if (sortering === 'ovrigt') {
-    const { error: tFel } = await supabase.from('transaktioner').delete().eq('underlag_id', id);
-    if (tFel) return NextResponse.json({ error: `Kunde inte ta bort transaktionerna: ${tFel.message}` }, { status: 500 });
-    const { error: vFel } = await supabase.from('verifikationer').delete().eq('underlag_id', id).eq('kalla', 'ai');
-    if (vFel) return NextResponse.json({ error: `Kunde inte ta bort verifikationerna: ${vFel.message}` }, { status: 500 });
+  try {
+    await flyttaUnderlag(supabase, id, sortering);
+  } catch (err) {
+    return NextResponse.json({ error: err instanceof Error ? err.message : String(err) }, { status: 500 });
   }
-
-  const { error } = await supabase.from('bokforing_underlag').update({
-    sortering,
-    sortering_orsak: FLYTTAD_FOR_HAND,
-    sortering_at: new Date().toISOString(),
-    ...(sortering === 'ovrigt' ? {
-      transaktioner_utlasta_at: null, transaktioner_antal: null, transaktioner_notering: null, transaktioner_fel: null,
-      verifikationer_inlagda_at: null, verifikationer_antal: null, verifikationer_dubbletter: null, verifikationer_fel: null,
-      varningar: null, kontroll_status: null, kontroll_saknas: null, kontroll_at: null,
-    } : {}),
-  }).eq('id', id);
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   return NextResponse.json({ ok: true });
 }
 
@@ -174,37 +154,7 @@ export async function DELETE(request: NextRequest) {
     const lista: string[] = Array.isArray(ids) ? ids.filter((v) => typeof v === 'string') : id ? [id] : [];
     if (lista.length === 0) return NextResponse.json({ error: 'id krävs' }, { status: 400 });
 
-    const supabase = getSupabase();
-
-    const { data: rows, error: fetchError } = await supabase
-      .from('bokforing_underlag')
-      .select('file_path, original_path, user_id, sender_email, verifikationer_antal')
-      .in('id', lista);
-
-    if (fetchError) return NextResponse.json({ error: fetchError.message }, { status: 500 });
-    if (!rows?.length) return NextResponse.json({ ok: true });
-
-    // Originalet följer med (@/lib/underlag/komprimera)
-    const sokvagar = rows.flatMap((r) => [r.file_path, r.original_path]).filter(Boolean);
-    if (sokvagar.length) {
-      const { error: storageError } = await supabase.storage.from(BUCKET).remove(sokvagar);
-      if (storageError) return NextResponse.json({ error: storageError.message }, { status: 500 });
-    }
-
-    // Filernas verifikationer följer med i kaskaden
-    const { error } = await supabase.from('bokforing_underlag').delete().in('id', lista);
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-
-    // Fanns samma verifikationer i en annan fil hos kunden tar den över dem —
-    // en gång per kund, hur många av kundens filer som än raderades
-    const agare = new Map<string, { userId: string | null; email: string | null }>();
-    for (const r of rows) {
-      if (!r.verifikationer_antal) continue;
-      const email = r.sender_email?.trim().toLowerCase() || null;
-      agare.set(`${r.user_id ?? ''}|${email ?? ''}`, { userId: r.user_id, email });
-    }
-    for (const owner of agare.values()) await reimportAfterDelete(supabase, owner);
-
+    await raderaUnderlag(getSupabase(), lista);
     return NextResponse.json({ ok: true });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Internt fel';

@@ -14,6 +14,8 @@ import { arendenEfterMejl } from '@/lib/arenden/efter-mejl';
 import { sparaMejlutkast } from '@/lib/inkorg/mejlutkast';
 import { smsKontextForMejl } from '@/lib/inkorg/kontext';
 import { profilForAdress } from '@/lib/inmail/profil';
+import { agentPa } from '@/lib/agent/brytare';
+import { laggJobb } from '@/lib/agent/ko';
 
 function getSupabase() {
   return createClient(
@@ -22,6 +24,8 @@ function getSupabase() {
     { auth: { autoRefreshToken: false, persistSession: false } }
   );
 }
+
+const OKAND_AVSANDARE = "Avsändaren har inget konto (lead eller okänd). Systemet har redan skrivit svaret som utkast (välkomstmejl eller svar till prospekt). Skriv inget eget svar, sköt bara ärenden och uppföljning.";
 
 /** Avläsning och kontroll av underlag körs efter svaret, men inom samma anrop. */
 export const maxDuration = 300;
@@ -90,7 +94,7 @@ async function handlePost(request: Request) {
     // fast med historik.
     if (!profile) {
       console.log(`[inmail/reply] ${senderEmail} saknar konto — hanteras som prospekt`);
-      return NextResponse.json(await handleUnknownUser({
+      const result = await handleUnknownUser({
         supabase,
         senderEmail,
         subject,
@@ -100,7 +104,16 @@ async function handlePost(request: Request) {
         emailHistory,
         attachmentNames: attachments.map((a, i) => a.name || `bilaga-${i + 1}`),
         smsKontext: await smsKontextForMejl(supabase, senderEmail),
-      }));
+      });
+      if (agentPa()) {
+        await laggJobb({ typ: 'mejl', personKey: senderEmail, ref: { typ: 'mejl', id: messageId, fran: senderEmail, text: OKAND_AVSANDARE } });
+      }
+      return NextResponse.json(result);
+    }
+
+    // AI-medarbetaren tar över svaret, underlagsflödet och kund_svar_at (@/lib/agent)
+    if (agentPa() && await laggJobb({ typ: 'mejl', personKey: profile.email || senderEmail, userId: profile.id, ref: { typ: 'mejl', id: messageId, fran: senderEmail } })) {
+      return NextResponse.json({ action: 'agent' });
     }
 
     const { data: thread } = await supabase

@@ -157,10 +157,10 @@ function CodeGate({ onUnlock }: { onUnlock: () => void }) {
 const BREDA = ['/admin/kalender', '/admin/flode'];
 
 /** Flödesschemat ritas över hela fönstrets bredd. */
-const HELA_FONSTRET = ['/admin/flodesschema', '/admin/inkorg'];
+const HELA_FONSTRET = ['/admin/flodesschema', '/admin/inkorg', '/admin/medarbetare'];
 
-/** Sidor som är en egen app, som inkorgen: hela fönstret under menyn, utan marginaler. */
-const APPAR = ['/admin/inkorg'];
+/** Sidor som är en egen app, som inkorgen och chatten med medarbetaren: hela fönstret under menyn, utan marginaler. */
+const APPAR = ['/admin/inkorg', '/admin/medarbetare'];
 
 /** Översikten är startsidan och får också hela bredden — men bara på exakt /admin. */
 const BRED_EXAKT = ['/admin'];

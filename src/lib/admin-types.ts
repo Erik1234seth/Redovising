@@ -453,8 +453,8 @@ export interface Arende {
   /** Mejl eller telefon — samma nyckel som `/admin/person/[key]`. */
   personKey: string | null;
   personNamn: string | null;
-  /** Vem som skapade det: vi själva, mail-AI:n eller SMS-AI:n. */
-  kalla: 'manuell' | 'mejl' | 'sms';
+  /** Vem som skapade det: vi själva, mail-AI:n, SMS-AI:n eller AI-medarbetaren. */
+  kalla: 'manuell' | 'mejl' | 'sms' | 'agent';
   skapad: string;
   klar: string | null;
   /** 'osaker' när AI:n tror att ärendet kan vara gjort men vill att någon bekräftar. */

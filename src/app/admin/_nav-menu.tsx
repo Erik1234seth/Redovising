@@ -6,7 +6,8 @@ import { usePathname } from 'next/navigation';
 import type { FlodeKund, InkorgKonversation } from '@/lib/admin-types';
 
 /**
- * Huvudsidorna, som vanliga länkar i menyraden: Flöde, Inlämning och Inkorg.
+ * Huvudsidorna, som vanliga länkar i menyraden: Flöde, Inlämning, Inkorg och
+ * Medarbetaren (AI-medarbetaren, sedan 2026-11-30).
  * Resten ligger i dropdownen Mer (Ringlista m.fl. sedan 2026-11-25, Ärenden,
  * Löpande bokföring och Bokslut sedan 2026-11-29).
  *
@@ -28,6 +29,7 @@ const ITEMS: { href: string; label: string }[] = [
   { href: '/admin/flode', label: 'Flöde' },
   { href: '/admin/inlamning', label: 'Inlämning' },
   { href: '/admin/inkorg', label: 'Inkorg' },
+  { href: '/admin/medarbetare', label: 'Medarbetaren' },
 ];
 
 /** Under Mer. Ärenden, Löpande bokföring och Bokslut flyttades hit 2026-11-29. */

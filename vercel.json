@@ -23,6 +23,10 @@
     {
       "path": "/api/cron/pending",
       "schedule": "0 19 * * *"
+    },
+    {
+      "path": "/api/cron/agent-morgon",
+      "schedule": "0 5 * * *"
     }
   ],
   "functions": {
@@ -31,6 +35,9 @@
     },
     "src/app/api/queues/pending/route.ts": {
       "experimentalTriggers": [{ "type": "queue/v2beta", "topic": "pending" }]
+    },
+    "src/app/api/queues/agent/route.ts": {
+      "experimentalTriggers": [{ "type": "queue/v2beta", "topic": "agent" }]
     }
   }
 }
