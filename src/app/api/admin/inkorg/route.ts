@@ -11,6 +11,7 @@ import { generateSmsReply } from '@/lib/sms/answer';
 import { handleGeneralQuestion } from '@/lib/inmail/handlers/general-question';
 import { handleUnknownUser } from '@/lib/inmail/handlers/unknown-user';
 import { smsKontextForMejl } from '@/lib/inkorg/kontext';
+import { mejlAttSvaraPa } from '@/lib/inkorg/svara';
 import { normalizePhone } from '@/lib/sms/phone';
 import { arUnderlagsmejl, startaUnderlagsflode } from '@/lib/underlag-kontroll';
 
@@ -372,8 +373,12 @@ async function skickaMejl(supabase: Supabase, id: string, text: string, amne?: s
     }
   }
 
-  const res = await callScript(claimed.svar_pa_message_id
-    ? { action: 'reply', messageId: claimed.svar_pa_message_id, text, attachments }
+  // Svar på vårt eget mejl hade gått till oss själva: svara på kundens mejl i stället, eller skicka som nytt
+  const svarPa = claimed.svar_pa_message_id
+    ? await mejlAttSvaraPa(supabase, claimed.svar_pa_message_id, claimed.till_email)
+    : null;
+  const res = await callScript(svarPa
+    ? { action: 'reply', messageId: svarPa, text, attachments }
     : { action: 'compose', to: claimed.till_email, subject: claimed.amne || 'Enkla Bokslut', text, attachments });
 
   if (!res.ok) {

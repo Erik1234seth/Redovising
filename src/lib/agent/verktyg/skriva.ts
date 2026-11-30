@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { callScript } from '@/lib/emails/send-via-gmail';
 import { normalizePhone } from '@/lib/sms/phone';
 import { sendSms } from '@/lib/sms/twilio';
+import { mejlAttSvaraPa } from '@/lib/inkorg/svara';
 import { markeraNyInfo } from '@/lib/underlag/agent-andringar';
 import { agentSkickar } from '../brytare';
 import type { Jobb } from '../ko';
@@ -144,8 +145,9 @@ export async function skrivMejl(supabase: SupabaseClient, ctx: Ctx, in_: Record<
     const { data: m } = await supabase.from('mail_messages').select('gmail_message_id, gmail_thread_id, subject')
       .eq('gmail_message_id', in_.svar_pa_message_id).maybeSingle();
     if (!m) throw new Error('Mejlet att svara på finns inte i mejlarkivet. Kontrollera gmail_message_id, eller skicka som nytt mejl utan svar_pa_message_id.');
-    threadId = m.gmail_thread_id as string;
-    svarPa = m.gmail_message_id as string;
+    // Svar på vårt eget mejl hade gått till oss själva: kundens mejl i tråden, annars ett nytt mejl
+    svarPa = await mejlAttSvaraPa(supabase, m.gmail_message_id as string, till);
+    threadId = svarPa ? (m.gmail_thread_id as string) : null;
     amne ??= (m.subject as string | null) ?? null;
   }
 
