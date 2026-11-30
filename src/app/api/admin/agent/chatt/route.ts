@@ -3,7 +3,7 @@ import type Anthropic from '@anthropic-ai/sdk';
 import { createServerClient } from '@/lib/supabase-server';
 import { agentPa } from '@/lib/agent/brytare';
 import { claude } from '@/lib/agent/klient';
-import { drivNu, laggJobb, startaNu } from '@/lib/agent/ko';
+import { drivNu, laggJobb, startaNu, type Bifogad } from '@/lib/agent/ko';
 
 /**
  * Chatten med AI-medarbetaren i /admin/medarbetare.
@@ -22,23 +22,46 @@ export interface ChattRad {
   vem: 'vi' | 'medarbetaren' | 'verktyg';
   text: string;
   tid: string | null;
+  /** Filer vi bifogat (namn och file_id ur markeringen, se bifogadMarkering i @/lib/agent/ko). */
+  filer?: { namn: string; file_id: string }[];
 }
 
-const text = (content: unknown) => ((content as { type: string; text?: string }[] | undefined) ?? [])
+type Innehall = { type: string; text?: string }[] | undefined;
+
+const text = (content: unknown) => ((content as Innehall) ?? [])
   .map((b) => (b.type === 'text' ? b.text ?? '' : '')).join('\n').trim();
 
 /** Tiden som chattjobben sätter först i meddelandet visas inte. */
 const CHATT_TID = /^\[[^\]\n]*\]\n/;
 
+/** Markeringen före en bifogad fil. */
+const BIFOGAD = /^\[Bifogad fil: (.*) \((file_[^)]+)\)\]$/;
+
+/** Vårt meddelande: texten för sig och de bifogade filerna för sig. */
+function vartMeddelande(content: unknown): { text: string; filer: { namn: string; file_id: string }[] } {
+  const filer: { namn: string; file_id: string }[] = [];
+  const delar: string[] = [];
+  for (const b of (content as Innehall) ?? []) {
+    if (b.type !== 'text' || !b.text) continue;
+    const m = b.text.match(BIFOGAD);
+    if (m) filer.push({ namn: m[1], file_id: m[2] });
+    else delar.push(b.text);
+  }
+  const t = delar.join('\n').trim().replace(CHATT_TID, '').trim();
+  return { text: t === '(tomt meddelande)' ? '' : t, filer };
+}
+
 function rader(handelser: Handelse[]): ChattRad[] {
   const ut: ChattRad[] = [];
   for (const h of handelser) {
     const tid = (h as { processed_at?: string | null }).processed_at ?? null;
-    if (h.type === 'user.message') ut.push({ id: h.id, vem: 'vi', text: text(h.content).replace(CHATT_TID, ''), tid });
-    else if (h.type === 'agent.message') ut.push({ id: h.id, vem: 'medarbetaren', text: text(h.content), tid });
+    if (h.type === 'user.message') {
+      const { text: t, filer } = vartMeddelande(h.content);
+      ut.push({ id: h.id, vem: 'vi', text: t, tid, ...(filer.length ? { filer } : {}) });
+    } else if (h.type === 'agent.message') ut.push({ id: h.id, vem: 'medarbetaren', text: text(h.content), tid });
     else if (h.type === 'agent.custom_tool_use') ut.push({ id: h.id, vem: 'verktyg', text: h.name, tid });
   }
-  return ut.filter((r) => r.text);
+  return ut.filter((r) => r.text || r.filer?.length);
 }
 
 export async function GET(request: Request) {
@@ -75,7 +98,12 @@ export async function POST(request: Request) {
   const body = await request.json().catch(() => ({}));
   const meddelande = typeof body.text === 'string' ? body.text.trim().slice(0, 20_000) : '';
   const sessionId = typeof body.session === 'string' && body.session ? body.session : null;
-  if (!meddelande) return NextResponse.json({ error: 'Skriv något först' }, { status: 400 });
+  // Filerna har redan laddats upp via /api/admin/agent/fil; här kommer bara deras id
+  const filer: Bifogad[] = (Array.isArray(body.filer) ? body.filer : [])
+    .filter((f: Partial<Bifogad>) => typeof f?.file_id === 'string' && /^file_[\w-]+$/.test(f.file_id) && typeof f.namn === 'string')
+    .slice(0, 10)
+    .map((f: Bifogad) => ({ file_id: f.file_id, namn: f.namn.replace(/[\[\]\n]/g, ' ').slice(0, 150), typ: f.typ === 'bild' ? 'bild' : 'dokument' }));
+  if (!meddelande && !filer.length) return NextResponse.json({ error: 'Skriv något först' }, { status: 400 });
 
   if (sessionId) {
     const { data: pagar } = await supabase.from('agent_jobb').select('id').eq('session_id', sessionId)
@@ -83,7 +111,7 @@ export async function POST(request: Request) {
     if (pagar) return NextResponse.json({ error: 'Medarbetaren svarar fortfarande på förra meddelandet.' }, { status: 409 });
   }
 
-  const jobbId = await laggJobb({ typ: 'chatt', sessionId, ref: { typ: 'text', text: meddelande } });
+  const jobbId = await laggJobb({ typ: 'chatt', sessionId, ref: { typ: 'text', text: meddelande, ...(filer.length ? { filer } : {}) } });
   if (!jobbId) return NextResponse.json({ error: 'Kunde inte lägga meddelandet i kön' }, { status: 500 });
 
   try {
@@ -93,7 +121,7 @@ export async function POST(request: Request) {
     if (sessionId) {
       await supabase.from('agent_chattar').update({ senast_at: nu }).eq('session_id', sessionId);
     } else {
-      await supabase.from('agent_chattar').insert({ session_id: jobb.session_id, titel: meddelande.split('\n')[0].slice(0, 80), senast_at: nu });
+      await supabase.from('agent_chattar').insert({ session_id: jobb.session_id, titel: (meddelande.split('\n')[0] || filer.map((f) => f.namn).join(', ')).slice(0, 80), senast_at: nu });
     }
     after(() => drivNu(jobb, Date.now() + 280_000));
     return NextResponse.json({ session: jobb.session_id });

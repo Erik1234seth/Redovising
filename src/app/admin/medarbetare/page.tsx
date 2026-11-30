@@ -1,18 +1,25 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import MarkdownMessage from '@/components/MarkdownMessage';
 
 /**
- * AI-medarbetaren (@/lib/agent). Chatten är sidan; det den skrivit ner
- * (anteckningar och ärenden), förslag att godkänna och körningarna öppnas i en
- * panel från höger. Mejl och sms den skriver hamnar i inkorgen som utkast.
+ * AI-medarbetaren (@/lib/agent), byggd som en vanlig chattapp: chattarna i en
+ * sidomeny till vänster, samtalet i mitten. Anteckningar, förslag att
+ * godkänna och körningar ligger i sidomenyn och öppnas i en panel från höger.
+ * Mejl och sms den skriver hamnar i inkorgen som utkast.
  */
 
 type Panel = 'anteckningar' | 'godkann' | 'korningar';
 
 interface Chatt { id: string; session_id: string; titel: string | null; senast_at: string }
-interface Rad { id: string; vem: 'vi' | 'medarbetaren' | 'verktyg'; text: string; tid: string | null }
+interface Fil0 { namn: string; file_id: string }
+interface Rad { id: string; vem: 'vi' | 'medarbetaren' | 'verktyg'; text: string; tid: string | null; filer?: Fil0[] }
+/** En fil i inmatningen, före och under uppladdningen. */
+interface Bilaga {
+  lokalId: string; namn: string; typ: 'bild' | 'dokument'; forhand: string | null;
+  status: 'laddar' | 'klar' | 'fel'; file_id?: string; fel?: string;
+}
 interface Forslag {
   id: string; underlag_id: string; atgard: string; data: { ny_underlag_id?: string; ar?: number } | null;
   motivering: string | null; person_namn: string | null; person_key: string | null; status: string; fel: string | null;
@@ -30,6 +37,11 @@ interface Arende {
 }
 interface Anteckning { id: string; text: string; omfang: string; email: string | null; telefon: string | null; person_namn: string | null; created_at: string }
 
+/** Det som ritas i samtalet: meddelanden, och verktygsanrop i följd ihopslagna till ett block. */
+type Block =
+  | { typ: 'vi' | 'medarbetaren'; id: string; text: string; filer?: Fil0[] }
+  | { typ: 'verktyg'; id: string; namn: string[]; sekunder: number | null };
+
 const TID = new Intl.DateTimeFormat('sv-SE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const DAG = new Intl.DateTimeFormat('sv-SE', { weekday: 'short', day: 'numeric', month: 'short' });
 const tid = (s: string | null) => (s ? TID.format(new Date(s)) : '');
@@ -45,6 +57,15 @@ const VERKTYG: Record<string, string> = {
   foresla_underlagsandring: 'föreslog en ändring av underlag',
 };
 
+/** Samma verktyg medan det pågår. */
+const VERKTYG_NU: Record<string, string> = {
+  sql_las: 'Läser i databasen', sql_skriv: 'Ändrar i databasen', kund: 'Läser om kunden', meddelanden: 'Läser meddelandena',
+  mejl: 'Läser mejlet', flode: 'Kollar Flöde', kundoversikt: 'Går igenom kunderna', sok_kunskap: 'Söker i kunskapsbasen',
+  arende: 'Uppdaterar ärendena', anteckna: 'Antecknar', ta_bort_anteckning: 'Tar bort en anteckning',
+  markera_ny_info: 'Markerar ny info i Flöde', skriv_mejl: 'Skriver ett mejl', skriv_sms: 'Skriver ett sms',
+  foresla_underlagsandring: 'Föreslår en ändring',
+};
+
 const ATGARD: Record<string, string> = {
   till_ovrigt: 'Flytta till övriga filer',
   till_underlag: 'Flytta tillbaka till underlagen',
@@ -55,30 +76,145 @@ const ATGARD: Record<string, string> = {
 
 const TYP: Record<string, string> = { mejl: 'Mejl', sms: 'Sms', underlag: 'Underlag', morgon: 'Morgonrunda', chatt: 'Chatt', manuell: 'Manuell' };
 
-const FORSLAG_FRAGOR = [
-  'Vilka kunder har inte lagt in oss som deklarationsombud?',
-  'Vad behöver vi göra den här veckan?',
-  'Skriv en påminnelse om underlaget till alla med momsdeadline i december.',
-  'Vad har hänt med Anna sedan i fredags?',
+const FORSLAG_FRAGOR: [string, string][] = [
+  ['Ombud som saknas', 'Vilka kunder har inte lagt in oss som deklarationsombud?'],
+  ['Veckans att göra', 'Vad behöver vi göra den här veckan?'],
+  ['Påminn om underlag', 'Skriv en påminnelse om underlaget till alla med momsdeadline i december.'],
+  ['Nytt om en kund', 'Vad har hänt med Anna sedan i fredags?'],
 ];
 
 const PANEL_NAMN: Record<Panel, string> = { anteckningar: 'Anteckningar', godkann: 'Att godkänna', korningar: 'Körningar' };
 
+/** Sekunder mellan två tider, om båda finns. */
+const sekunderMellan = (fran: string | null, till: string | null) =>
+  fran && till ? Math.max(1, Math.round((new Date(till).getTime() - new Date(fran).getTime()) / 1000)) : null;
+
+function block(rader: Rad[]): Block[] {
+  const ut: Block[] = [];
+  rader.forEach((r, i) => {
+    if (r.vem !== 'verktyg') { ut.push({ typ: r.vem, id: r.id, text: r.text, filer: r.filer }); return; }
+    const sista = ut[ut.length - 1];
+    if (sista?.typ === 'verktyg') { sista.namn.push(r.text); return; }
+    // Tiden räknas från meddelandet före till meddelandet efter verktygen
+    const nasta = rader.slice(i).find((x) => x.vem !== 'verktyg');
+    ut.push({ typ: 'verktyg', id: r.id, namn: [r.text], sekunder: sekunderMellan(rader[i - 1]?.tid ?? null, nasta?.tid ?? null) });
+  });
+  return ut;
+}
+
+/** Chattarna i sidomenyn, grupperade som i en vanlig chattapp. */
+function gruppera(chattar: Chatt[]): [string, Chatt[]][] {
+  const borjan = new Date(); borjan.setHours(0, 0, 0, 0);
+  const dagar = (c: Chatt) => (borjan.getTime() - new Date(c.senast_at).getTime()) / 86_400_000;
+  const grupper: [string, (d: number) => boolean][] = [
+    ['Idag', (d) => d <= 0], ['Igår', (d) => d <= 1], ['Senaste 7 dagarna', (d) => d <= 7],
+    ['Senaste 30 dagarna', (d) => d <= 30], ['Äldre', () => true],
+  ];
+  const ut = new Map<string, Chatt[]>();
+  for (const c of chattar) {
+    const namn = grupper.find(([, passar]) => passar(dagar(c)))![0];
+    ut.set(namn, [...(ut.get(namn) ?? []), c]);
+  }
+  return [...ut.entries()];
+}
+
+// ---------- Ikoner ----------
+
+const Ikon = ({ d, className = 'w-5 h-5', bredd = 1.8 }: { d: string; className?: string; bredd?: number }) => (
+  <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth={bredd} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <path d={d} />
+  </svg>
+);
+const IKON = {
+  sidomeny: 'M4 5h16a1 1 0 011 1v12a1 1 0 01-1 1H4a1 1 0 01-1-1V6a1 1 0 011-1zM9 5v14',
+  ny: 'M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4 12.5-12.5z',
+  anteckningar: 'M8 4h8a2 2 0 012 2v14l-6-3-6 3V6a2 2 0 012-2z',
+  godkann: 'M9 12l2 2 4-4M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z',
+  korningar: 'M12 7v5l3 2M21 12a9 9 0 11-18 0 9 9 0 0118 0z',
+  pil: 'M12 19V5M5 12l7-7 7 7',
+  ner: 'M12 5v14M5 12l7 7 7-7',
+  kopiera: 'M9 9h10v10H9zM5 15V5h10',
+  bock: 'M5 12l5 5L20 7',
+  kryss: 'M6 6l12 12M18 6L6 18',
+  plus: 'M12 5v14M5 12h14',
+  dokument: 'M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8l-5-5zM14 3v5h5',
+  chevron: 'M9 6l6 6-6 6',
+  meny: 'M4 7h16M4 12h16M4 17h10',
+};
+
+/** Stilar som bara sidan använder: in-animationer, skimrande "arbetar"-text och pulsen. */
+const STIL = `
+@keyframes mbIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes mbTona { from { opacity: 0; } to { opacity: 1; } }
+@keyframes mbHoger { from { transform: translateX(100%); } to { transform: none; } }
+@keyframes mbHogerUt { from { transform: none; } to { transform: translateX(100%); } }
+@keyframes mbVanster { from { transform: translateX(-100%); } to { transform: none; } }
+@keyframes mbSkimmer { from { background-position: 150% 0; } to { background-position: -50% 0; } }
+@keyframes mbPuls { 0%, 100% { transform: scale(.7); opacity: .5; } 50% { transform: scale(1); opacity: 1; } }
+.mb-in { animation: mbIn .32s cubic-bezier(.2,.7,.2,1) both; }
+.mb-tona { animation: mbTona .2s ease-out both; }
+.mb-hoger { animation: mbHoger .28s cubic-bezier(.2,.8,.2,1) both; }
+.mb-hoger-ut { animation: mbHogerUt .2s ease-in both; }
+.mb-vanster { animation: mbVanster .25s cubic-bezier(.2,.8,.2,1) both; }
+.mb-skimmer {
+  background: linear-gradient(90deg, #94a3b8 0%, #94a3b8 35%, #0f172a 50%, #94a3b8 65%, #94a3b8 100%);
+  background-size: 250% 100%; -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: mbSkimmer 1.8s linear infinite;
+}
+.mb-puls { animation: mbPuls 1.2s ease-in-out infinite; }
+.mb-rulla { scrollbar-width: thin; scrollbar-color: #d4d4d8 transparent; }
+.mb-rulla::-webkit-scrollbar { width: 8px; }
+.mb-rulla::-webkit-scrollbar-track { background: transparent; }
+.mb-rulla::-webkit-scrollbar-thumb { background: #d4d4d8; border-radius: 8px; border: 2px solid transparent; background-clip: padding-box; }
+.mb-rulla::-webkit-scrollbar-thumb:hover { background: #a1a1aa; background-clip: padding-box; }
+@media (prefers-reduced-motion: reduce) {
+  .mb-in, .mb-tona, .mb-hoger, .mb-hoger-ut, .mb-vanster, .mb-skimmer, .mb-puls { animation: none; }
+  .mb-skimmer { color: #64748b; }
+}
+`;
+
+const SIDOMENY_NYCKEL = 'medarbetaren-sidomeny';
+
 export default function MedarbetarePage() {
   const [panel, setPanel] = useState<Panel | null>(null);
+  const [panelStanger, setPanelStanger] = useState(false);
   const [antalForslag, setAntalForslag] = useState(0);
-  const [historik, setHistorik] = useState(false);
+  const [mobilMeny, setMobilMeny] = useState(false);
+  const [sidomeny, setSidomeny] = useState(true);
 
   const [chattar, setChattar] = useState<Chatt[]>([]);
   const [pa, setPa] = useState(true);
   const [session, setSession] = useState<string | null>(null);
   const [rader, setRader] = useState<Rad[]>([]);
+  const [laddar, setLaddar] = useState(false);
   const [arbetar, setArbetar] = useState(false);
   const [text, setText] = useState('');
   const [fel, setFel] = useState('');
   const [skickar, setSkickar] = useState(false);
-  const slut = useRef<HTMLDivElement>(null);
+  const [nedanfor, setNedanfor] = useState(false);
+  const [nya, setNya] = useState<Set<string>>(new Set());
+  const [bilagor, setBilagor] = useState<Bilaga[]>([]);
+  const [drar, setDrar] = useState(false);
+
+  const sedda = useRef<Set<string>>(new Set());
+  /** Förhandsbilder för filer vi skickat medan sidan är öppen (file_id → lokal bild-URL). */
+  const forhandsbilder = useRef<Map<string, string>>(new Map());
+  const filval = useRef<HTMLInputElement>(null);
+  const dragDjup = useRef(0);
+  const forsta = useRef(true);
+  const rulla = useRef<HTMLDivElement>(null);
+  const innehall = useRef<HTMLDivElement>(null);
+  const fastNere = useRef(true);
   const falt = useRef<HTMLTextAreaElement>(null);
+
+  // Sidomenyn kommer ihåg om den var ihopfälld
+  useEffect(() => {
+    try { if (localStorage.getItem(SIDOMENY_NYCKEL) === 'dold') setSidomeny(false); } catch { /* går bra utan */ }
+  }, []);
+  const vaxlaSidomeny = () => setSidomeny((s) => {
+    try { localStorage.setItem(SIDOMENY_NYCKEL, s ? 'dold' : 'visad'); } catch { /* går bra utan */ }
+    return !s;
+  });
 
   useEffect(() => {
     fetch('/api/admin/agent/forslag').then((r) => r.json()).then((d) => setAntalForslag(d.vantar?.length ?? 0)).catch(() => {});
@@ -94,7 +230,17 @@ export default function MedarbetarePage() {
 
   const hamtaRader = useCallback(async (s: string) => {
     const d = await fetch(`/api/admin/agent/chatt?session=${encodeURIComponent(s)}`).then((r) => r.json()).catch(() => null);
+    setLaddar(false);
     if (!d || d.error) { setFel(d?.error || 'Kunde inte hämta chatten'); return false; }
+    // Det som kommer efter att chatten öppnats glider in; historiken visas direkt.
+    // Våra egna meddelanden har redan glidit in när de skickades.
+    const tillkomna = new Set<string>();
+    for (const r of d.rader as Rad[]) {
+      if (!sedda.current.has(r.id) && !forsta.current && r.vem !== 'vi') tillkomna.add(r.id);
+      sedda.current.add(r.id);
+    }
+    forsta.current = false;
+    if (tillkomna.size) setNya((n) => new Set([...n, ...tillkomna]));
     setRader(d.rader);
     setArbetar(d.arbetar);
     if (d.fel) setFel(`Medarbetaren stannade: ${d.fel}`);
@@ -114,32 +260,93 @@ export default function MedarbetarePage() {
     return () => { aktiv = false; clearTimeout(timer); };
   }, [session, hamtaRader, skickar]);
 
-  useEffect(() => { slut.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }); }, [rader.length, arbetar]);
+  // Håll samtalet längst ner medan det växer, om man inte själv har rullat upp
+  useLayoutEffect(() => {
+    const el = innehall.current;
+    const r = rulla.current;
+    if (!el || !r) return;
+    const obs = new ResizeObserver(() => { if (fastNere.current) r.scrollTop = r.scrollHeight; });
+    obs.observe(el);
+    return () => obs.disconnect();
+  }, [rader.length > 0]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const nerTill = (mjukt = true) => {
+    fastNere.current = true;
+    rulla.current?.scrollTo({ top: rulla.current.scrollHeight, behavior: mjukt ? 'smooth' : 'auto' });
+  };
+  const narRullar = () => {
+    const r = rulla.current;
+    if (!r) return;
+    const nere = r.scrollHeight - r.scrollTop - r.clientHeight < 80;
+    fastNere.current = nere;
+    setNedanfor(!nere);
+  };
 
   // Fältet växer med texten, upp till en bit
   useEffect(() => {
     const el = falt.current;
     if (!el) return;
     el.style.height = 'auto';
-    el.style.height = `${Math.min(el.scrollHeight, 220)}px`;
+    el.style.height = `${Math.min(el.scrollHeight, 200)}px`;
   }, [text]);
+
+  // Filer laddas upp direkt när de väljs, så att det går fort att skicka sedan
+  const laggTill = (filer: File[]) => {
+    if (!filer.length || !pa) return;
+    const plats = Math.max(0, 10 - bilagor.length);
+    if (filer.length > plats) setFel('Högst 10 filer per meddelande.');
+    for (const fil of filer.slice(0, plats)) {
+      const lokalId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      const bild = fil.type.startsWith('image/');
+      setBilagor((b) => [...b, { lokalId, namn: fil.name || 'bild.png', typ: bild ? 'bild' : 'dokument', forhand: bild ? URL.createObjectURL(fil) : null, status: 'laddar' }]);
+      (async () => {
+        const form = new FormData();
+        form.append('fil', bild ? await krympBild(fil) : fil, fil.name || 'bild.png');
+        const res = await fetch('/api/admin/agent/fil', { method: 'POST', body: form }).catch(() => null);
+        const d = await res?.json().catch(() => ({}));
+        setBilagor((b) => b.map((x) => x.lokalId !== lokalId ? x : res?.ok
+          ? { ...x, status: 'klar', file_id: d.file_id, typ: d.typ }
+          : { ...x, status: 'fel', fel: d?.error || (res?.status === 413 ? 'Filen är för stor' : 'Kunde inte ladda upp') }));
+      })();
+    }
+    falt.current?.focus();
+  };
+  const taBortBilaga = (lokalId: string) => setBilagor((b) => {
+    const x = b.find((y) => y.lokalId === lokalId);
+    if (x?.forhand && !x.file_id) URL.revokeObjectURL(x.forhand);
+    return b.filter((y) => y.lokalId !== lokalId);
+  });
+
+  const laddarUpp = bilagor.some((b) => b.status === 'laddar');
+  const klara = bilagor.filter((b) => b.status === 'klar' && b.file_id);
+  const kanSkicka = (!!text.trim() || klara.length > 0) && !laddarUpp && !skickar && !arbetar && pa;
 
   const skicka = async (fran?: string) => {
     const t = (fran ?? text).trim();
-    if (!t || skickar || arbetar) return;
+    const med = fran ? [] : klara;
+    if ((!t && !med.length) || skickar || arbetar || !pa || (!fran && laddarUpp)) return;
     setFel('');
     setSkickar(true);
-    setRader((r) => [...r, { id: `ny-${Date.now()}`, vem: 'vi', text: t, tid: new Date().toISOString() }]);
+    const id = `ny-${Date.now()}`;
+    setNya((n) => new Set(n).add(id));
+    if (!session) forsta.current = false;
+    const filer = med.map((b) => ({ file_id: b.file_id!, namn: b.namn, typ: b.typ }));
+    for (const b of med) if (b.forhand) forhandsbilder.current.set(b.file_id!, b.forhand);
+    setRader((r) => [...r, { id, vem: 'vi', text: t, tid: new Date().toISOString(), filer: filer.map(({ namn, file_id }) => ({ namn, file_id })) }]);
     setArbetar(true);
     setText('');
+    if (!fran) setBilagor((b) => b.filter((x) => x.status === 'fel'));
+    requestAnimationFrame(() => nerTill());
     const res = await fetch('/api/admin/agent/chatt', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: t, session }),
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: t, session, filer }),
     }).catch(() => null);
     const d = await res?.json().catch(() => ({}));
     if (!res?.ok) {
       setFel(d?.error || 'Kunde inte skicka');
       setArbetar(false);
+      setRader((r) => r.filter((x) => x.id !== id));
       setText(t);
+      if (!fran) setBilagor((b) => [...med, ...b]);
     } else if (!session) {
       setSession(d.session);
       hamtaChattar();
@@ -148,157 +355,459 @@ export default function MedarbetarePage() {
   };
 
   const oppna = (s: string | null) => {
-    setSession(s); setRader([]); setFel(''); setArbetar(false); setHistorik(false);
+    if (s === session && s) { setMobilMeny(false); return; }
+    sedda.current = new Set();
+    forsta.current = true;
+    fastNere.current = true;
+    setNya(new Set());
+    setSession(s); setRader([]); setFel(''); setArbetar(false); setMobilMeny(false); setNedanfor(false);
+    setLaddar(!!s);
     setTimeout(() => falt.current?.focus(), 0);
   };
 
-  const tom = !rader.length && !arbetar;
-  const titel = session ? chattar.find((c) => c.session_id === session)?.titel || 'Chatt' : 'Ny chatt';
+  const oppnaPanel = (p: Panel) => { setMobilMeny(false); setPanelStanger(false); setPanel(p); };
+  const stangPanel = () => {
+    setPanelStanger(true);
+    setTimeout(() => { setPanel(null); setPanelStanger(false); }, 190);
+  };
+  useEffect(() => {
+    if (!panel) return;
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') stangPanel(); };
+    window.addEventListener('keydown', esc);
+    return () => window.removeEventListener('keydown', esc);
+  }, [panel]);
+
+  const blocken = useMemo(() => block(rader), [rader]);
+  const grupper = useMemo(() => gruppera(chattar), [chattar]);
+  const tom = !rader.length && !arbetar && !laddar;
+  const sista = blocken[blocken.length - 1];
+  // Arbetar den och sista blocket inte är verktyg som pågår: visa "Tänker"
+  const tanker = arbetar && sista?.typ !== 'verktyg';
 
   const inmatning = (
     <div className="w-full">
-      <div className="flex items-end gap-2 bg-white border border-slate-200 rounded-3xl shadow-sm px-4 py-3 focus-within:border-slate-300 focus-within:shadow-md transition">
-        <textarea ref={falt} value={text} onChange={(e) => setText(e.target.value)} rows={1} disabled={!pa} autoFocus
-          onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); skicka(); } }}
-          placeholder={pa ? 'Skriv till medarbetaren…' : 'Medarbetaren är inte påslagen'}
-          className="flex-1 resize-none bg-transparent text-[15px] leading-6 text-slate-900 placeholder:text-slate-400 focus:outline-none py-1 max-h-[220px]" />
-        <button onClick={() => skicka()} disabled={!text.trim() || skickar || arbetar || !pa} aria-label="Skicka"
-          className="shrink-0 w-9 h-9 rounded-full bg-slate-900 hover:bg-slate-700 disabled:bg-slate-200 text-white flex items-center justify-center transition">
-          <svg viewBox="0 0 20 20" className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
-            <path d="M10 16V4M5 9l5-5 5 5" />
-          </svg>
+      <div className={`bg-white ${bilagor.length ? 'rounded-[26px]' : 'rounded-[28px]'} shadow-[0_0_0_1px_rgba(15,23,42,0.08),0_4px_20px_-4px_rgba(15,23,42,0.10)] focus-within:shadow-[0_0_0_1px_rgba(15,23,42,0.14),0_6px_24px_-4px_rgba(15,23,42,0.14)] transition-shadow`}>
+        {!!bilagor.length && (
+          <div className="flex gap-2.5 overflow-x-auto pl-3 pr-4 pt-2.5 pb-0.5 mb-rulla">
+            {bilagor.map((b) => <BilagaKort key={b.lokalId} b={b} onTaBort={() => taBortBilaga(b.lokalId)} />)}
+          </div>
+        )}
+        <div className="flex items-end gap-1.5 pl-2 pr-2.5 py-2.5">
+          <input ref={filval} type="file" multiple hidden
+            accept="image/*,application/pdf,.csv,.txt,.md,.tsv,.json,.xlsx,.xls,.ods"
+            onChange={(e) => { laggTill([...(e.target.files ?? [])]); e.target.value = ''; }} />
+          <button onClick={() => filval.current?.click()} disabled={!pa} aria-label="Bifoga filer" title="Bifoga filer"
+            className="shrink-0 w-9 h-9 rounded-full text-slate-600 hover:bg-slate-100 disabled:opacity-40 flex items-center justify-center transition">
+            <Ikon d={IKON.plus} className="w-5 h-5" bredd={2} />
+          </button>
+          <textarea ref={falt} value={text} onChange={(e) => setText(e.target.value)} rows={1} disabled={!pa} autoFocus
+            onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); skicka(); } }}
+            onPaste={(e) => { const f = [...e.clipboardData.files]; if (f.length) { e.preventDefault(); laggTill(f); } }}
+            placeholder={pa ? 'Fråga eller be om något' : 'Medarbetaren är inte påslagen'}
+            className="flex-1 resize-none bg-transparent text-[16px] leading-6 text-slate-900 placeholder:text-slate-400 focus:outline-none py-1.5 px-1 max-h-[200px]" />
+        <button onClick={() => skicka()} disabled={!kanSkicka}
+          aria-label={arbetar ? 'Medarbetaren arbetar' : 'Skicka'} title={arbetar ? 'Medarbetaren arbetar…' : laddarUpp ? 'Väntar på filerna…' : 'Skicka (Enter)'}
+          className={`shrink-0 w-9 h-9 rounded-full text-white flex items-center justify-center transition active:scale-95 ${arbetar ? 'bg-slate-100' : 'bg-slate-900 hover:bg-slate-700 disabled:bg-slate-200'}`}>
+          {arbetar
+            ? <span className="w-4 h-4 rounded-full border-2 border-slate-300 border-t-slate-600 animate-spin" />
+            : <Ikon d={IKON.pil} className="w-[18px] h-[18px]" bredd={2.3} />}
         </button>
+        </div>
       </div>
     </div>
   );
 
-  return (
-    <div className="h-[calc(100dvh-3.5rem-1px)] flex bg-white">
-      {/* Chatthistorik — på mobil en låda över chatten */}
-      {historik && <div className="fixed inset-0 top-14 z-30 bg-slate-900/20 md:hidden" onClick={() => setHistorik(false)} />}
-      <aside className={`${historik ? 'flex' : 'hidden'} md:flex flex-col w-64 max-w-[85vw] shrink-0 border-r border-slate-100 bg-slate-50 md:bg-slate-50/60 fixed md:static top-14 bottom-0 left-0 z-30 shadow-xl md:shadow-none`}>
-        <div className="p-3">
-          <button onClick={() => oppna(null)}
-            className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-sm font-medium text-slate-800 hover:bg-white hover:shadow-sm border border-transparent hover:border-slate-200 transition">
-            <svg viewBox="0 0 20 20" className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round"><path d="M10 4v12M4 10h12" /></svg>
-            Ny chatt
-          </button>
-        </div>
-        <p className="px-5 pt-2 pb-1 text-[11px] font-medium text-slate-400">Tidigare</p>
-        <ul className="flex-1 overflow-y-auto px-3 pb-3 space-y-0.5">
-          {chattar.map((c) => (
-            <li key={c.id}>
-              <button onClick={() => oppna(c.session_id)}
-                className={`w-full text-left px-3 py-2 rounded-lg text-sm transition ${session === c.session_id ? 'bg-white shadow-sm text-slate-900' : 'text-slate-600 hover:bg-white/70'}`}>
-                <span className="block truncate">{c.titel || 'Chatt'}</span>
-                <span className="block text-[11px] text-slate-400">{tid(c.senast_at)}</span>
-              </button>
-            </li>
-          ))}
-          {!chattar.length && <li className="px-3 py-2 text-xs text-slate-400">Inga chattar än</li>}
-        </ul>
-      </aside>
+  const menyKnapp = (p: Panel, ikon: string) => (
+    <button onClick={() => oppnaPanel(p)}
+      className={`w-full flex items-center gap-3 px-2.5 py-2 rounded-lg text-sm transition ${panel === p ? 'bg-slate-200/70 text-slate-900' : 'text-slate-700 hover:bg-slate-200/50'}`}>
+      <Ikon d={ikon} className="w-[18px] h-[18px] text-slate-500" />
+      <span className="flex-1 text-left">{PANEL_NAMN[p]}</span>
+      {p === 'godkann' && antalForslag > 0 && (
+        <span className="min-w-5 h-5 px-1.5 rounded-full text-[11px] font-semibold bg-slate-900 text-white tabular-nums flex items-center justify-center">{antalForslag}</span>
+      )}
+    </button>
+  );
 
-      {/* Chatten */}
-      <section className="flex-1 min-w-0 flex flex-col relative">
-        <header className="h-12 shrink-0 flex items-center gap-1 sm:gap-2 px-2 sm:px-4">
-          <button onClick={() => setHistorik((h) => !h)} className="md:hidden p-1.5 rounded-lg text-slate-500 hover:bg-slate-100" aria-label="Chattar">
-            <svg viewBox="0 0 20 20" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round"><path d="M3 6h14M3 10h14M3 14h14" /></svg>
+  const sidomenyInnehall = (
+    <>
+      <div className="h-14 shrink-0 flex items-center justify-between px-2">
+        <button onClick={() => (mobilMeny ? setMobilMeny(false) : vaxlaSidomeny())} title="Stäng sidomenyn" aria-label="Stäng sidomenyn"
+          className="p-2 rounded-lg text-slate-500 hover:bg-slate-200/60 hover:text-slate-800 transition">
+          <Ikon d={mobilMeny ? IKON.kryss : IKON.sidomeny} />
+        </button>
+        <button onClick={() => oppna(null)} title="Ny chatt" aria-label="Ny chatt"
+          className="p-2 rounded-lg text-slate-500 hover:bg-slate-200/60 hover:text-slate-800 transition">
+          <Ikon d={IKON.ny} />
+        </button>
+      </div>
+      <nav className="px-2 space-y-0.5">
+        <button onClick={() => oppna(null)}
+          className="w-full flex items-center gap-3 px-2.5 py-2 rounded-lg text-sm text-slate-700 hover:bg-slate-200/50 transition">
+          <Ikon d={IKON.ny} className="w-[18px] h-[18px] text-slate-500" />
+          Ny chatt
+        </button>
+        {menyKnapp('anteckningar', IKON.anteckningar)}
+        {menyKnapp('godkann', IKON.godkann)}
+        {menyKnapp('korningar', IKON.korningar)}
+      </nav>
+      <div className="flex-1 overflow-y-auto px-2 pt-5 pb-3 mb-rulla">
+        {grupper.map(([namn, lista]) => (
+          <div key={namn} className="mb-4">
+            <p className="px-2.5 pb-1 text-xs font-medium text-slate-400">{namn}</p>
+            {lista.map((c) => (
+              <button key={c.id} onClick={() => oppna(c.session_id)} title={c.titel || 'Chatt'}
+                className={`w-full text-left px-2.5 py-2 rounded-lg text-sm truncate transition ${session === c.session_id ? 'bg-slate-200/70 text-slate-900' : 'text-slate-700 hover:bg-slate-200/50'}`}>
+                {c.titel || 'Chatt'}
+              </button>
+            ))}
+          </div>
+        ))}
+        {!chattar.length && <p className="px-2.5 text-xs text-slate-400">Inga chattar än</p>}
+      </div>
+      <div className="shrink-0 border-t border-slate-200/70 px-4 py-3 text-xs text-slate-500 flex items-center gap-2">
+        <span className={`w-1.5 h-1.5 rounded-full ${pa ? 'bg-emerald-500' : 'bg-slate-300'}`} />
+        {pa ? 'Påslagen · mejl och sms blir utkast' : 'Avstängd'}
+      </div>
+    </>
+  );
+
+  return (
+    <div className="h-[calc(100dvh-3.5rem-1px)] flex bg-white overflow-hidden">
+      <style>{STIL}</style>
+
+      {/* Sidomenyn: fast på dator, en låda på mobil */}
+      {sidomeny && (
+        <aside className="hidden md:flex flex-col w-[260px] shrink-0 bg-slate-50 border-r border-slate-200/60">
+          {sidomenyInnehall}
+        </aside>
+      )}
+      {mobilMeny && (
+        <>
+          <div className="fixed inset-0 top-14 z-40 bg-slate-900/25 mb-tona md:hidden" onClick={() => setMobilMeny(false)} />
+          <aside className="fixed top-14 bottom-0 left-0 z-50 w-[280px] max-w-[85vw] flex flex-col bg-slate-50 shadow-2xl mb-vanster md:hidden">
+            {sidomenyInnehall}
+          </aside>
+        </>
+      )}
+
+      {/* Samtalet */}
+      <section className="flex-1 min-w-0 flex flex-col relative"
+        onDragEnter={(e) => { if (!pa || !e.dataTransfer.types.includes('Files')) return; e.preventDefault(); dragDjup.current += 1; setDrar(true); }}
+        onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); }}
+        onDragLeave={() => { dragDjup.current = Math.max(0, dragDjup.current - 1); if (!dragDjup.current) setDrar(false); }}
+        onDrop={(e) => { if (!e.dataTransfer.files.length) return; e.preventDefault(); dragDjup.current = 0; setDrar(false); laggTill([...e.dataTransfer.files]); }}>
+        {drar && (
+          <div className="absolute inset-2 z-30 rounded-3xl border-2 border-dashed border-slate-300 bg-white/90 backdrop-blur-sm flex flex-col items-center justify-center gap-2 pointer-events-none mb-tona">
+            <Ikon d={IKON.dokument} className="w-9 h-9 text-slate-400" bredd={1.5} />
+            <p className="text-[15px] font-medium text-slate-700">Släpp filerna här</p>
+            <p className="text-sm text-slate-400">Bilder, PDF, Excel, CSV och textfiler</p>
+          </div>
+        )}
+        <header className="h-14 shrink-0 flex items-center gap-1 px-2 sm:px-3">
+          <button onClick={() => setMobilMeny(true)} aria-label="Meny"
+            className="md:hidden p-2 rounded-lg text-slate-600 hover:bg-slate-100 transition">
+            <Ikon d={IKON.meny} />
           </button>
-          {/* Titeln får inte plats bredvid knapparna på mobil */}
-          <span className="text-sm text-slate-500 truncate mr-auto min-w-0"><span className="hidden sm:inline">{tom ? '' : titel}</span></span>
-          {(['anteckningar', 'godkann', 'korningar'] as Panel[]).map((p) => (
-            <button key={p} onClick={() => setPanel(panel === p ? null : p)}
-              className={`shrink-0 whitespace-nowrap px-2 sm:px-3 py-1.5 rounded-lg text-[13px] transition ${panel === p ? 'bg-slate-100 text-slate-900' : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50'}`}>
-              {PANEL_NAMN[p]}
-              {p === 'godkann' && antalForslag > 0 && (
-                <span className="ml-1.5 px-1.5 rounded-full text-[10px] font-bold bg-slate-900 text-white tabular-nums">{antalForslag}</span>
-              )}
+          {!sidomeny && (
+            <div className="hidden md:flex items-center">
+              <button onClick={vaxlaSidomeny} title="Öppna sidomenyn" aria-label="Öppna sidomenyn"
+                className="p-2 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-800 transition">
+                <Ikon d={IKON.sidomeny} />
+              </button>
+              <button onClick={() => oppna(null)} title="Ny chatt" aria-label="Ny chatt"
+                className="p-2 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-800 transition">
+                <Ikon d={IKON.ny} />
+              </button>
+            </div>
+          )}
+          <p className="px-2 text-[17px] font-semibold text-slate-800 tracking-tight md:mr-auto max-md:flex-1 max-md:text-center">
+            Medarbetaren <span className="font-normal text-slate-400 text-[15px]">Opus 5.5</span>
+          </p>
+          {antalForslag > 0 && (
+            <button onClick={() => oppnaPanel('godkann')}
+              className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[13px] text-slate-700 bg-slate-100 hover:bg-slate-200/80 transition">
+              <Ikon d={IKON.godkann} className="w-4 h-4 text-slate-500" />
+              {antalForslag} att godkänna
             </button>
-          ))}
+          )}
+          <button onClick={() => oppna(null)} aria-label="Ny chatt"
+            className="md:hidden p-2 rounded-lg text-slate-600 hover:bg-slate-100 transition">
+            <Ikon d={IKON.ny} />
+          </button>
         </header>
 
         {tom ? (
-          <div className="flex-1 overflow-y-auto flex flex-col items-center justify-center px-4 pb-16">
-            <div className="w-full max-w-3xl">
-              <h1 className="text-2xl sm:text-3xl font-semibold text-slate-900 text-center mb-2">Vad ska vi ta tag i?</h1>
-              <p className="text-center text-slate-500 mb-8">
-                {pa ? 'Medarbetaren kan läsa allt om kunderna, skriva utkast och hålla koll på ärendena.' : 'Medarbetaren behöver AGENT_AI=på, AGENT_ID och AGENT_ENV_ID.'}
-              </p>
+          <div className="flex-1 overflow-y-auto flex flex-col items-center justify-center px-4 pb-[12vh]">
+            <div className="w-full max-w-3xl mb-in">
+              <h1 className="text-[26px] sm:text-[28px] font-semibold text-slate-900 text-center mb-7 tracking-tight">
+                {pa ? 'Vad ska vi ta tag i?' : 'Medarbetaren är avstängd'}
+              </h1>
               {inmatning}
-              {pa && (
-                <div className="grid sm:grid-cols-2 gap-2 mt-4">
-                  {FORSLAG_FRAGOR.map((f) => (
-                    <button key={f} onClick={() => skicka(f)}
-                      className="text-left text-sm text-slate-600 px-4 py-3 rounded-2xl border border-slate-200 hover:bg-slate-50 hover:text-slate-900 transition">
-                      {f}
+              {pa ? (
+                <div className="flex flex-wrap justify-center gap-2 mt-5">
+                  {FORSLAG_FRAGOR.map(([kort, fraga], i) => (
+                    <button key={kort} onClick={() => skicka(fraga)} title={fraga} style={{ animationDelay: `${120 + i * 50}ms` }}
+                      className="mb-in px-4 py-2 rounded-full border border-slate-200 text-sm text-slate-600 hover:bg-slate-50 hover:text-slate-900 transition">
+                      {kort}
                     </button>
                   ))}
                 </div>
+              ) : (
+                <p className="text-center text-sm text-slate-500 mt-4">Den behöver AGENT_AI=på, AGENT_ID och AGENT_ENV_ID.</p>
               )}
-              {fel && <p className="text-sm text-slate-600 mt-4 text-center">{fel}</p>}
+              {fel && <p className="text-sm text-slate-500 mt-5 text-center">{fel}</p>}
             </div>
           </div>
         ) : (
           <>
-            <div className="flex-1 overflow-y-auto px-4">
-              <div className="max-w-3xl mx-auto py-6 space-y-6">
-                {rader.map((r) => r.vem === 'verktyg'
-                  ? (
-                    <p key={r.id} className="flex items-center gap-2 text-xs text-slate-400 -my-3">
-                      <span className="w-1 h-1 rounded-full bg-slate-300" />{VERKTYG[r.text] ?? r.text}
-                    </p>
-                  )
-                  : r.vem === 'vi'
-                    ? (
-                      <div key={r.id} className="flex justify-end">
-                        <div className="max-w-[85%] sm:max-w-[80%] rounded-3xl px-4 sm:px-5 py-3 bg-slate-100 text-slate-900 text-[15px] leading-7 whitespace-pre-wrap">{r.text}</div>
-                      </div>
-                    )
-                    : (
-                      <div key={r.id} className="text-[15px] leading-7 text-slate-800 [&_p]:my-2 [&_ul]:my-2 [&_ol]:my-2">
-                        <MarkdownMessage content={r.text} />
-                      </div>
-                    ))}
-                {arbetar && (
-                  <div className="flex items-center gap-1.5 h-6" aria-label="Medarbetaren arbetar">
-                    {[0, 150, 300].map((d) => (
-                      <span key={d} className="w-2 h-2 rounded-full bg-slate-300 animate-bounce" style={{ animationDelay: `${d}ms` }} />
-                    ))}
+            <div ref={rulla} onScroll={narRullar} className="flex-1 overflow-y-auto mb-rulla">
+              <div ref={innehall} className="max-w-3xl mx-auto px-4 sm:px-6 pt-4 pb-10">
+                {laddar && !rader.length && (
+                  <div className="space-y-4 pt-4" aria-label="Hämtar chatten">
+                    <div className="ml-auto h-10 w-2/5 rounded-3xl bg-slate-100 animate-pulse" />
+                    <div className="h-4 w-4/5 rounded bg-slate-100 animate-pulse" />
+                    <div className="h-4 w-3/5 rounded bg-slate-100 animate-pulse" />
                   </div>
                 )}
-                {fel && <p className="text-sm text-slate-600">{fel}</p>}
-                <div ref={slut} />
+                {blocken.map((b, i) => (
+                  <Fragment key={b.id}>
+                    {b.typ === 'vi' && (
+                      <div className={`flex flex-col items-end gap-2 mt-8 first:mt-2 ${nya.has(b.id) ? 'mb-in' : ''}`}>
+                        {!!b.filer?.length && (
+                          <div className="flex flex-wrap justify-end gap-2 max-w-[85%] sm:max-w-[75%]">
+                            {b.filer.map((f) => <SkickadFil key={f.file_id} namn={f.namn} bild={forhandsbilder.current.get(f.file_id) ?? null} />)}
+                          </div>
+                        )}
+                        {b.text && (
+                          <div className="max-w-[85%] sm:max-w-[75%] rounded-3xl px-5 py-2.5 bg-slate-100 text-slate-900 text-[16px] leading-7 whitespace-pre-wrap break-words">
+                            {b.text}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                    {b.typ === 'verktyg' && (
+                      <VerktygBlock namn={b.namn} sekunder={b.sekunder} pagar={arbetar && i === blocken.length - 1} ny={nya.has(b.id)} />
+                    )}
+                    {b.typ === 'medarbetaren' && (
+                      <Svar text={b.text} ny={nya.has(b.id)} sist={i === blocken.length - 1 && !arbetar} />
+                    )}
+                  </Fragment>
+                ))}
+                {tanker && (
+                  <div className="mt-6 h-7 flex items-center mb-tona" aria-live="polite">
+                    <span className="mb-skimmer text-[15px] font-medium">Tänker</span>
+                  </div>
+                )}
+                {fel && (
+                  <p className="mt-6 text-sm text-slate-500 bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 mb-in">{fel}</p>
+                )}
               </div>
             </div>
-            <div className="shrink-0 px-3 sm:px-4 pb-3 sm:pb-5 pt-2">
+
+            {nedanfor && (
+              <button onClick={() => nerTill()} aria-label="Till senaste"
+                className="absolute left-1/2 -translate-x-1/2 bottom-28 w-9 h-9 rounded-full bg-white border border-slate-200 shadow-md text-slate-600 hover:text-slate-900 flex items-center justify-center mb-tona">
+                <Ikon d={IKON.ner} className="w-4 h-4" bredd={2.2} />
+              </button>
+            )}
+
+            <div className="shrink-0 px-3 sm:px-6 pb-2 sm:pb-3 bg-white">
               <div className="max-w-3xl mx-auto">
                 {inmatning}
-                <p className="text-[11px] text-slate-400 text-center mt-2">Mejl och sms blir utkast i inkorgen tills ni slår på att den skickar själv.</p>
+                <p className="text-[11.5px] text-slate-400 text-center py-2">
+                  Medarbetaren kan ta fel. Mejl och sms blir utkast i inkorgen tills ni slår på att den skickar själv.
+                </p>
               </div>
             </div>
           </>
         )}
       </section>
 
-      {/* Sidopanel */}
+      {/* Panelen från höger: anteckningar, förslag och körningar */}
       {panel && (
         <>
-          <div className="fixed inset-0 top-14 z-40 bg-slate-900/10 xl:hidden" onClick={() => setPanel(null)} />
-          <aside className="fixed xl:static right-0 top-14 bottom-0 z-50 w-full sm:w-[460px] shrink-0 bg-slate-50 border-l border-slate-200 flex flex-col shadow-xl xl:shadow-none">
-            <div className="h-12 shrink-0 flex items-center px-5 border-b border-slate-200 bg-white">
-              <h2 className="text-sm font-semibold text-slate-900 mr-auto">{PANEL_NAMN[panel]}</h2>
-              <button onClick={() => setPanel(null)} className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100" aria-label="Stäng">
-                <svg viewBox="0 0 20 20" className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round"><path d="M5 5l10 10M15 5L5 15" /></svg>
+          <div className={`fixed inset-0 top-14 z-40 bg-slate-900/20 ${panelStanger ? 'opacity-0 transition-opacity duration-200' : 'mb-tona'}`} onClick={stangPanel} />
+          <aside className={`fixed right-0 top-14 bottom-0 z-50 w-full sm:w-[480px] bg-slate-50 flex flex-col shadow-2xl ${panelStanger ? 'mb-hoger-ut' : 'mb-hoger'}`}>
+            <div className="h-14 shrink-0 flex items-center px-5 border-b border-slate-200 bg-white">
+              <h2 className="text-[15px] font-semibold text-slate-900 mr-auto">{PANEL_NAMN[panel]}</h2>
+              <button onClick={stangPanel} className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition" aria-label="Stäng">
+                <Ikon d={IKON.kryss} className="w-[18px] h-[18px]" />
               </button>
             </div>
-            <div className="flex-1 overflow-y-auto p-4 sm:p-5">
+            <div className="flex-1 overflow-y-auto p-4 sm:p-5 mb-rulla">
               {panel === 'anteckningar' && <AnteckningarPanel />}
               {panel === 'godkann' && <GodkannPanel onAndrat={setAntalForslag} />}
               {panel === 'korningar' && <KorningarPanel />}
             </div>
           </aside>
         </>
+      )}
+    </div>
+  );
+}
+
+// ---------- Bifogade filer ----------
+
+/** Etiketten under filnamnet: PDF, Excel, CSV … */
+function filsort(namn: string): string {
+  const andelse = namn.split('.').pop()?.toLowerCase() ?? '';
+  if (andelse === 'pdf') return 'PDF';
+  if (['xlsx', 'xls', 'ods'].includes(andelse)) return 'Excel';
+  if (andelse === 'csv') return 'CSV';
+  return andelse ? andelse.toUpperCase() : 'Fil';
+}
+
+/**
+ * Stora bilder (till exempel foton från mobilen) krymps till högst 2000 px och
+ * JPEG innan de skickas, så att de ryms i en uppladdning och går snabbt.
+ */
+async function krympBild(fil: File): Promise<Blob> {
+  if (fil.size < 1_500_000 || fil.type === 'image/gif') return fil;
+  try {
+    const bild = await createImageBitmap(fil);
+    const skala = Math.min(1, 2000 / Math.max(bild.width, bild.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(bild.width * skala);
+    canvas.height = Math.round(bild.height * skala);
+    canvas.getContext('2d')!.drawImage(bild, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, 'image/jpeg', 0.85));
+    return blob ?? fil;
+  } catch {
+    return fil;
+  }
+}
+
+/** En fil i inmatningen: bild som miniatyr, annat som ett litet kort. Snurrar medan den laddas upp. */
+function BilagaKort({ b, onTaBort }: { b: Bilaga; onTaBort: () => void }) {
+  const kryss = (
+    <button onClick={onTaBort} aria-label={`Ta bort ${b.namn}`}
+      className="absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full bg-slate-900 text-white flex items-center justify-center shadow ring-2 ring-white hover:bg-slate-700 transition">
+      <Ikon d={IKON.kryss} className="w-3 h-3" bredd={2.6} />
+    </button>
+  );
+  const snurra = b.status === 'laddar' && (
+    <span className="absolute inset-0 flex items-center justify-center bg-white/60 rounded-[inherit]">
+      <span className="w-5 h-5 rounded-full border-2 border-slate-300 border-t-slate-700 animate-spin" />
+    </span>
+  );
+  if (b.typ === 'bild' && b.forhand && b.status !== 'fel') {
+    return (
+      <div className="relative shrink-0 mt-1.5 mb-tona" title={b.namn}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img src={b.forhand} alt={b.namn} className="w-16 h-16 rounded-2xl object-cover border border-slate-200" />
+        {snurra}
+        {kryss}
+      </div>
+    );
+  }
+  return (
+    <div className={`relative shrink-0 mt-1.5 flex items-center gap-2.5 w-56 rounded-2xl border p-2 pr-3 mb-tona ${b.status === 'fel' ? 'border-slate-300 bg-slate-50' : 'border-slate-200 bg-white'}`} title={b.fel ?? b.namn}>
+      <span className="relative w-10 h-10 shrink-0 rounded-xl bg-slate-800 text-white flex items-center justify-center">
+        <Ikon d={IKON.dokument} className="w-5 h-5" bredd={1.8} />
+        {snurra}
+      </span>
+      <span className="min-w-0">
+        <span className="block text-[13px] font-medium text-slate-800 truncate">{b.namn}</span>
+        <span className="block text-[12px] text-slate-500 truncate">{b.status === 'fel' ? b.fel : b.status === 'laddar' ? 'Laddar upp…' : filsort(b.namn)}</span>
+      </span>
+      {kryss}
+    </div>
+  );
+}
+
+/** En fil i ett skickat meddelande. Bilder visas så länge sidan har dem kvar, annars som kort. */
+function SkickadFil({ namn, bild }: { namn: string; bild: string | null }) {
+  if (bild) {
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img src={bild} alt={namn} title={namn} className="max-h-56 max-w-[16rem] rounded-2xl object-cover border border-slate-200" />
+    );
+  }
+  return (
+    <div className="flex items-center gap-2.5 w-56 rounded-2xl border border-slate-200 bg-white p-2 pr-3" title={namn}>
+      <span className="w-10 h-10 shrink-0 rounded-xl bg-slate-800 text-white flex items-center justify-center">
+        <Ikon d={IKON.dokument} className="w-5 h-5" bredd={1.8} />
+      </span>
+      <span className="min-w-0">
+        <span className="block text-[13px] font-medium text-slate-800 truncate">{namn}</span>
+        <span className="block text-[12px] text-slate-500">{filsort(namn)}</span>
+      </span>
+    </div>
+  );
+}
+
+// ---------- Samtalets delar ----------
+
+/**
+ * Medarbetarens svar. Ett nytt svar skrivs fram ord för ord, ungefär en och en
+ * halv sekund oavsett längd, så att det känns som att det kommer i realtid.
+ */
+function Svar({ text, ny, sist }: { text: string; ny: boolean; sist: boolean }) {
+  const [visat, setVisat] = useState(ny ? 0 : text.length);
+  const [kopierat, setKopierat] = useState(false);
+
+  useEffect(() => {
+    if (!ny) { setVisat(text.length); return; }
+    let ram = 0;
+    const start = performance.now();
+    const langd = Math.min(1600, 300 + text.length * 4);
+    const steg = (nu: number) => {
+      const andel = Math.min(1, (nu - start) / langd);
+      // Klipp vid ett mellanslag så att ord inte syns till hälften
+      let n = Math.round(text.length * andel);
+      if (andel < 1) { const m = text.lastIndexOf(' ', n); n = m > 0 ? m : n; }
+      setVisat(n);
+      if (andel < 1) ram = requestAnimationFrame(steg);
+    };
+    ram = requestAnimationFrame(steg);
+    return () => cancelAnimationFrame(ram);
+  }, [text, ny]);
+
+  const klar = visat >= text.length;
+  const kopiera = async () => {
+    try { await navigator.clipboard.writeText(text); setKopierat(true); setTimeout(() => setKopierat(false), 1500); } catch { /* inget att göra */ }
+  };
+
+  return (
+    <div className={`group mt-6 ${ny ? 'mb-tona' : ''}`}>
+      <div className="text-[16px] leading-7 text-slate-800 [&_p]:my-3 [&_ul]:my-3 [&_ol]:my-3 [&_li]:my-1 [&_strong]:text-slate-900 [&_code]:text-[13px] break-words">
+        <MarkdownMessage content={klar ? text : text.slice(0, visat)} />
+      </div>
+      <div className={`flex items-center gap-1 mt-1 -ml-1.5 h-8 transition-opacity ${klar && sist ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'} ${klar ? '' : 'invisible'}`}>
+        <button onClick={kopiera} title={kopierat ? 'Kopierat' : 'Kopiera'} aria-label="Kopiera svaret"
+          className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition">
+          <Ikon d={kopierat ? IKON.bock : IKON.kopiera} className="w-4 h-4" bredd={2} />
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** Verktygen i följd: skimrar medan de pågår, sedan en rad som går att fälla ut. */
+function VerktygBlock({ namn, sekunder, pagar, ny }: { namn: string[]; sekunder: number | null; pagar: boolean; ny: boolean }) {
+  const [oppen, setOppen] = useState(false);
+  if (pagar) {
+    const sista = namn[namn.length - 1];
+    return (
+      <div className={`mt-6 h-7 flex items-center ${ny ? 'mb-tona' : ''}`} aria-live="polite">
+        <span key={sista + namn.length} className="mb-skimmer text-[15px] font-medium mb-tona">{VERKTYG_NU[sista] ?? 'Arbetar'}</span>
+      </div>
+    );
+  }
+  const rubrik = sekunder ? `Arbetade i ${sekunder < 60 ? `${sekunder} s` : `${Math.round(sekunder / 60)} min`}` : `Använde ${namn.length} verktyg`;
+  return (
+    <div className={`mt-6 ${ny ? 'mb-tona' : ''}`}>
+      <button onClick={() => setOppen((o) => !o)}
+        className="flex items-center gap-1 text-[14px] text-slate-500 hover:text-slate-800 transition">
+        {rubrik}
+        <Ikon d={IKON.chevron} className={`w-3.5 h-3.5 transition-transform ${oppen ? 'rotate-90' : ''}`} bredd={2.2} />
+      </button>
+      {oppen && (
+        <ol className="mt-2 ml-1 pl-4 border-l-2 border-slate-100 space-y-1 mb-tona">
+          {namn.map((n, i) => (
+            <li key={i} className="text-[13.5px] text-slate-500 first-letter:uppercase">{VERKTYG[n] ?? n}</li>
+          ))}
+        </ol>
       )}
     </div>
   );

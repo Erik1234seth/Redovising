@@ -21,7 +21,14 @@ export interface JobbRef {
   id?: string;
   text?: string;
   fran?: string;
+  /** Filer som bifogats i chatten (uppladdade till Anthropics Files API, se /api/admin/agent/fil). */
+  filer?: Bifogad[];
 }
+
+export interface Bifogad { file_id: string; namn: string; typ: 'bild' | 'dokument' }
+
+/** Hur en bifogad fil märks i meddelandet. Chatten läser tillbaka namnet och id:t (BIFOGAD i chattens route). */
+export const bifogadMarkering = (f: Bifogad) => `[Bifogad fil: ${f.namn} (${f.file_id})]`;
 
 export interface Jobb {
   id: string;
@@ -133,16 +140,33 @@ export function uppdrag(jobb: Jobb): string {
   ].join('\n');
 }
 
+type Block =
+  | { type: 'text'; text: string }
+  | { type: 'image'; source: { type: 'file'; file_id: string } }
+  | { type: 'document'; source: { type: 'file'; file_id: string }; title: string };
+
+/** Meddelandet till sessionen: uppdraget och, i chatten, de bifogade filerna med var sin markering före. */
+function innehall(jobb: Jobb): Block[] {
+  const ut: Block[] = [{ type: 'text', text: uppdrag(jobb) }];
+  for (const f of (jobb.refs ?? []).flatMap((r) => r.filer ?? [])) {
+    ut.push({ type: 'text', text: bifogadMarkering(f) });
+    ut.push(f.typ === 'bild'
+      ? { type: 'image', source: { type: 'file', file_id: f.file_id } }
+      : { type: 'document', source: { type: 'file', file_id: f.file_id }, title: f.namn.slice(0, 200) });
+  }
+  return ut;
+}
+
 /** Startar sessionen för ett jobb som just tagits från kön. */
 async function startaJobb(jobb: Jobb): Promise<string> {
   const supabase = createServerClient();
-  const text = uppdrag(jobb);
+  const content = innehall(jobb);
   let sessionId = jobb.session_id;
 
   if (sessionId) {
     // Chatt som fortsätter i en befintlig session
     await claude().beta.sessions.events.send(sessionId, {
-      events: [{ type: 'user.message', content: [{ type: 'text', text }] }],
+      events: [{ type: 'user.message', content }],
     });
   } else {
     const titel = jobb.typ === 'morgon' ? 'Morgonrunda' : jobb.typ === 'chatt' ? 'Chatt' : `${jobb.typ}: ${jobb.person_key ?? ''}`;
@@ -151,7 +175,7 @@ async function startaJobb(jobb: Jobb): Promise<string> {
       environment_id: agentEnvId(),
       title: titel.slice(0, 200),
       metadata: { jobb_id: jobb.id, typ: jobb.typ },
-      initial_events: [{ type: 'user.message', content: [{ type: 'text', text }] }],
+      initial_events: [{ type: 'user.message', content }],
     });
     sessionId = session.id;
   }
