@@ -18,7 +18,7 @@ export async function korVerktyg(namn: string, indata: unknown, ctx: Ctx): Promi
   const in_ = (indata && typeof indata === 'object' ? indata : {}) as Record<string, unknown>;
   switch (namn) {
     case 'sql_las': return json(await sqlLas(supabase, in_.fraga));
-    case 'sql_skriv': return sqlSkriv(supabase, ctx, in_);
+    case 'sql_skriv': return sqlSkriv(supabase, in_);
     case 'kund': return json(await kund(supabase, in_.person));
     case 'meddelanden': return json(await meddelanden(supabase, in_.person, in_.antal));
     case 'mejl': return json(await mejl(supabase, in_.gmail_message_id));

@@ -2,10 +2,9 @@
  * Verktygen som AI-medarbetaren får (scripts/agent-setup.mts skickar dem till
  * OpenAIs Agents API). Körs i vår kod av korVerktyg() i ./index.
  *
- * Det finns med flit inga verktyg för att radera eller lämna in deklarationer.
- * sql_skriv kan lägga till och ändra överallt, men känsliga tabeller kräver ett
- * ja i chatten (bekraftat, se sqlSkriv i ./skriva). Från kunder ändras underlag
- * via förslag som någon godkänner.
+ * Inga spärrar sedan 2026-11-30 (Eriks beslut, det finns daglig backup):
+ * sql_las läser alla tabeller och sql_skriv kan lägga till, ändra och radera
+ * överallt, i alla jobb. Det finns inget verktyg för att lämna in deklarationer.
  */
 
 type Schema = { type: 'object'; properties: Record<string, unknown>; required?: string[] };
@@ -26,17 +25,14 @@ export const VERKTYG: Verktygsdefinition[] = [
   {
     type: 'function',
     name: 'sql_las',
-    description: 'Kör en läsfråga (en SELECT, utan semikolon) mot databasen och få högst 200 rader som JSON. Bara läsning; ringlistan och inloggningsnycklar går inte att läsa. Använd när de andra verktygen inte räcker, t.ex. för att söka bland alla kunder. Använd dollar-citering ($t$...$t$) för fritext.',
+    description: 'Kör en läsfråga (en SELECT, utan semikolon) mot databasen och få högst 200 rader som JSON. Alla tabeller går att läsa. Använd när de andra verktygen inte räcker, t.ex. för att söka bland alla kunder. Använd dollar-citering ($t$...$t$) för fritext.',
     parameters: { type: 'object', properties: { fraga: { type: 'string', description: 'SQL-frågan.' } }, required: ['fraga'] },
   },
   {
     type: 'function',
     name: 'sql_skriv',
-    description: 'Lägg till eller ändra i databasen med en INSERT eller UPDATE (en sats, utan semikolon). Bara i chatten, när Erik eller pappa ber om det. UPDATE måste ha WHERE och högst 25 rader får ändras åt gången, annars ändras inget. Radera går inte. Känsliga tabeller (konteringar, verifikationer, transaktioner, underlag, inlämningar, ringlistan, inloggningsnycklar och dina egna köer, loggar och förslag) kräver bekraftat: true, som du bara sätter när Erik eller pappa sagt ja till exakt den ändringen. Läs först med sql_las så att du vet exakt vilka rader som berörs. Använd dollar-citering ($t$...$t$) för fritext.',
-    parameters: { type: 'object', properties: {
-      fraga: { type: 'string', description: 'INSERT- eller UPDATE-satsen.' },
-      bekraftat: { type: 'boolean', description: 'true när Erik eller pappa sagt ja till just den här ändringen i en känslig tabell.' },
-    }, required: ['fraga'] },
+    description: 'Lägg till, ändra eller radera i databasen med en INSERT, UPDATE eller DELETE (en sats, utan semikolon). Alla tabeller går att ändra och det finns ingen gräns för antal rader, så läs först med sql_las så att du vet exakt vilka rader som berörs. Använd dollar-citering ($t$...$t$) för fritext.',
+    parameters: { type: 'object', properties: { fraga: { type: 'string', description: 'SQL-satsen.' } }, required: ['fraga'] },
   },
   {
     type: 'function',
