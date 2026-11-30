@@ -1,6 +1,6 @@
-import type Anthropic from '@anthropic-ai/sdk';
+import type OpenAI from 'openai';
 import { createServerClient } from '@/lib/supabase-server';
-import { AGENT_MODELL, claude } from './klient';
+import { AGENT_MODELL, PRIS, klient } from './klient';
 import type { Jobb } from './ko';
 import { korVerktyg } from './verktyg';
 
@@ -12,55 +12,62 @@ import { korVerktyg } from './verktyg';
  * verktygsanrop tas med en insert i agent_verktygsanrop, så bara en kör det.
  */
 
-type Handelse = Anthropic.Beta.Sessions.BetaManagedAgentsSessionEvent;
-type VerktygsHandelse = Anthropic.Beta.Sessions.BetaManagedAgentsAgentCustomToolUseEvent;
+type Session = OpenAI.Beta.Agents.AgentSession;
+type Anrop = OpenAI.Beta.Agents.AgentSession.SessionRequiredActionResourceFunctionCall;
+type Tur = OpenAI.Beta.Agents.Sessions.Turn;
 
 const MAX_RESULTAT = 60_000;
 
-async function allaHandelser(sessionId: string, typer?: string[]): Promise<Handelse[]> {
-  const ut: Handelse[] = [];
-  const params = typer ? ({ types: typer } as Anthropic.Beta.Sessions.EventListParams) : undefined;
-  for await (const h of claude().beta.sessions.events.list(sessionId, params)) ut.push(h);
-  return ut;
+/** Turerna (ett meddelande och det agenten gjorde av det) sedan jobbet startade. */
+async function jobbetsTurer(jobb: Jobb): Promise<Tur[]> {
+  // Några sekunders marginal: sessionen kan ha skapats strax innan startad_at sattes
+  const fran = jobb.startad_at ? new Date(jobb.startad_at).getTime() / 1000 - 5 : 0;
+  const ut: Tur[] = [];
+  for await (const t of klient().beta.agents.sessions.turns.list(jobb.session_id!, { order: 'desc' })) {
+    if (t.created_at < fran) break;
+    if (!t.subagent_id) ut.push(t);
+  }
+  return ut.reverse();
 }
 
-/** Verktygsanrop som ännu inte fått något resultat. */
-async function obesvarade(sessionId: string): Promise<VerktygsHandelse[]> {
-  const h = await allaHandelser(sessionId, ['agent.custom_tool_use', 'user.custom_tool_result']);
-  const besvarade = new Set(
-    h.filter((e) => e.type === 'user.custom_tool_result').map((e) => (e as { custom_tool_use_id: string }).custom_tool_use_id),
-  );
-  return h.filter((e): e is VerktygsHandelse => e.type === 'agent.custom_tool_use' && !besvarade.has(e.id));
-}
-
-async function skickaResultat(sessionId: string, eventId: string, text: string, fel: boolean): Promise<void> {
+function argument(a: unknown): unknown {
+  if (typeof a !== 'string') return a;
   try {
-    await claude().beta.sessions.events.send(sessionId, {
-      events: [
-        {
-          type: 'user.custom_tool_result',
-          custom_tool_use_id: eventId,
-          content: [{ type: 'text', text: text.length > MAX_RESULTAT ? text.slice(0, MAX_RESULTAT) + '\n…(avkortat)' : text }],
-          is_error: fel,
-        },
-      ],
+    return JSON.parse(a);
+  } catch {
+    return {};
+  }
+}
+
+async function skickaResultat(sessionId: string, a: Anrop, text: string, fel: boolean): Promise<void> {
+  const kort = text.length > MAX_RESULTAT ? text.slice(0, MAX_RESULTAT) + '\n…(avkortat)' : text;
+  try {
+    await klient().beta.agents.sessions.events.create(sessionId, {
+      events: [{
+        type: 'agent.session.input.tool_result',
+        call_id: a.call_id,
+        turn_id: a.turn_id,
+        success: !fel,
+        ...(fel ? { error: kort } : { output: kort }),
+      }],
     });
   } catch (err) {
     // Redan besvarat av en annan drivare: inget att göra
-    console.warn('[agent] kunde inte skicka verktygsresultat', eventId, err instanceof Error ? err.message : err);
+    console.warn('[agent] kunde inte skicka verktygsresultat', a.call_id, err instanceof Error ? err.message : err);
   }
 }
 
 /** Kör ett verktygsanrop en gång, även om flera drivare ser det. */
-async function hanteraVerktyg(jobb: Jobb, e: VerktygsHandelse): Promise<void> {
+async function hanteraVerktyg(jobb: Jobb, a: Anrop): Promise<void> {
   const supabase = createServerClient();
   const sessionId = jobb.session_id!;
+  const indata = argument(a.arguments);
   const { error: tagetAvAnnan } = await supabase.from('agent_verktygsanrop').insert({
-    event_id: e.id,
+    event_id: a.call_id,
     session_id: sessionId,
     jobb_id: jobb.id,
-    namn: e.name,
-    indata: e.input,
+    namn: a.name,
+    indata,
   });
 
   if (tagetAvAnnan) {
@@ -68,13 +75,13 @@ async function hanteraVerktyg(jobb: Jobb, e: VerktygsHandelse): Promise<void> {
     const { data: rad } = await supabase
       .from('agent_verktygsanrop')
       .select('resultat, fel, created_at, klar_at')
-      .eq('event_id', e.id)
+      .eq('event_id', a.call_id)
       .maybeSingle();
     if (!rad) return;
     const alder = Date.now() - new Date(rad.created_at as string).getTime();
-    if (rad.klar_at && alder > 60_000) await skickaResultat(sessionId, e.id, (rad.resultat as string) ?? '', !!rad.fel);
+    if (rad.klar_at && alder > 60_000) await skickaResultat(sessionId, a, (rad.resultat as string) ?? '', !!rad.fel);
     else if (!rad.klar_at && alder > 6 * 60_000) {
-      await skickaResultat(sessionId, e.id, 'Verktyget avbröts innan det blev klart. Kontrollera läget innan du försöker igen.', true);
+      await skickaResultat(sessionId, a, 'Verktyget avbröts innan det blev klart. Kontrollera läget innan du försöker igen.', true);
     }
     return;
   }
@@ -82,7 +89,7 @@ async function hanteraVerktyg(jobb: Jobb, e: VerktygsHandelse): Promise<void> {
   let text: string;
   let fel = false;
   try {
-    text = await korVerktyg(e.name, e.input, { jobb, sessionId });
+    text = await korVerktyg(a.name, indata, { jobb, sessionId });
   } catch (err) {
     fel = true;
     text = `Fel: ${err instanceof Error ? err.message : String(err)}`;
@@ -90,24 +97,39 @@ async function hanteraVerktyg(jobb: Jobb, e: VerktygsHandelse): Promise<void> {
   await supabase
     .from('agent_verktygsanrop')
     .update({ resultat: text.slice(0, 200_000), fel, klar_at: new Date().toISOString() })
-    .eq('event_id', e.id);
-  await skickaResultat(sessionId, e.id, text, fel);
+    .eq('event_id', a.call_id);
+  await skickaResultat(sessionId, a, text, fel);
 }
 
+const funktionsanrop = (s: Session): Anrop[] =>
+  s.required_actions.filter((r): r is Anrop => r.type === 'function_call');
+
 /** Har sessionen gjort klart det jobbet bad om? */
-async function arKlar(jobb: Jobb): Promise<{ klar: boolean; fel?: string }> {
-  const sessionId = jobb.session_id!;
-  const session = await claude().beta.sessions.retrieve(sessionId);
-  if (session.status === 'terminated') return { klar: true };
-  if (session.status !== 'idle') return { klar: false };
-  const idle = await allaHandelser(sessionId, ['session.status_idle']);
-  const sista = idle[idle.length - 1] as Anthropic.Beta.Sessions.BetaManagedAgentsSessionStatusIdleEvent | undefined;
-  if (!sista) return { klar: false };
-  if (jobb.startad_at && new Date(sista.processed_at).getTime() < new Date(jobb.startad_at).getTime()) return { klar: false };
-  const orsak = sista.stop_reason.type;
-  if (orsak === 'requires_action') return { klar: false };
-  if (orsak === 'end_turn') return { klar: true };
-  return { klar: true, fel: `Sessionen stannade: ${orsak}` };
+async function arKlar(jobb: Jobb, s: Session): Promise<{ klar: boolean; fel?: string }> {
+  if (s.status === 'failed') return { klar: true, fel: `Sessionen misslyckades: ${s.error ?? 'okänt fel'}` };
+  if (s.status === 'budget_reached') return { klar: true, fel: 'Sessionen nådde sin kostnadsgräns' };
+  if (s.status !== 'idle') return { klar: false };
+  const turer = await jobbetsTurer(jobb);
+  if (!turer.length) {
+    // Meddelandet har inte blivit en tur än. Har det gått länge har något gått fel.
+    const alder = jobb.startad_at ? Date.now() - new Date(jobb.startad_at).getTime() : 0;
+    return alder > 3 * 60_000 ? { klar: true, fel: 'Meddelandet kom aldrig fram till agenten' } : { klar: false };
+  }
+  if (turer.some((t) => t.status === 'queued' || t.status === 'in_progress' || t.status === 'waiting')) return { klar: false };
+  const sista = turer[turer.length - 1];
+  if (sista.status === 'failed') return { klar: true, fel: `Agenten stannade: ${sista.error?.message ?? 'okänt fel'}` };
+  if (sista.status === 'cancelled') return { klar: true, fel: 'Körningen avbröts' };
+  return { klar: true };
+}
+
+/** Agentens sista svar i sessionen (det som visas som sammanfattning). */
+async function sistaSvaret(sessionId: string): Promise<string> {
+  for await (const item of klient().beta.agents.sessions.items.list(sessionId, { order: 'desc' })) {
+    if (item.type === 'message' && item.role === 'assistant' && item.phase !== 'commentary') {
+      return item.content.map((c) => ('text' in c && c.type === 'output_text' ? c.text : '')).join('\n').trim();
+    }
+  }
+  return '';
 }
 
 /** Markerar jobbet klart och sparar sammanfattning och kostnad. Körs bara en gång per jobb. */
@@ -124,26 +146,19 @@ export async function avsluta(jobb: Jobb, fel?: string): Promise<void> {
   if (!tagen) return;
 
   try {
-    const meddelanden = await allaHandelser(sessionId, ['agent.message']);
-    const sista = meddelanden[meddelanden.length - 1] as Anthropic.Beta.Sessions.BetaManagedAgentsAgentMessageEvent | undefined;
-    const sammanfattning = (sista?.content ?? [])
-      .map((b) => (b.type === 'text' ? b.text : ''))
-      .join('\n')
-      .trim();
+    const sammanfattning = await sistaSvaret(sessionId);
 
-    const session = await claude().beta.sessions.retrieve(sessionId);
-    const u = session.usage;
-    const totalt = u?.list_cost?.amount ? Number(u.list_cost.amount) / 100 : null;
-
-    // Kostnaden för just det här jobbet = sessionens totala minus tidigare jobb i samma session (chatten)
-    const { data: tidigare } = await supabase
-      .from('agent_jobb')
-      .select('kostnad_usd')
-      .eq('session_id', sessionId)
-      .neq('id', jobb.id)
-      .not('kostnad_usd', 'is', null);
-    const redan = (tidigare ?? []).reduce((s, r) => s + Number(r.kostnad_usd ?? 0), 0);
-    const kostnad = totalt === null ? null : Math.max(0, Math.round((totalt - redan) * 10000) / 10000);
+    // Kostnaden för just det här jobbet: turerna sedan jobbet startade
+    const u = { indata: 0, cache: 0, utdata: 0, tankande: 0 };
+    for (const t of await jobbetsTurer(jobb)) {
+      if (!t.usage) continue;
+      const cache = t.usage.input_tokens_details?.cached_tokens ?? 0;
+      u.cache += cache;
+      u.indata += Math.max(0, t.usage.input_tokens - cache);
+      u.utdata += t.usage.output_tokens;
+      u.tankande += t.usage.output_tokens_details?.reasoning_tokens ?? 0;
+    }
+    const kostnad = Math.round(((u.indata * PRIS.indata + u.cache * PRIS.cache + u.utdata * PRIS.utdata) / 1e6) * 10000) / 10000;
 
     await supabase.from('agent_jobb').update({ sammanfattning: sammanfattning || null, kostnad_usd: kostnad }).eq('id', jobb.id);
 
@@ -151,11 +166,11 @@ export async function avsluta(jobb: Jobb, fel?: string): Promise<void> {
       steg: `agent-${jobb.typ}`,
       modell: AGENT_MODELL,
       user_id: jobb.user_id,
-      indata: u?.input_tokens ?? 0,
-      cache_last: u?.cache_read_input_tokens ?? 0,
-      cache_skrivet: (u?.cache_creation?.ephemeral_1h_input_tokens ?? 0) + (u?.cache_creation?.ephemeral_5m_input_tokens ?? 0),
-      utdata: u?.output_tokens ?? 0,
-      tankande: 0,
+      indata: u.indata,
+      cache_last: u.cache,
+      cache_skrivet: 0,
+      utdata: u.utdata,
+      tankande: u.tankande,
       webbsokningar: 0,
       kodmiljoer: 0,
       kostnad_usd: kostnad,
@@ -173,38 +188,46 @@ export async function avsluta(jobb: Jobb, fel?: string): Promise<void> {
   }
 }
 
+/** Händelser som betyder att sessionen kan ha ändrat läge och ska kollas igen. */
+const VAKNA = new Set([
+  'agent.session.requires_action',
+  'agent.session.idle',
+  'agent.session.failed',
+  'agent.session.budget_reached',
+  'agent.session.turn.completed',
+  'agent.session.turn.failed',
+  'agent.session.turn.cancelled',
+]);
+
 /**
  * Driver jobbets session tills den är klar eller `deadline` (ms sedan epoch)
- * närmar sig. Det som inte hinns med tar nästa cronkörning.
+ * närmar sig. Det som inte hinns med tar nästa körning av kön.
  */
 export async function driv(jobb: Jobb, deadline: number): Promise<void> {
   const sessionId = jobb.session_id;
   if (!sessionId) return;
 
-  const stream = await claude().beta.sessions.events.stream(sessionId);
+  const stream = await klient().beta.agents.sessions.events.stream(sessionId, { include_obfuscation: false }, undefined);
   const timer = setTimeout(() => stream.controller.abort(), Math.max(1000, deadline - Date.now() - 5000));
+
+  /** Kollar läget: kör väntande verktyg, avslutar om klart. Svarar true när jobbet är klart. */
+  const kolla = async (): Promise<boolean> => {
+    const s = await klient().beta.agents.sessions.retrieve(sessionId);
+    const anrop = funktionsanrop(s);
+    if (anrop.length) {
+      await Promise.all(anrop.map((a) => hanteraVerktyg(jobb, a)));
+      return false;
+    }
+    const k = await arKlar(jobb, s);
+    if (k.klar) await avsluta(jobb, k.fel);
+    return k.klar;
+  };
 
   try {
     // Det som hänt innan strömmen öppnades
-    for (const e of await obesvarade(sessionId)) await hanteraVerktyg(jobb, e);
-    const forst = await arKlar(jobb);
-    if (forst.klar) return void (await avsluta(jobb, forst.fel));
-
+    if (await kolla()) return;
     for await (const e of stream) {
-      if (e.type === 'agent.custom_tool_use') {
-        await hanteraVerktyg(jobb, e as VerktygsHandelse);
-      } else if (e.type === 'session.status_terminated') {
-        return void (await avsluta(jobb));
-      } else if (e.type === 'session.status_idle') {
-        const orsak = (e as Anthropic.Beta.Sessions.BetaManagedAgentsSessionStatusIdleEvent).stop_reason.type;
-        if (orsak === 'requires_action') {
-          // Kan vara anrop vi missat medan strömmen öppnades
-          for (const v of await obesvarade(sessionId)) await hanteraVerktyg(jobb, v);
-          continue;
-        }
-        const klar = await arKlar(jobb);
-        if (klar.klar) return void (await avsluta(jobb, klar.fel));
-      }
+      if (VAKNA.has(e.type) && (await kolla())) return;
       if (Date.now() > deadline - 5000) break;
     }
   } catch (err) {

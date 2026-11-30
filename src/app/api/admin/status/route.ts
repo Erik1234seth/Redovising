@@ -354,9 +354,8 @@ function checkSecrets(): StatusCheck[] {
     ['STRIPE_WEBHOOK_SECRET', 'Verifierar Stripes anrop'],
     // AI-medarbetaren (@/lib/agent): bara när den slagits på
     ...(process.env.AGENT_AI ? [
-      ['ANTHROPIC_API_KEY', 'AI-medarbetaren (Claude Managed Agents)'],
-      ['AGENT_ID', 'AI-medarbetarens agent, från npm run agent-setup'],
-      ['AGENT_ENV_ID', 'AI-medarbetarens environment, från npm run agent-setup'],
+      ['OPENAI_API_KEY', 'AI-medarbetaren (OpenAIs Agents API)'],
+      ['OPENAI_AGENT_ID', 'AI-medarbetarens agent, från npm run agent-setup'],
     ] as Array<[string, string]> : []),
   ];
 

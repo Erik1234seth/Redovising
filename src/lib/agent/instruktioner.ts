@@ -6,7 +6,7 @@ import { loadKnowledge } from '@/lib/inmail/knowledge';
 /**
  * Agentens systemprompt: instruktioner.md plus samma tjänstebeskrivning och
  * länkregister som mejl-AI:n har. Byggs av scripts/agent-setup.mts, som
- * skickar den till Managed Agents — ändras något här måste skriptet köras igen.
+ * skickar den till OpenAIs Agents API — ändras något här måste skriptet köras igen.
  */
 export function agentensInstruktioner(): string {
   const md = fs.readFileSync(path.join(process.cwd(), 'src/lib/agent/instruktioner.md'), 'utf8');

@@ -1,6 +1,6 @@
 /**
  * Verktygen som AI-medarbetaren får (scripts/agent-setup.mts skickar dem till
- * Managed Agents). Körs i vår kod av korVerktyg() i ./index.
+ * OpenAIs Agents API). Körs i vår kod av korVerktyg() i ./index.
  *
  * Det finns med flit inga verktyg för att radera eller lämna in deklarationer.
  * sql_skriv kan lägga till och ändra överallt, men känsliga tabeller kräver ett
@@ -9,67 +9,67 @@
  */
 
 type Schema = { type: 'object'; properties: Record<string, unknown>; required?: string[] };
-export interface Verktygsdefinition { type: 'custom'; name: string; description: string; input_schema: Schema }
+export interface Verktygsdefinition { type: 'function'; name: string; description: string; parameters: Schema }
 
 const person = { type: 'string', description: 'Kundens mejladress, telefonnummer, user_id eller namn.' };
 
 export const VERKTYG: Verktygsdefinition[] = [
   {
-    type: 'custom',
+    type: 'function',
     name: 'sql_las',
     description: 'Kör en läsfråga (en SELECT, utan semikolon) mot databasen och få högst 200 rader som JSON. Bara läsning; ringlistan och inloggningsnycklar går inte att läsa. Använd när de andra verktygen inte räcker, t.ex. för att söka bland alla kunder. Använd dollar-citering ($t$...$t$) för fritext.',
-    input_schema: { type: 'object', properties: { fraga: { type: 'string', description: 'SQL-frågan.' } }, required: ['fraga'] },
+    parameters: { type: 'object', properties: { fraga: { type: 'string', description: 'SQL-frågan.' } }, required: ['fraga'] },
   },
   {
-    type: 'custom',
+    type: 'function',
     name: 'sql_skriv',
     description: 'Lägg till eller ändra i databasen med en INSERT eller UPDATE (en sats, utan semikolon). Bara i chatten, när Erik eller pappa ber om det. UPDATE måste ha WHERE och högst 25 rader får ändras åt gången, annars ändras inget. Radera går inte. Känsliga tabeller (konteringar, verifikationer, transaktioner, underlag, inlämningar, ringlistan, inloggningsnycklar och dina egna köer, loggar och förslag) kräver bekraftat: true, som du bara sätter när Erik eller pappa sagt ja till exakt den ändringen. Läs först med sql_las så att du vet exakt vilka rader som berörs. Använd dollar-citering ($t$...$t$) för fritext.',
-    input_schema: { type: 'object', properties: {
+    parameters: { type: 'object', properties: {
       fraga: { type: 'string', description: 'INSERT- eller UPDATE-satsen.' },
       bekraftat: { type: 'boolean', description: 'true när Erik eller pappa sagt ja till just den här ändringen i en känslig tabell.' },
     }, required: ['fraga'] },
   },
   {
-    type: 'custom',
+    type: 'function',
     name: 'kund',
     description: 'Allt om en kund i ett anrop: kundkontext (verksamhet, momsperiod m.m.), abonnemang, checklistan (bank, deklarationsombud, underlag, kassasystem), aktuella deadlines och vad som är inlämnat, transaktioner per månad (bankrader och rader från underlag), senaste underlagen, öppna ärenden, väntande utkast, Eriks anteckningar och kundbilden. Fungerar även för leads (utan konto).',
-    input_schema: { type: 'object', properties: { person }, required: ['person'] },
+    parameters: { type: 'object', properties: { person }, required: ['person'] },
   },
   {
-    type: 'custom',
+    type: 'function',
     name: 'meddelanden',
     description: 'De senaste mejlen och sms:en med en person, nyast först, med gmail_message_id och tråd-id som behövs för att svara. Visar också väntande utkast.',
-    input_schema: { type: 'object', properties: { person, antal: { type: 'integer', description: 'Hur många av varje (standard 15, max 50).' } }, required: ['person'] },
+    parameters: { type: 'object', properties: { person, antal: { type: 'integer', description: 'Hur många av varje (standard 15, max 50).' } }, required: ['person'] },
   },
   {
-    type: 'custom',
+    type: 'function',
     name: 'mejl',
     description: 'Ett enskilt mejl i sin helhet (även orensad text) och vilka underlag som kom med det.',
-    input_schema: { type: 'object', properties: { gmail_message_id: { type: 'string' } }, required: ['gmail_message_id'] },
+    parameters: { type: 'object', properties: { gmail_message_id: { type: 'string' } }, required: ['gmail_message_id'] },
   },
   {
-    type: 'custom',
+    type: 'function',
     name: 'flode',
     description: 'Det Flöde (konteringen) undrar över hos kunden: frågor per underlag och transaktion (vad som saknas och varför), sidor som saknas, underlag som redan väntar på omkörning med kundens svar, och hur många underlag som aldrig körts. Använd för att se om ett mejl eller sms från kunden svarar på något Flöde frågat om.',
-    input_schema: { type: 'object', properties: { person }, required: ['person'] },
+    parameters: { type: 'object', properties: { person }, required: ['person'] },
   },
   {
-    type: 'custom',
+    type: 'function',
     name: 'kundoversikt',
     description: 'Morgonrundans översikt: en rad per aktiv kund med vad som saknas (ombud, bank, kassasystem), senaste underlag och bankrad, transaktioner som saknar uppgifter, deadlines med dagar kvar och om de är inlämnade, öppna och förfallna ärenden och väntande utkast.',
-    input_schema: { type: 'object', properties: {} },
+    parameters: { type: 'object', properties: {} },
   },
   {
-    type: 'custom',
+    type: 'function',
     name: 'sok_kunskap',
     description: 'Sök i kunskapsbasen (Skatteverket, Bokföringsnämndens K1, byråns Regelmaster och dokument) och bland Eriks tidigare svar på liknande frågor. Använd innan du svarar på sakfrågor om skatt, moms, avdrag, deklaration eller bokföring. Hitta aldrig på regler som inte står i underlaget.',
-    input_schema: { type: 'object', properties: { fraga: { type: 'string', description: 'Frågan, gärna med kundens egna ord.' } }, required: ['fraga'] },
+    parameters: { type: 'object', properties: { fraga: { type: 'string', description: 'Frågan, gärna med kundens egna ord.' } }, required: ['fraga'] },
   },
   {
-    type: 'custom',
+    type: 'function',
     name: 'arende',
     description: 'Ärendena är din anteckningstavla, som Erik och pappa också ser. atgard "skapa": nytt ärende (titel, beskrivning, datum, person_key, person_namn, valfri ref för att undvika dubbletter, t.ex. "moms:<user_id>:2026-10"). "uppdatera": ändra titel, beskrivning, datum, motivering eller markera osäker (osaker: true/false). "stang": stäng som klart med motivering (vad hände och när). Stängda ärenden kan inte ändras.',
-    input_schema: {
+    parameters: {
       type: 'object',
       properties: {
         atgard: { type: 'string', enum: ['skapa', 'uppdatera', 'stang'] },
@@ -87,10 +87,10 @@ export const VERKTYG: Verktygsdefinition[] = [
     },
   },
   {
-    type: 'custom',
+    type: 'function',
     name: 'anteckna',
     description: 'Spara en bestående anteckning som följer med i alla framtida svar: omfang "kund" (med email eller telefon) för det som gäller en person, "generell" för det som gäller alla. Använd när Erik säger hur något ska göras framöver, eller när du lärt dig något om en kund som du behöver komma ihåg.',
-    input_schema: {
+    parameters: {
       type: 'object',
       properties: {
         text: { type: 'string' },
@@ -103,16 +103,16 @@ export const VERKTYG: Verktygsdefinition[] = [
     },
   },
   {
-    type: 'custom',
+    type: 'function',
     name: 'ta_bort_anteckning',
     description: 'Ta bort en anteckning som inte längre stämmer (id från kund-verktyget eller sql_las mot ai_anteckningar). Bara när Erik ber om det eller anteckningen bevisligen är inaktuell.',
-    input_schema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
+    parameters: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
   },
   {
-    type: 'custom',
+    type: 'function',
     name: 'markera_ny_info',
     description: 'Markera att kunden svarat på det Flöde frågat om, så att underlagen körs om i Flöde med svaret. Bara när mejlet eller sms:et faktiskt ger information om just de underlagen. Du är den enda som markerar detta.',
-    input_schema: {
+    parameters: {
       type: 'object',
       properties: {
         underlag_ids: { type: 'array', items: { type: 'string' } },
@@ -122,10 +122,10 @@ export const VERKTYG: Verktygsdefinition[] = [
     },
   },
   {
-    type: 'custom',
+    type: 'function',
     name: 'skriv_mejl',
     description: 'Skriv ett mejl till en kund eller ett lead. Under testperioden blir det ett utkast i inkorgen som Erik eller pappa godkänner. Ange svar_pa_message_id för att svara i kundens tråd (ämnet följer med). Ren text, ingen signatur eller hälsning på slutet (den läggs på automatiskt). Finns redan ett väntande utkast till adressen får du tillbaka det: skriv då ihop allt till ett mejl och anropa igen med ersatt: true.',
-    input_schema: {
+    parameters: {
       type: 'object',
       properties: {
         till: { type: 'string' },
@@ -138,20 +138,20 @@ export const VERKTYG: Verktygsdefinition[] = [
     },
   },
   {
-    type: 'custom',
+    type: 'function',
     name: 'skriv_sms',
     description: 'Skriv ett sms. Under testperioden blir det ett utkast i inkorgen som Erik eller pappa godkänner. Kort, ren text, högst 1600 tecken. Nummer som skickat STOPP går inte.',
-    input_schema: {
+    parameters: {
       type: 'object',
       properties: { telefon: { type: 'string' }, text: { type: 'string' } },
       required: ['telefon', 'text'],
     },
   },
   {
-    type: 'custom',
+    type: 'function',
     name: 'foresla_underlagsandring',
     description: 'Föreslå en ändring av ett underlag, t.ex. när kunden skriver att de skickat fel fil. Ingenting ändras förrän Erik eller pappa godkänner. atgard: "till_ovrigt" (inget bokföringsunderlag), "till_underlag" (var ett underlag ändå), "byt_fil" (den nya filen ny_underlag_id ersätter den gamla, som tas bort), "andra_ar" (fel räkenskapsår, ange ar), "ta_bort" (ska inte finnas alls).',
-    input_schema: {
+    parameters: {
       type: 'object',
       properties: {
         underlag_id: { type: 'string' },

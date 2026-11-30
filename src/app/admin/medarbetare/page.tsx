@@ -521,7 +521,7 @@ export default function MedarbetarePage() {
             </div>
           )}
           <p className="px-2 text-[17px] font-semibold text-slate-800 tracking-tight md:mr-auto max-md:flex-1 max-md:text-center">
-            Medarbetaren <span className="font-normal text-slate-400 text-[15px]">Opus 5.5</span>
+            Medarbetaren <span className="font-normal text-slate-400 text-[15px]">GPT-6.1 Terra</span>
           </p>
           {antalForslag > 0 && (
             <button onClick={() => oppnaPanel('godkann')}
@@ -553,7 +553,7 @@ export default function MedarbetarePage() {
                   ))}
                 </div>
               ) : (
-                <p className="text-center text-sm text-slate-500 mt-4">Den behöver AGENT_AI=på, AGENT_ID och AGENT_ENV_ID.</p>
+                <p className="text-center text-sm text-slate-500 mt-4">Den behöver AGENT_AI=på och OPENAI_AGENT_ID.</p>
               )}
               {fel && <p className="text-sm text-slate-500 mt-5 text-center">{fel}</p>}
             </div>
@@ -1042,7 +1042,7 @@ function KorningarPanel() {
   const [kostnad, setKostnad] = useState(0);
   const [info, setInfo] = useState<{ pa: boolean; skickar: boolean } | null>(null);
   const [oppen, setOppen] = useState<string | null>(null);
-  const [anrop, setAnrop] = useState<{ anrop: Anrop[]; lank: string | null } | null>(null);
+  const [anrop, setAnrop] = useState<{ anrop: Anrop[]; session: string | null } | null>(null);
   const [fel, setFel] = useState('');
   const [meddelande, setMeddelande] = useState('');
 
@@ -1059,7 +1059,7 @@ function KorningarPanel() {
     setOppen(id);
     setAnrop(null);
     const d = await fetch(`/api/admin/agent/korningar?id=${id}`).then((r) => r.json()).catch(() => null);
-    setAnrop(d && !d.error ? d : { anrop: [], lank: null });
+    setAnrop(d && !d.error ? d : { anrop: [], session: null });
   };
 
   const gor = async (action: 'kor' | 'morgon') => {
@@ -1125,10 +1125,8 @@ function KorningarPanel() {
                       ))}
                     </ol>
                   )}
-                  {anrop?.lank && (
-                    <a href={anrop.lank} target="_blank" rel="noreferrer" className="inline-block mt-3 text-xs text-blue-700 hover:underline">
-                      Hela körningen i Claude Console
-                    </a>
+                  {anrop?.session && (
+                    <p className="mt-3 text-[11px] text-slate-400 font-mono select-all">{anrop.session}</p>
                   )}
                 </div>
               )}

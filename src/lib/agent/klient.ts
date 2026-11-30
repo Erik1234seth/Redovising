@@ -1,36 +1,32 @@
-import Anthropic from '@anthropic-ai/sdk';
+import OpenAI from 'openai';
 
 /**
- * AI-medarbetaren körs som en agent i Claude Managed Agents. Agenten och dess
- * environment skapas av scripts/agent-setup.mjs, som skriver ut AGENT_ID och
- * AGENT_ENV_ID. Agenten har bara egna verktyg (./verktyg): allt den läser och
- * gör körs i vår kod, inget i Anthropics container.
+ * AI-medarbetaren körs som en agent i OpenAIs Agents API. Agenten skapas av
+ * scripts/agent-setup.mts, som skriver ut OPENAI_AGENT_ID. Agenten har bara
+ * egna verktyg (./verktyg) och ingen miljö: allt den läser och gör körs i vår
+ * kod. Varje jobb är en session hos OpenAI, som håller samtalet.
  */
 
-export const AGENT_MODELL = 'claude-opus-5-5';
+export const AGENT_MODELL = 'gpt-6.1-terra';
 
-let anthropic: Anthropic | null = null;
+/** Pris per miljon tokens för AGENT_MODELL (developers.openai.com/api/docs/pricing, 2026-11-30). */
+export const PRIS = {
+  /** Det som inte kom från cachen. Räknas som cacheskrivning (30 min), det dyraste det kan vara. */
+  indata: 1.25,
+  cache: 0.05,
+  utdata: 5,
+};
 
-export function claude(): Anthropic {
-  if (!process.env.ANTHROPIC_API_KEY) throw new Error('ANTHROPIC_API_KEY saknas');
-  anthropic ??= new Anthropic({ maxRetries: 4 });
-  return anthropic;
+let openai: OpenAI | null = null;
+
+export function klient(): OpenAI {
+  if (!process.env.OPENAI_API_KEY) throw new Error('OPENAI_API_KEY saknas');
+  openai ??= new OpenAI({ maxRetries: 4 });
+  return openai;
 }
 
 export function agentId(): string {
-  const id = process.env.AGENT_ID;
-  if (!id) throw new Error('AGENT_ID saknas (kör scripts/agent-setup.mjs)');
+  const id = process.env.OPENAI_AGENT_ID;
+  if (!id) throw new Error('OPENAI_AGENT_ID saknas (kör npm run agent-setup)');
   return id;
-}
-
-export function agentEnvId(): string {
-  const id = process.env.AGENT_ENV_ID;
-  if (!id) throw new Error('AGENT_ENV_ID saknas (kör scripts/agent-setup.mjs)');
-  return id;
-}
-
-/** Länk till sessionen i Anthropic Console, för att följa vad agenten gjorde. */
-export function sessionLank(sessionId: string): string {
-  const ws = process.env.AGENT_WORKSPACE || 'default';
-  return `https://platform.claude.com/workspaces/${ws}/sessions/${sessionId}`;
 }

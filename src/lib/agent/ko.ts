@@ -1,6 +1,7 @@
 import { createServerClient } from '@/lib/supabase-server';
 import { agentPa } from './brytare';
-import { agentEnvId, agentId, claude } from './klient';
+import type OpenAI from 'openai';
+import { agentId, klient } from './klient';
 import { driv } from './driv';
 import { vackKon } from './vacka';
 
@@ -21,14 +22,18 @@ export interface JobbRef {
   id?: string;
   text?: string;
   fran?: string;
-  /** Filer som bifogats i chatten (uppladdade till Anthropics Files API, se /api/admin/agent/fil). */
+  /** Filer som bifogats i chatten (sparade i agent_bilagor, se /api/admin/agent/fil). */
   filer?: Bifogad[];
 }
 
+/** En bifogad fil. file_id är raden i agent_bilagor. */
 export interface Bifogad { file_id: string; namn: string; typ: 'bild' | 'dokument' }
 
 /** Hur en bifogad fil märks i meddelandet. Chatten läser tillbaka namnet och id:t (BIFOGAD i chattens route). */
 export const bifogadMarkering = (f: Bifogad) => `[Bifogad fil: ${f.namn} (${f.file_id})]`;
+
+/** Före filens text i meddelandet. Chatten visar den inte (FILINNEHALL i chattens route). */
+export const filinnehallMarkering = (namn: string) => `[Filinnehåll: ${namn}]`;
 
 export interface Jobb {
   id: string;
@@ -140,19 +145,29 @@ export function uppdrag(jobb: Jobb): string {
   ].join('\n');
 }
 
-type Block =
-  | { type: 'text'; text: string }
-  | { type: 'image'; source: { type: 'file'; file_id: string } }
-  | { type: 'document'; source: { type: 'file'; file_id: string }; title: string };
+type Block = OpenAI.Beta.Agents.InputContentParam;
 
-/** Meddelandet till sessionen: uppdraget och, i chatten, de bifogade filerna med var sin markering före. */
-function innehall(jobb: Jobb): Block[] {
-  const ut: Block[] = [{ type: 'text', text: uppdrag(jobb) }];
-  for (const f of (jobb.refs ?? []).flatMap((r) => r.filer ?? [])) {
-    ut.push({ type: 'text', text: bifogadMarkering(f) });
-    ut.push(f.typ === 'bild'
-      ? { type: 'image', source: { type: 'file', file_id: f.file_id } }
-      : { type: 'document', source: { type: 'file', file_id: f.file_id }, title: f.namn.slice(0, 200) });
+/**
+ * Meddelandet till sessionen: uppdraget och, i chatten, de bifogade filerna
+ * med var sin markering före. Agents API tar bara text och bilder, så en fil
+ * kommer som sin text (PDF, Excel, CSV) och sina bilder (bilder, PDF-sidor).
+ */
+async function innehall(jobb: Jobb): Promise<Block[]> {
+  const ut: Block[] = [{ type: 'input_text', text: uppdrag(jobb) }];
+  const filer = (jobb.refs ?? []).flatMap((r) => r.filer ?? []);
+  if (!filer.length) return ut;
+  const { data } = await createServerClient().from('agent_bilagor').select('id, text, bilder')
+    .in('id', filer.map((f) => f.file_id));
+  const rader = new Map((data ?? []).map((r) => [r.id as string, r as { text: string | null; bilder: string[] | null }]));
+  for (const f of filer) {
+    ut.push({ type: 'input_text', text: bifogadMarkering(f) });
+    const rad = rader.get(f.file_id);
+    if (!rad) {
+      ut.push({ type: 'input_text', text: `${filinnehallMarkering(f.namn)}\n(Filen finns inte längre.)` });
+      continue;
+    }
+    if (rad.text) ut.push({ type: 'input_text', text: `${filinnehallMarkering(f.namn)}\n${rad.text}` });
+    for (const bild of rad.bilder ?? []) ut.push({ type: 'input_image', image_url: bild });
   }
   return ut;
 }
@@ -160,22 +175,21 @@ function innehall(jobb: Jobb): Block[] {
 /** Startar sessionen för ett jobb som just tagits från kön. */
 async function startaJobb(jobb: Jobb): Promise<string> {
   const supabase = createServerClient();
-  const content = innehall(jobb);
+  const content = await innehall(jobb);
   let sessionId = jobb.session_id;
 
   if (sessionId) {
     // Chatt som fortsätter i en befintlig session
-    await claude().beta.sessions.events.send(sessionId, {
-      events: [{ type: 'user.message', content }],
+    await klient().beta.agents.sessions.events.create(sessionId, {
+      events: [{ type: 'agent.session.input.message', input: [{ role: 'user', content }] }],
+      'Idempotency-Key': `jobb-${jobb.id}`,
     });
   } else {
-    const titel = jobb.typ === 'morgon' ? 'Morgonrunda' : jobb.typ === 'chatt' ? 'Chatt' : `${jobb.typ}: ${jobb.person_key ?? ''}`;
-    const session = await claude().beta.sessions.create({
-      agent: agentId(),
-      environment_id: agentEnvId(),
-      title: titel.slice(0, 200),
+    const session = await klient().beta.agents.sessions.create({
+      agent_id: agentId(),
+      environment: { type: 'none' },
       metadata: { jobb_id: jobb.id, typ: jobb.typ },
-      initial_events: [{ type: 'user.message', content }],
+      input: [{ role: 'user', content }],
     });
     sessionId = session.id;
   }
@@ -208,7 +222,7 @@ export async function korKo(deadline: number): Promise<{ startade: number; drivn
     .not('session_id', 'is', null)
     .lt('startad_at', new Date(Date.now() - MAX_KORTID_MS).toISOString());
   for (const h of hangda ?? []) {
-    await claude().beta.sessions.events.send(h.session_id as string, { events: [{ type: 'user.interrupt' }] }).catch(() => {});
+    await klient().beta.agents.sessions.events.create(h.session_id as string, { events: [{ type: 'agent.session.input.cancel' }] }).catch(() => {});
     await supabase.from('agent_jobb').update({ status: 'fel', fel: 'Körningen tog för lång tid och avbröts', klar_at: new Date().toISOString() })
       .eq('id', h.id).eq('status', 'kor');
   }

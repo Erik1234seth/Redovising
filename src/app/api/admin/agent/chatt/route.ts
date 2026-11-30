@@ -1,21 +1,23 @@
 import { NextResponse, after } from 'next/server';
-import type Anthropic from '@anthropic-ai/sdk';
+import type OpenAI from 'openai';
 import { createServerClient } from '@/lib/supabase-server';
 import { agentPa } from '@/lib/agent/brytare';
-import { claude } from '@/lib/agent/klient';
+import { klient } from '@/lib/agent/klient';
 import { drivNu, laggJobb, startaNu, type Bifogad } from '@/lib/agent/ko';
 
 /**
  * Chatten med AI-medarbetaren i /admin/medarbetare.
  *
- * Varje chatt är en session hos Anthropic (agent_chattar håller listan).
- * Ett meddelande blir ett chattjobb i kön som startas direkt, och resten körs
- * efter svaret med after(). Sidan frågar varannan sekund tills jobbet är klart.
- * Meddelandena läses ur sessionens händelser, så inget sparas dubbelt.
+ * Varje chatt är en session i OpenAIs Agents API (agent_chattar håller
+ * listan). Ett meddelande blir ett chattjobb i kön som startas direkt, och
+ * resten körs efter svaret med after(). Sidan frågar varannan sekund tills
+ * jobbet är klart. Meddelandena läses ur sessionens items, så inget sparas
+ * dubbelt. Chattar från tiden med Claude (sesn_…) går inte att öppna och
+ * visas inte.
  */
 export const maxDuration = 300;
 
-type Handelse = Anthropic.Beta.Sessions.BetaManagedAgentsSessionEvent;
+type Item = OpenAI.Beta.Agents.AgentSessionItem;
 
 export interface ChattRad {
   id: string;
@@ -28,21 +30,21 @@ export interface ChattRad {
 
 type Innehall = { type: string; text?: string }[] | undefined;
 
-const text = (content: unknown) => ((content as Innehall) ?? [])
-  .map((b) => (b.type === 'text' ? b.text ?? '' : '')).join('\n').trim();
-
 /** Tiden som chattjobben sätter först i meddelandet visas inte. */
 const CHATT_TID = /^\[[^\]\n]*\]\n/;
 
-/** Markeringen före en bifogad fil. */
-const BIFOGAD = /^\[Bifogad fil: (.*) \((file_[^)]+)\)\]$/;
+/** Markeringen före en bifogad fil (bifogadMarkering i @/lib/agent/ko). */
+const BIFOGAD = /^\[Bifogad fil: (.*) \(([0-9a-f-]{36})\)\]$/;
+
+/** Filens text, som bara agenten ska se (filinnehallMarkering i @/lib/agent/ko). */
+const FILINNEHALL = /^\[Filinnehåll: /;
 
 /** Vårt meddelande: texten för sig och de bifogade filerna för sig. */
 function vartMeddelande(content: unknown): { text: string; filer: { namn: string; file_id: string }[] } {
   const filer: { namn: string; file_id: string }[] = [];
   const delar: string[] = [];
   for (const b of (content as Innehall) ?? []) {
-    if (b.type !== 'text' || !b.text) continue;
+    if (b.type !== 'input_text' || !b.text || FILINNEHALL.test(b.text)) continue;
     const m = b.text.match(BIFOGAD);
     if (m) filer.push({ namn: m[1], file_id: m[2] });
     else delar.push(b.text);
@@ -51,15 +53,25 @@ function vartMeddelande(content: unknown): { text: string; filer: { namn: string
   return { text: t === '(tomt meddelande)' ? '' : t, filer };
 }
 
-function rader(handelser: Handelse[]): ChattRad[] {
+const isoTid = (s: number | null | undefined) => (s ? new Date(s * 1000).toISOString() : null);
+
+/**
+ * Items har inga tider, men turerna har: vårt meddelande får turens start och
+ * agentens svar turens slut. Det räcker för "Arbetade i X s" på sidan.
+ */
+function rader(items: Item[], turer: Map<string, OpenAI.Beta.Agents.Sessions.Turn>): ChattRad[] {
   const ut: ChattRad[] = [];
-  for (const h of handelser) {
-    const tid = (h as { processed_at?: string | null }).processed_at ?? null;
-    if (h.type === 'user.message') {
-      const { text: t, filer } = vartMeddelande(h.content);
-      ut.push({ id: h.id, vem: 'vi', text: t, tid, ...(filer.length ? { filer } : {}) });
-    } else if (h.type === 'agent.message') ut.push({ id: h.id, vem: 'medarbetaren', text: text(h.content), tid });
-    else if (h.type === 'agent.custom_tool_use') ut.push({ id: h.id, vem: 'verktyg', text: h.name, tid });
+  for (const it of items) {
+    const tur = 'turn_id' in it ? turer.get(it.turn_id) : undefined;
+    if (it.type === 'message' && it.role === 'user') {
+      const { text: t, filer } = vartMeddelande(it.content);
+      ut.push({ id: it.id ?? `u-${it.turn_id}`, vem: 'vi', text: t, tid: isoTid(tur?.created_at), ...(filer.length ? { filer } : {}) });
+    } else if (it.type === 'message' && it.role === 'assistant' && it.phase !== 'commentary') {
+      const t = (it.content as Innehall ?? []).map((c) => (c.type === 'output_text' ? c.text ?? '' : '')).join('\n').trim();
+      ut.push({ id: it.id ?? `a-${it.turn_id}`, vem: 'medarbetaren', text: t, tid: isoTid(tur?.completed_at) });
+    } else if (it.type === 'function_call') {
+      ut.push({ id: it.id, vem: 'verktyg', text: it.name, tid: null });
+    }
   }
   return ut.filter((r) => r.text || r.filer?.length);
 }
@@ -70,20 +82,23 @@ export async function GET(request: Request) {
 
   if (!sessionId) {
     const { data, error } = await supabase.from('agent_chattar').select('id, session_id, titel, created_at, senast_at')
+      .not('session_id', 'like', 'sesn_%')
       .order('senast_at', { ascending: false }).limit(50);
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
     return NextResponse.json({ chattar: data ?? [], pa: agentPa() });
   }
 
   try {
-    const handelser: Handelse[] = [];
-    for await (const h of claude().beta.sessions.events.list(sessionId, {
-      types: ['user.message', 'agent.message', 'agent.custom_tool_use'],
-    } as Anthropic.Beta.Sessions.EventListParams)) handelser.push(h);
+    const items: Item[] = [];
+    const turer = new Map<string, OpenAI.Beta.Agents.Sessions.Turn>();
+    await Promise.all([
+      (async () => { for await (const it of klient().beta.agents.sessions.items.list(sessionId, { order: 'asc' })) items.push(it); })(),
+      (async () => { for await (const t of klient().beta.agents.sessions.turns.list(sessionId)) turer.set(t.id, t); })(),
+    ]);
     const { data: jobb } = await supabase.from('agent_jobb').select('status, fel').eq('session_id', sessionId)
       .order('created_at', { ascending: false }).limit(1).maybeSingle();
     return NextResponse.json({
-      rader: rader(handelser),
+      rader: rader(items, turer),
       arbetar: jobb?.status === 'kor' || jobb?.status === 'vantar',
       fel: jobb?.status === 'fel' ? jobb.fel : null,
     });
@@ -93,14 +108,14 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  if (!agentPa()) return NextResponse.json({ error: 'Medarbetaren är avstängd (AGENT_AI, AGENT_ID och AGENT_ENV_ID).' }, { status: 409 });
+  if (!agentPa()) return NextResponse.json({ error: 'Medarbetaren är avstängd (AGENT_AI och OPENAI_AGENT_ID).' }, { status: 409 });
   const supabase = createServerClient();
   const body = await request.json().catch(() => ({}));
   const meddelande = typeof body.text === 'string' ? body.text.trim().slice(0, 20_000) : '';
   const sessionId = typeof body.session === 'string' && body.session ? body.session : null;
   // Filerna har redan laddats upp via /api/admin/agent/fil; här kommer bara deras id
   const filer: Bifogad[] = (Array.isArray(body.filer) ? body.filer : [])
-    .filter((f: Partial<Bifogad>) => typeof f?.file_id === 'string' && /^file_[\w-]+$/.test(f.file_id) && typeof f.namn === 'string')
+    .filter((f: Partial<Bifogad>) => typeof f?.file_id === 'string' && /^[0-9a-f-]{36}$/.test(f.file_id) && typeof f.namn === 'string')
     .slice(0, 10)
     .map((f: Bifogad) => ({ file_id: f.file_id, namn: f.namn.replace(/[\[\]\n]/g, ' ').slice(0, 150), typ: f.typ === 'bild' ? 'bild' : 'dokument' }));
   if (!meddelande && !filer.length) return NextResponse.json({ error: 'Skriv något först' }, { status: 400 });

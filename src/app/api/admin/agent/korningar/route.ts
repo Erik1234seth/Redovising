@@ -1,7 +1,6 @@
 import { NextResponse, after } from 'next/server';
 import { createServerClient } from '@/lib/supabase-server';
 import { agentPa, agentSkickar } from '@/lib/agent/brytare';
-import { sessionLank } from '@/lib/agent/klient';
 import { korKo, laggJobb } from '@/lib/agent/ko';
 
 /**
@@ -30,7 +29,7 @@ export async function GET(request: Request) {
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
     return NextResponse.json({
       anrop: (data ?? []).map((a) => ({ ...a, resultat: String(a.resultat ?? '').slice(0, 4000) })),
-      lank: jobb?.session_id ? sessionLank(jobb.session_id as string) : null,
+      session: (jobb?.session_id as string | null) ?? null,
     });
   }
 
