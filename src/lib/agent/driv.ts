@@ -40,8 +40,12 @@ function argument(a: unknown): unknown {
   }
 }
 
-async function skickaResultat(sessionId: string, a: Anrop, text: string, fel: boolean): Promise<void> {
+async function skickaResultat(sessionId: string, a: Anrop, text: string, fel: boolean, bilder: string[] = []): Promise<void> {
   const kort = text.length > MAX_RESULTAT ? text.slice(0, MAX_RESULTAT) + '\n…(avkortat)' : text;
+  // Med bilder (t.ex. ett öppnat underlag) blir svaret texten följd av bilderna
+  const output = bilder.length
+    ? [{ type: 'input_text' as const, text: kort }, ...bilder.map((b) => ({ type: 'input_image' as const, image_url: b }))]
+    : kort;
   try {
     await klient().beta.agents.sessions.events.create(sessionId, {
       events: [{
@@ -49,7 +53,7 @@ async function skickaResultat(sessionId: string, a: Anrop, text: string, fel: bo
         call_id: a.call_id,
         turn_id: a.turn_id,
         success: !fel,
-        ...(fel ? { error: kort } : { output: kort }),
+        ...(fel ? { error: kort } : { output }),
       }],
     });
   } catch (err) {
@@ -88,9 +92,16 @@ async function hanteraVerktyg(jobb: Jobb, a: Anrop): Promise<void> {
   }
 
   let text: string;
+  let bilder: string[] = [];
   let fel = false;
   try {
-    text = await korVerktyg(a.name, indata, { jobb, sessionId });
+    const svar = await korVerktyg(a.name, indata, { jobb, sessionId });
+    if (typeof svar === 'string') text = svar;
+    else {
+      bilder = svar.bilder;
+      // Loggen får texten och hur många bilder som skickades, inte bilderna själva
+      text = bilder.length ? `${svar.text}\n\n(${bilder.length} ${bilder.length === 1 ? 'bild' : 'bilder'} skickades med)` : svar.text;
+    }
   } catch (err) {
     fel = true;
     text = `Fel: ${err instanceof Error ? err.message : String(err)}`;
@@ -99,7 +110,7 @@ async function hanteraVerktyg(jobb: Jobb, a: Anrop): Promise<void> {
     .from('agent_verktygsanrop')
     .update({ resultat: text.slice(0, 200_000), fel, klar_at: new Date().toISOString() })
     .eq('event_id', a.call_id);
-  await skickaResultat(sessionId, a, text, fel);
+  await skickaResultat(sessionId, a, text, fel, bilder);
 }
 
 const funktionsanrop = (s: Session): Anrop[] =>
@@ -149,9 +160,16 @@ export async function avsluta(jobb: Jobb, fel?: string): Promise<void> {
   try {
     const sammanfattning = await sistaSvaret(sessionId);
 
-    // Kostnaden för just det här jobbet: turerna sedan jobbet startade
+    // Kostnaden för just det här jobbet: turerna sedan jobbet startade. Turen
+    // kan vara klar en stund innan dess usage finns (då blev kostnaden 0), så
+    // vi väntar några sekunder på den.
+    let turer = await jobbetsTurer(jobb);
+    for (let forsok = 0; forsok < 5 && (!turer.length || turer.some((t) => !t.usage)); forsok++) {
+      await new Promise((r) => setTimeout(r, 1500));
+      turer = await jobbetsTurer(jobb);
+    }
     const u = { indata: 0, cache: 0, utdata: 0, tankande: 0 };
-    for (const t of await jobbetsTurer(jobb)) {
+    for (const t of turer) {
       if (!t.usage) continue;
       const cache = t.usage.input_tokens_details?.cached_tokens ?? 0;
       u.cache += cache;

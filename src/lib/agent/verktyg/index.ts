@@ -1,5 +1,5 @@
 import { createServerClient } from '@/lib/supabase-server';
-import { flode, kund, kundoversikt, meddelanden, mejl, sokKunskap, sqlLas } from './lasa';
+import { flode, kund, kundoversikt, meddelanden, mejl, oppnaUnderlag, sokKunskap, sqlLas, type SvarMedBilder } from './lasa';
 import {
   anteckna, arende, foreslaUnderlagsandring, markeraNyInfoVerktyg, skrivMejl, skrivSms, sqlSkriv, taBortAnteckning, type Ctx,
 } from './skriva';
@@ -10,8 +10,10 @@ export { VERKTYG } from './definitioner';
 
 const json = (v: unknown) => (typeof v === 'string' ? v : JSON.stringify(v));
 
-/** Kör ett verktygsanrop och svarar med texten som går tillbaka till agenten. Kastar vid fel. */
-export async function korVerktyg(namn: string, indata: unknown, ctx: Ctx): Promise<string> {
+export type { SvarMedBilder };
+
+/** Kör ett verktygsanrop och svarar med det som går tillbaka till agenten (text, eller text och bilder). Kastar vid fel. */
+export async function korVerktyg(namn: string, indata: unknown, ctx: Ctx): Promise<string | SvarMedBilder> {
   const supabase = createServerClient();
   const in_ = (indata && typeof indata === 'object' ? indata : {}) as Record<string, unknown>;
   switch (namn) {
@@ -20,6 +22,7 @@ export async function korVerktyg(namn: string, indata: unknown, ctx: Ctx): Promi
     case 'kund': return json(await kund(supabase, in_.person));
     case 'meddelanden': return json(await meddelanden(supabase, in_.person, in_.antal));
     case 'mejl': return json(await mejl(supabase, in_.gmail_message_id));
+    case 'oppna_underlag': return oppnaUnderlag(supabase, in_.underlag_id);
     case 'flode': return json(await flode(supabase, in_.person));
     case 'kundoversikt': return json(await kundoversikt(supabase));
     case 'sok_kunskap': return sokKunskap(supabase, in_.fraga);

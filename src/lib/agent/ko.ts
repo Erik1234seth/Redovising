@@ -5,6 +5,7 @@ import { agentId, klient } from './klient';
 import { jobbetsVal, type Modell, type Tankande } from './modeller';
 import { driv } from './driv';
 import { vackKon } from './vacka';
+import { VERKTYG, WEBBSOKNING } from './verktyg/definitioner';
 
 /**
  * Kön för AI-medarbetaren (tabellen agent_jobb).
@@ -183,11 +184,15 @@ async function startaJobb(jobb: Jobb): Promise<string> {
   let sessionId = jobb.session_id;
   const chatt = jobb.typ === 'chatt' || jobb.typ === 'manuell';
   const { modell, tankande } = jobbetsVal(jobb);
-  const agent = { model: modell, reasoning: { effort: tankande } };
+  // Verktygen följer alltid koden som kör, även i sessioner som startade före
+  // en ändring. Annars kan agenten be om ett verktyg som den här versionen inte
+  // har (eller tvärtom) tills agent-setup körts.
+  const tools = [...VERKTYG, WEBBSOKNING];
+  const agent = chatt ? { model: modell, reasoning: { effort: tankande }, tools } : { tools };
 
   if (sessionId) {
-    // Chatt som fortsätter i en befintlig session, med det som är valt nu
-    if (chatt) await klient().beta.agents.sessions.update(sessionId, { agent });
+    // Session som fortsätter (chatt, eller ett jobb som slagits ihop), med det som är valt nu
+    await klient().beta.agents.sessions.update(sessionId, { agent });
     await klient().beta.agents.sessions.events.create(sessionId, {
       events: [{ type: 'agent.session.input.message', input: [{ role: 'user', content }] }],
       'Idempotency-Key': `jobb-${jobb.id}`,
@@ -195,7 +200,7 @@ async function startaJobb(jobb: Jobb): Promise<string> {
   } else {
     const session = await klient().beta.agents.sessions.create({
       agent_id: agentId(),
-      ...(chatt ? { agent } : {}),
+      agent,
       environment: { type: 'none' },
       metadata: { jobb_id: jobb.id, typ: jobb.typ },
       input: [{ role: 'user', content }],

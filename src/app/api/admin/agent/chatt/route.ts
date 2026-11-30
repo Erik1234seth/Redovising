@@ -4,7 +4,7 @@ import { createServerClient } from '@/lib/supabase-server';
 import { agentPa } from '@/lib/agent/brytare';
 import { klient } from '@/lib/agent/klient';
 import { drivNu, laggJobb, startaNu, type Bifogad } from '@/lib/agent/ko';
-import { arModell, arTankande, jobbetsVal } from '@/lib/agent/modeller';
+import { arModell, arTankande, jobbetsVal, type Modell } from '@/lib/agent/modeller';
 
 /**
  * Chatten med AI-medarbetaren i /admin/medarbetare.
@@ -27,7 +27,19 @@ export interface ChattRad {
   tid: string | null;
   /** Filer vi bifogat (namn och file_id ur markeringen, se bifogadMarkering i @/lib/agent/ko). */
   filer?: { namn: string; file_id: string }[];
+  /** Verktyg: vad det fick (t.ex. SQL-frågan) och vad det svarade, avkortat. */
+  indata?: unknown;
+  resultat?: string;
+  fel?: boolean;
+  /** Sista svaret på ett av våra meddelanden: vad jobbet kostade och vilken modell som körde. */
+  kostnad?: { usd: number; modell: Modell };
 }
+
+interface Anrop { indata: unknown; resultat: string | null; fel: boolean }
+interface ChattJobb { status: string; fel: string | null; refs: { modell?: string; tankande?: string }[] | null; kostnad_usd: number | null; created_at: string }
+
+/** Så mycket av verktygets svar som visas i chatten. */
+const MAX_RESULTAT = 4000;
 
 type Innehall = { type: string; text?: string }[] | undefined;
 
@@ -60,21 +72,60 @@ const isoTid = (s: number | null | undefined) => (s ? new Date(s * 1000).toISOSt
  * Items har inga tider, men turerna har: vårt meddelande får turens start och
  * agentens svar turens slut. Det räcker för "Arbetade i X s" på sidan.
  */
-function rader(items: Item[], turer: Map<string, OpenAI.Beta.Agents.Sessions.Turn>): ChattRad[] {
+function rader(
+  items: Item[],
+  turer: Map<string, OpenAI.Beta.Agents.Sessions.Turn>,
+  anrop: Map<string, Anrop>,
+  jobb: ChattJobb[],
+): ChattRad[] {
   const ut: ChattRad[] = [];
+  // Sista svaret efter varje meddelande från oss, och jobbet som meddelandet startade
+  let svar: ChattRad | null = null;
+  let jobbet: ChattJobb | undefined;
+  const satt = () => {
+    if (svar && jobbet?.kostnad_usd != null) svar.kostnad = { usd: Number(jobbet.kostnad_usd), modell: jobbetsVal(jobbet).modell };
+  };
   for (const it of items) {
     const tur = 'turn_id' in it ? turer.get(it.turn_id) : undefined;
     if (it.type === 'message' && it.role === 'user') {
+      satt();
+      svar = null;
+      // Jobbet som startade det här meddelandet: det senaste som lades före turen (med lite marginal)
+      const t0 = (tur?.created_at ?? 0) * 1000 + 10_000;
+      jobbet = [...jobb].reverse().find((j) => new Date(j.created_at).getTime() <= t0);
       const { text: t, filer } = vartMeddelande(it.content);
       ut.push({ id: it.id ?? `u-${it.turn_id}`, vem: 'vi', text: t, tid: isoTid(tur?.created_at), ...(filer.length ? { filer } : {}) });
     } else if (it.type === 'message' && it.role === 'assistant' && it.phase !== 'commentary') {
       const t = (it.content as Innehall ?? []).map((c) => (c.type === 'output_text' ? c.text ?? '' : '')).join('\n').trim();
-      ut.push({ id: it.id ?? `a-${it.turn_id}`, vem: 'medarbetaren', text: t, tid: isoTid(tur?.completed_at) });
+      const rad: ChattRad = { id: it.id ?? `a-${it.turn_id}`, vem: 'medarbetaren', text: t, tid: isoTid(tur?.completed_at) };
+      ut.push(rad);
+      if (t) svar = rad;
     } else if (it.type === 'function_call') {
-      ut.push({ id: it.id, vem: 'verktyg', text: it.name, tid: null });
+      const a = anrop.get(it.call_id);
+      const resultat = a?.resultat ?? null;
+      ut.push({
+        id: it.id, vem: 'verktyg', text: it.name, tid: null,
+        indata: a?.indata ?? argument(it.arguments),
+        ...(resultat ? { resultat: resultat.length > MAX_RESULTAT ? `${resultat.slice(0, MAX_RESULTAT)}\n…` : resultat } : {}),
+        ...(a?.fel ? { fel: true } : {}),
+      });
+    } else if (it.type === 'web_search_call') {
+      // Webbsökningen körs hos OpenAI; vi ser bara vad den sökte på eller öppnade
+      const act = it.action;
+      const indata = act?.type === 'search' ? { fraga: act.query ?? act.queries?.join(' · ') ?? '' }
+        : act?.type === 'open_page' ? { sida: act.url ?? '' }
+        : act?.type === 'find_in_page' ? { sokte_pa_sidan: act.pattern ?? '' }
+        : {};
+      ut.push({ id: it.id, vem: 'verktyg', text: act?.type === 'open_page' ? 'webbsida' : 'webbsok', tid: null, indata });
     }
   }
+  satt();
   return ut.filter((r) => r.text || r.filer?.length);
+}
+
+function argument(a: unknown): unknown {
+  if (typeof a !== 'string') return a;
+  try { return JSON.parse(a); } catch { return a; }
 }
 
 export async function GET(request: Request) {
@@ -96,10 +147,16 @@ export async function GET(request: Request) {
       (async () => { for await (const it of klient().beta.agents.sessions.items.list(sessionId, { order: 'asc' })) items.push(it); })(),
       (async () => { for await (const t of klient().beta.agents.sessions.turns.list(sessionId)) turer.set(t.id, t); })(),
     ]);
-    const { data: jobb } = await supabase.from('agent_jobb').select('status, fel, refs').eq('session_id', sessionId)
-      .order('created_at', { ascending: false }).limit(1).maybeSingle();
+    const [{ data: allaJobb }, { data: loggade }] = await Promise.all([
+      supabase.from('agent_jobb').select('status, fel, refs, kostnad_usd, created_at').eq('session_id', sessionId)
+        .order('created_at', { ascending: true }).limit(500),
+      supabase.from('agent_verktygsanrop').select('event_id, indata, resultat, fel').eq('session_id', sessionId).limit(2000),
+    ]);
+    const jobbLista = (allaJobb ?? []) as ChattJobb[];
+    const jobb = jobbLista[jobbLista.length - 1];
+    const anrop = new Map<string, Anrop>((loggade ?? []).map((a) => [a.event_id, { indata: a.indata, resultat: a.resultat, fel: a.fel }]));
     return NextResponse.json({
-      rader: rader(items, turer),
+      rader: rader(items, turer, anrop, jobbLista),
       arbetar: jobb?.status === 'kor' || jobb?.status === 'vantar',
       fel: jobb?.status === 'fel' ? jobb.fel : null,
       // Det som valdes senast i chatten, så att väljaren visar det när chatten öppnas

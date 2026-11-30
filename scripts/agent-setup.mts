@@ -12,7 +12,7 @@
 import OpenAI from 'openai';
 import { AGENT_MODELL } from '../src/lib/agent/klient';
 import { agentensInstruktioner } from '../src/lib/agent/instruktioner';
-import { VERKTYG } from '../src/lib/agent/verktyg/definitioner';
+import { VERKTYG, WEBBSOKNING } from '../src/lib/agent/verktyg/definitioner';
 
 const client = new OpenAI();
 const instructions = agentensInstruktioner();
@@ -22,7 +22,7 @@ const falt = {
   model: AGENT_MODELL,
   instructions,
   reasoning: { effort: 'medium' as const },
-  tools: VERKTYG,
+  tools: [...VERKTYG, WEBBSOKNING],
   metadata: { app: 'enkla-bokslut' },
 };
 
@@ -36,7 +36,7 @@ if (agentId) {
   console.log(`Skapade agenten ${a.id} (${a.model})`);
 }
 
-console.log(`\nInstruktioner: ${instructions.length} tecken, ${VERKTYG.length} verktyg.`);
+console.log(`\nInstruktioner: ${instructions.length} tecken, ${VERKTYG.length} verktyg plus webbsökning.`);
 console.log('\nLägg in i .env.local och i Vercel (Production):');
 console.log(`OPENAI_AGENT_ID=${agentId}`);
 console.log('AGENT_AI=på');

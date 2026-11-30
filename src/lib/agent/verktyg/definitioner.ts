@@ -13,6 +13,15 @@ export interface Verktygsdefinition { type: 'function'; name: string; descriptio
 
 const person = { type: 'string', description: 'Kundens mejladress, telefonnummer, user_id eller namn.' };
 
+/**
+ * OpenAIs inbyggda webbsökning. Körs hos OpenAI, inte i vår kod, så den har
+ * ingen rad i korVerktyg. Sökningen utgår från Sverige.
+ */
+export const WEBBSOKNING = {
+  type: 'web_search' as const,
+  location: { country: 'SE', city: 'Stockholm', timezone: 'Europe/Stockholm' },
+};
+
 export const VERKTYG: Verktygsdefinition[] = [
   {
     type: 'function',
@@ -46,6 +55,12 @@ export const VERKTYG: Verktygsdefinition[] = [
     name: 'mejl',
     description: 'Ett enskilt mejl i sin helhet (även orensad text) och vilka underlag som kom med det.',
     parameters: { type: 'object', properties: { gmail_message_id: { type: 'string' } }, required: ['gmail_message_id'] },
+  },
+  {
+    type: 'function',
+    name: 'oppna_underlag',
+    description: 'Öppna ett underlag och se själva filen: PDF:er som text plus sidbilder (högst 10 sidor), foton som bild, Excel och CSV som text. Använd när du behöver se vad som faktiskt står på ett kvitto eller en faktura, t.ex. för att avgöra vilket underlag kunden menar, om det är rätt fil eller om det svarar på det Flöde frågat. underlag_id får du från kund, flode, mejl eller sql_las. Öppna bara de filer som behövs, och samma fil bara en gång: den ser likadan ut nästa gång.',
+    parameters: { type: 'object', properties: { underlag_id: { type: 'string' } }, required: ['underlag_id'] },
   },
   {
     type: 'function',

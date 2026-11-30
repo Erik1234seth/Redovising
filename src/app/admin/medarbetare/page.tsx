@@ -16,7 +16,13 @@ type Panel = 'anteckningar' | 'godkann' | 'korningar';
 
 interface Chatt { id: string; session_id: string; titel: string | null; senast_at: string }
 interface Fil0 { namn: string; file_id: string }
-interface Rad { id: string; vem: 'vi' | 'medarbetaren' | 'verktyg'; text: string; tid: string | null; filer?: Fil0[] }
+interface Kostnad { usd: number; modell: Modell }
+interface Rad {
+  id: string; vem: 'vi' | 'medarbetaren' | 'verktyg'; text: string; tid: string | null; filer?: Fil0[];
+  indata?: unknown; resultat?: string; fel?: boolean; kostnad?: Kostnad;
+}
+/** Ett verktygsanrop i samtalet: namnet, vad det fick och vad det svarade. */
+interface Steg { namn: string; indata?: unknown; resultat?: string; fel?: boolean }
 /** En fil i inmatningen, före och under uppladdningen. */
 interface Bilaga {
   lokalId: string; namn: string; typ: 'bild' | 'dokument'; forhand: string | null;
@@ -41,8 +47,8 @@ interface Anteckning { id: string; text: string; omfang: string; email: string |
 
 /** Det som ritas i samtalet: meddelanden, och verktygsanrop i följd ihopslagna till ett block. */
 type Block =
-  | { typ: 'vi' | 'medarbetaren'; id: string; text: string; filer?: Fil0[] }
-  | { typ: 'verktyg'; id: string; namn: string[]; sekunder: number | null };
+  | { typ: 'vi' | 'medarbetaren'; id: string; text: string; filer?: Fil0[]; kostnad?: Kostnad }
+  | { typ: 'verktyg'; id: string; steg: Steg[]; sekunder: number | null };
 
 const TID = new Intl.DateTimeFormat('sv-SE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const DAG = new Intl.DateTimeFormat('sv-SE', { weekday: 'short', day: 'numeric', month: 'short' });
@@ -56,7 +62,8 @@ const VERKTYG: Record<string, string> = {
   flode: 'läste Flöde', kundoversikt: 'läste kundöversikten', sok_kunskap: 'sökte i kunskapsbasen',
   arende: 'ändrade ett ärende', anteckna: 'antecknade', ta_bort_anteckning: 'tog bort en anteckning',
   markera_ny_info: 'markerade ny info i Flöde', skriv_mejl: 'skrev ett mejl', skriv_sms: 'skrev ett sms',
-  foresla_underlagsandring: 'föreslog en ändring av underlag',
+  foresla_underlagsandring: 'föreslog en ändring av underlag', oppna_underlag: 'öppnade ett underlag',
+  webbsok: 'sökte på webben', webbsida: 'läste en webbsida',
 };
 
 /** Samma verktyg medan det pågår. */
@@ -65,7 +72,8 @@ const VERKTYG_NU: Record<string, string> = {
   mejl: 'Läser mejlet', flode: 'Kollar Flöde', kundoversikt: 'Går igenom kunderna', sok_kunskap: 'Söker i kunskapsbasen',
   arende: 'Uppdaterar ärendena', anteckna: 'Antecknar', ta_bort_anteckning: 'Tar bort en anteckning',
   markera_ny_info: 'Markerar ny info i Flöde', skriv_mejl: 'Skriver ett mejl', skriv_sms: 'Skriver ett sms',
-  foresla_underlagsandring: 'Föreslår en ändring',
+  foresla_underlagsandring: 'Föreslår en ändring', oppna_underlag: 'Öppnar ett underlag',
+  webbsok: 'Söker på webben', webbsida: 'Läser en webbsida',
 };
 
 const ATGARD: Record<string, string> = {
@@ -94,12 +102,13 @@ const sekunderMellan = (fran: string | null, till: string | null) =>
 function block(rader: Rad[]): Block[] {
   const ut: Block[] = [];
   rader.forEach((r, i) => {
-    if (r.vem !== 'verktyg') { ut.push({ typ: r.vem, id: r.id, text: r.text, filer: r.filer }); return; }
+    if (r.vem !== 'verktyg') { ut.push({ typ: r.vem, id: r.id, text: r.text, filer: r.filer, kostnad: r.kostnad }); return; }
+    const steg: Steg = { namn: r.text, indata: r.indata, resultat: r.resultat, fel: r.fel };
     const sista = ut[ut.length - 1];
-    if (sista?.typ === 'verktyg') { sista.namn.push(r.text); return; }
+    if (sista?.typ === 'verktyg') { sista.steg.push(steg); return; }
     // Tiden räknas från meddelandet före till meddelandet efter verktygen
     const nasta = rader.slice(i).find((x) => x.vem !== 'verktyg');
-    ut.push({ typ: 'verktyg', id: r.id, namn: [r.text], sekunder: sekunderMellan(rader[i - 1]?.tid ?? null, nasta?.tid ?? null) });
+    ut.push({ typ: 'verktyg', id: r.id, steg: [steg], sekunder: sekunderMellan(rader[i - 1]?.tid ?? null, nasta?.tid ?? null) });
   });
   return ut;
 }
@@ -616,10 +625,10 @@ export default function MedarbetarePage() {
                       </div>
                     )}
                     {b.typ === 'verktyg' && (
-                      <VerktygBlock namn={b.namn} sekunder={b.sekunder} pagar={arbetar && i === blocken.length - 1} ny={nya.has(b.id)} />
+                      <VerktygBlock steg={b.steg} sekunder={b.sekunder} pagar={arbetar && i === blocken.length - 1} ny={nya.has(b.id)} />
                     )}
                     {b.typ === 'medarbetaren' && (
-                      <Svar text={b.text} ny={nya.has(b.id)} sist={i === blocken.length - 1 && !arbetar} />
+                      <Svar text={b.text} kostnad={b.kostnad} ny={nya.has(b.id)} sist={i === blocken.length - 1 && !arbetar} />
                     )}
                   </Fragment>
                 ))}
@@ -869,7 +878,7 @@ function SkickadFil({ namn, bild }: { namn: string; bild: string | null }) {
  * Medarbetarens svar. Ett nytt svar skrivs fram ord för ord, ungefär en och en
  * halv sekund oavsett längd, så att det känns som att det kommer i realtid.
  */
-function Svar({ text, ny, sist }: { text: string; ny: boolean; sist: boolean }) {
+function Svar({ text, kostnad, ny, sist }: { text: string; kostnad?: Kostnad; ny: boolean; sist: boolean }) {
   const [visat, setVisat] = useState(ny ? 0 : text.length);
   const [kopierat, setKopierat] = useState(false);
 
@@ -905,23 +914,88 @@ function Svar({ text, ny, sist }: { text: string; ny: boolean; sist: boolean }) 
           className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition">
           <Ikon d={kopierat ? IKON.bock : IKON.kopiera} className="w-4 h-4" bredd={2} />
         </button>
+        {/* Kostnaden syns bara när man håller musen över svaret */}
+        {kostnad && (
+          <span className="text-[12px] text-slate-400 opacity-0 group-hover:opacity-100 transition-opacity"
+            title="Vad det här svaret kostade, med alla verktygsanrop">
+            {MODELLER[kostnad.modell]?.namn.replace(/^GPT-[\d.]+ /, '') ?? kostnad.modell} · {usd(kostnad.usd)}
+          </span>
+        )}
       </div>
     </div>
   );
 }
 
+/** Kostnad i dollar: hela cent, men under en cent med en decimal till så att det inte står 0,00. */
+const usd = (n: number) => `${n.toLocaleString('sv-SE', { minimumFractionDigits: 2, maximumFractionDigits: n < 0.01 ? 3 : 2 })} $`;
+
+/**
+ * Det viktigaste av verktygets indata. SQL visas som kod; annars fälten som
+ * text, så att det syns vem eller vad det gällde utan att öppna detaljerna.
+ */
+function stegIndata(s: Steg): { kod?: string; text?: string } {
+  const in_ = s.indata && typeof s.indata === 'object' ? (s.indata as Record<string, unknown>) : {};
+  if ((s.namn === 'sql_las' || s.namn === 'sql_skriv') && typeof in_.fraga === 'string') {
+    return { kod: in_.fraga.trim(), ...(in_.bekraftat ? { text: 'bekräftad' } : {}) };
+  }
+  // Ett öppnat underlag visas med sitt namn (första raden i svaret), inte med sitt id
+  if (s.namn === 'oppna_underlag' && s.resultat) {
+    const namn = s.resultat.split('\n')[0].replace(/^Underlag [0-9a-f-]+: /, '');
+    if (namn) return { text: namn };
+  }
+  const delar = Object.entries(in_)
+    .filter(([, v]) => v != null && v !== '' && typeof v !== 'object')
+    .map(([k, v]) => {
+      const t = String(v).replace(/\s+/g, ' ');
+      return k === 'fraga' ? `”${t.slice(0, 120)}”` : t.length > 80 ? `${t.slice(0, 80)}…` : t;
+    });
+  return delar.length ? { text: delar.join(' · ') } : {};
+}
+
+/** Ett verktygsanrop i utfällningen: vad det gjorde, med vad, och svaret om man klickar. */
+function StegRad({ s }: { s: Steg }) {
+  const [oppen, setOppen] = useState(false);
+  const { kod, text } = stegIndata(s);
+  const harIndata = !!s.indata && typeof s.indata === 'object' && Object.keys(s.indata).length > 0;
+  // Webbsökningen körs hos OpenAI och har inget sparat svar; där finns inget mer att visa
+  const kanOppnas = !!s.resultat;
+  return (
+    <li className="text-[13.5px] text-slate-500">
+      <button onClick={() => kanOppnas && setOppen((o) => !o)}
+        className={`text-left transition ${kanOppnas ? 'hover:text-slate-800' : 'cursor-default'}`}>
+        <span className="inline-block first-letter:uppercase">{VERKTYG[s.namn] ?? s.namn}</span>
+        {text && <span className="text-slate-400"> · {text}</span>}
+        {s.fel && <span className="text-slate-400"> · gick inte</span>}
+        {kanOppnas && <span className="text-slate-400 text-[12px] ml-1.5">{oppen ? 'Dölj' : 'Visa'}</span>}
+      </button>
+      {kod && (
+        <pre className="mt-1 text-[12px] leading-5 font-mono text-slate-700 bg-slate-50 border border-slate-100 rounded-lg px-3 py-2 whitespace-pre-wrap break-words max-h-48 overflow-auto">{kod}</pre>
+      )}
+      {oppen && (
+        <div className="mt-1 space-y-1 mb-tona">
+          {!kod && harIndata && (
+            <pre className="text-[12px] leading-5 font-mono text-slate-700 bg-slate-50 border border-slate-100 rounded-lg px-3 py-2 whitespace-pre-wrap break-words max-h-48 overflow-auto">{JSON.stringify(s.indata, null, 2)}</pre>
+          )}
+          <p className="text-[12px] text-slate-400 mt-2">Svar</p>
+          <pre className="text-[12px] leading-5 font-mono text-slate-600 bg-slate-50 border border-slate-100 rounded-lg px-3 py-2 whitespace-pre-wrap break-words max-h-60 overflow-auto">{s.resultat}</pre>
+        </div>
+      )}
+    </li>
+  );
+}
+
 /** Verktygen i följd: skimrar medan de pågår, sedan en rad som går att fälla ut. */
-function VerktygBlock({ namn, sekunder, pagar, ny }: { namn: string[]; sekunder: number | null; pagar: boolean; ny: boolean }) {
+function VerktygBlock({ steg, sekunder, pagar, ny }: { steg: Steg[]; sekunder: number | null; pagar: boolean; ny: boolean }) {
   const [oppen, setOppen] = useState(false);
   if (pagar) {
-    const sista = namn[namn.length - 1];
+    const sista = steg[steg.length - 1].namn;
     return (
       <div className={`mt-6 h-7 flex items-center ${ny ? 'mb-tona' : ''}`} aria-live="polite">
-        <span key={sista + namn.length} className="mb-skimmer text-[15px] font-medium mb-tona">{VERKTYG_NU[sista] ?? 'Arbetar'}</span>
+        <span key={sista + steg.length} className="mb-skimmer text-[15px] font-medium mb-tona">{VERKTYG_NU[sista] ?? 'Arbetar'}</span>
       </div>
     );
   }
-  const rubrik = sekunder ? `Arbetade i ${sekunder < 60 ? `${sekunder} s` : `${Math.round(sekunder / 60)} min`}` : `Använde ${namn.length} verktyg`;
+  const rubrik = sekunder ? `Arbetade i ${sekunder < 60 ? `${sekunder} s` : `${Math.round(sekunder / 60)} min`}` : `Använde ${steg.length} verktyg`;
   return (
     <div className={`mt-6 ${ny ? 'mb-tona' : ''}`}>
       <button onClick={() => setOppen((o) => !o)}
@@ -930,10 +1004,8 @@ function VerktygBlock({ namn, sekunder, pagar, ny }: { namn: string[]; sekunder:
         <Ikon d={IKON.chevron} className={`w-3.5 h-3.5 transition-transform ${oppen ? 'rotate-90' : ''}`} bredd={2.2} />
       </button>
       {oppen && (
-        <ol className="mt-2 ml-1 pl-4 border-l-2 border-slate-100 space-y-1 mb-tona">
-          {namn.map((n, i) => (
-            <li key={i} className="text-[13.5px] text-slate-500 first-letter:uppercase">{VERKTYG[n] ?? n}</li>
-          ))}
+        <ol className="mt-2 ml-1 pl-4 border-l-2 border-slate-100 space-y-2.5 mb-tona">
+          {steg.map((s, i) => <StegRad key={i} s={s} />)}
         </ol>
       )}
     </div>
