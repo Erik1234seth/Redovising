@@ -19,7 +19,6 @@ interface Underlag {
   id: string;
   fileName: string;
   source: string;
-  status: string;
   at: string;
   personKey: string | null;
   personEmail: string | null;

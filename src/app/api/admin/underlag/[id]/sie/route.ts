@@ -36,7 +36,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
 
     const { data: row, error } = await supabase
       .from('bokforing_underlag')
-      .select('id, user_id, sender_email, file_name, file_path, source, status, created_at, verifikationer_inlagda_at, verifikationer_antal, verifikationer_dubbletter, verifikationer_fel, konto_mappning')
+      .select('id, user_id, sender_email, file_name, file_path, source, created_at, verifikationer_inlagda_at, verifikationer_antal, verifikationer_dubbletter, verifikationer_fel, konto_mappning')
       .eq('id', id)
       .maybeSingle();
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
@@ -63,7 +63,6 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
         id: row.id,
         fileName: row.file_name,
         source: row.source ?? 'app',
-        status: row.status,
         at: row.created_at,
         personKey: email ? `e:${email}` : null,
         personEmail: email,
