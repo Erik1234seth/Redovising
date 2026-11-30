@@ -2,6 +2,7 @@ import { BESKRIVNINGSREGEL, MEJLREGEL } from '@/lib/transaktioner/normalisera';
 import { byransPrinciper } from '../principer';
 import { byransAiRegler } from '../airegler';
 import { allaKonton, kontoBlock } from '../regelverk';
+import { MOTKONTON } from '../kontera';
 
 /**
  * Ett anrop i omgången: en modell får alla kundens nya underlag och gör allt
@@ -134,7 +135,8 @@ Be inte om en rättad eller ny faktura för formfel när affären ändå går at
 
 KONTERING
 Se efter hur kundens liknande köp redan konterats — samma leverantör, samma slags varor — och följ samma linje när reglerna tillåter det. Det är ledtrådar: stämmer en tidigare kontering inte med K1-reglerna gäller reglerna, och då säger du det i motiveringen. Står det en instruktion från byrån i byråns kontext följer du den — den väger tyngst av allt.
-- Välj bara konton ur K1-kontoplanen nedan. Inga andra konton, inte heller BAS-underkonton som 3001 eller 5410. Välj aldrig betalkontot — bank- eller privatsidan bokförs av systemet.
+- Välj bara konton ur K1-kontoplanen nedan. Inga andra konton, inte heller BAS-underkonton som 3001 eller 5410. Betalkontot hör inte till delarna — bank- eller privatsidan bokförs av systemet efter hur kunden betalar (står under KUNDEN).
+- motkonto: tom sträng när betalningen gått som kunden brukar betala. Ange det bara när underlaget, mejlen eller kunden visar att just den här betalningen gått en annan väg: "2017" när ett köp till företaget betalats med privata pengar, "2013" när en intäkt gått till ett privat konto, "1930" när kunden brukar betala privat men just detta betalats från företagskontot, "2890" när det betalats med ett kreditkort som faktureras i efterhand.
 - Använd kundens verksamhet för att avgöra vad ett köp är till för. Har kunden i ett mejl förklarat vad ett köp avser väger det tyngre än en gissning.
 - delar: en rad per konto och momssats, med beloppet inklusive moms. Hör allt till samma konto och har samma momssats blir det en enda rad med hela beloppet. Hör delar av transaktionen till olika konton, dela upp den — även när en del är liten. Har underlaget flera momssatser blir det en rad per sats, även med samma konto. Ta beloppen ur underlagets rader och momsspecifikation.
 - momssats: svensk moms som ingår i delens belopp (25, 12, 6 eller 0). 0 när ingen avdragsgill eller utgående moms finns. Vid omvänd skattskyldighet är det den svenska sats som hade gällt om köpet gjorts i Sverige — oftast 25 — fast ingen moms ingår i beloppet.
@@ -234,7 +236,7 @@ export function schema(regelIdn: string[]) {
       kontering: {
         type: 'object',
         additionalProperties: false,
-        required: ['delar', 'momshantering', 'omvand_typ', 'sakerhet', 'osaker_pa', 'motivering', 'regler', 'brutna_regler', 'granskning_kravs'],
+        required: ['delar', 'motkonto', 'momshantering', 'omvand_typ', 'sakerhet', 'osaker_pa', 'motivering', 'regler', 'brutna_regler', 'granskning_kravs'],
         properties: {
           delar: {
             type: 'array',
@@ -250,6 +252,7 @@ export function schema(regelIdn: string[]) {
               },
             },
           },
+          motkonto: { type: 'string', enum: ['', ...MOTKONTON], description: 'Betalkontot när just den här betalningen gått en annan väg än kunden brukar, annars tom sträng' },
           momshantering: { type: 'string', enum: ['svensk', 'ingen', 'omvand'] },
           omvand_typ: { type: 'string', enum: ['inte', 'eu-tjanst', 'eu-vara', 'utanfor-eu-tjanst', 'sverige-tjanst', 'sverige-vara', 'import'] },
           sakerhet: { type: 'string', enum: ['hog', 'medel', 'lag'] },
@@ -311,6 +314,8 @@ export interface SvarTransaktion {
   antaganden: string;
   kontering: {
     delar: { konto: string; momssats: 0 | 6 | 12 | 25; belopp: number; moms: number | null }[];
+    /** Betalkontot när betalningen avviker från kundens vanliga, annars tom. Saknas i svar från före 2026-11-30. */
+    motkonto?: string;
     momshantering: 'svensk' | 'ingen' | 'omvand';
     omvand_typ: string;
     sakerhet: 'hog' | 'medel' | 'lag';

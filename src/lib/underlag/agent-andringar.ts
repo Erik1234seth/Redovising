@@ -32,9 +32,9 @@ export async function flyttaUnderlag(supabase: SupabaseClient, id: string, sorte
     sortering_orsak: FLYTTAD_FOR_HAND,
     sortering_at: new Date().toISOString(),
     ...(sortering === 'ovrigt' ? {
-      transaktioner_utlasta_at: null, transaktioner_antal: null, transaktioner_notering: null, transaktioner_fel: null,
+      transaktioner_utlasta_at: null, transaktioner_antal: null, ai_beskrivning: null, transaktioner_fel: null,
       verifikationer_inlagda_at: null, verifikationer_antal: null, verifikationer_dubbletter: null, verifikationer_fel: null,
-      varningar: null, kontroll_status: null, kontroll_saknas: null, kontroll_at: null,
+      varningar: null,
     } : {}),
   }).eq('id', id);
   if (error) throw new Error(error.message);

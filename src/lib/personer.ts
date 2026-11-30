@@ -164,7 +164,7 @@ export async function build(): Promise<Map<string, Built>> {
 
   const [
     contacts, meetings, profiles, registrations,
-    threads, sms, optouts, orders, emails, files, underlag, links, inmejl,
+    threads, sms, optouts, emails, files, underlag, links, inmejl,
   ] = await Promise.all([
     supabase.from('contact_requests').select('id, name, email, phone, ref, stage, notes, package_type, contact_method, qualification_answers, redovisningsmetod, created_at'),
     supabase.from('meetings').select('id, name, email, phone, date, time, message, created_at'),
@@ -173,10 +173,9 @@ export async function build(): Promise<Map<string, Built>> {
     supabase.from('email_threads').select('id, user_id, state, created_at, updated_at'),
     supabase.from('sms_messages').select('id, phone, direction, body, status, error, kind, created_at, issue_dismissed_at').order('created_at'),
     supabase.from('sms_optouts').select('phone, created_at'),
-    supabase.from('orders').select('id, user_id, guest_email, guest_name, guest_phone, guest_company, package_type, bank, status, created_at'),
     supabase.from('email_log').select('id, to_email, subject, kind, status, error, created_at, issue_dismissed_at'),
     supabase.from('contact_files').select('id, contact_id, stage, file_name, created_at'),
-    allaRader((a, b) => supabase.from('bokforing_underlag').select('id, user_id, sender_email, source, file_name, mime_type, status, created_at, verifikationer_inlagda_at, verifikationer_antal, verifikationer_dubbletter, verifikationer_fel, transaktioner_utlasta_at, transaktioner_antal, transaktioner_notering, transaktioner_fel, varningar, kontroll_status, kontroll_saknas, kontroll_at, sortering, sortering_orsak').order('id').range(a, b)),
+    allaRader((a, b) => supabase.from('bokforing_underlag').select('id, user_id, sender_email, source, file_name, mime_type, created_at, verifikationer_inlagda_at, verifikationer_antal, verifikationer_dubbletter, verifikationer_fel, transaktioner_utlasta_at, transaktioner_antal, ai_beskrivning, transaktioner_fel, varningar, sortering, sortering_orsak').order('id').range(a, b)),
     supabase.from('person_aliases').select('id, alias_email, person_key, created_at'),
     allaRader((a, b) => supabase.from('mail_messages').select('customer_email, subject, sent_at').eq('direction', 'in').order('id').range(a, b)),
   ]);
@@ -185,7 +184,7 @@ export async function build(): Promise<Map<string, Built>> {
   // panelen rätt ut men saknar händelser, och ingen upptäcker det.
   for (const [name, result] of Object.entries({
     contact_requests: contacts, meetings, profiles, pending_registrations: registrations,
-    email_threads: threads, sms_messages: sms, sms_optouts: optouts, orders,
+    email_threads: threads, sms_messages: sms, sms_optouts: optouts,
     email_log: emails, contact_files: files, bokforing_underlag: underlag,
     person_aliases: links, mail_messages: inmejl,
   })) {
@@ -200,7 +199,6 @@ export async function build(): Promise<Map<string, Built>> {
     threads: threads.data ?? [],
     sms: sms.data ?? [],
     optouts: optouts.data ?? [],
-    orders: orders.data ?? [],
     emails: emails.data ?? [],
     files: files.data ?? [],
     underlag: underlag.data ?? [],
@@ -221,7 +219,6 @@ export async function build(): Promise<Map<string, Built>> {
   for (const r of rows.contacts) groups.join([emailKey(r.email), phoneKey(r.phone)]);
   for (const r of rows.meetings) groups.join([emailKey(r.email), phoneKey(r.phone)]);
   for (const r of rows.profiles) groups.join([emailKey(r.email), phoneKey(r.phone)]);
-  for (const r of rows.orders) groups.join([emailKey(r.guest_email), phoneKey(r.guest_phone)]);
   for (const r of rows.registrations) groups.join([emailKey(r.email)]);
   for (const r of rows.emails) groups.join([emailKey(r.to_email)]);
   for (const r of rows.sms) groups.join([phoneKey(r.phone)]);
@@ -454,18 +451,6 @@ export async function build(): Promise<Map<string, Built>> {
     if (root) person(root).optedOut = true;
   }
 
-  for (const r of rows.orders) {
-    const root = groups.join([emailKey(r.guest_email), phoneKey(r.guest_phone)])
-      ?? (r.user_id ? byUser.get(r.user_id) ?? null : null);
-    add(root, toIso(r.created_at), {
-      type: 'order',
-      title: `Beställning · ${label(r.package_type)}`,
-      detail: r.bank ? `Bank: ${r.bank}` : undefined,
-      meta: r.status || undefined,
-    }, { name: r.guest_name, email: r.guest_email, phone: r.guest_phone });
-    if (root && r.guest_company?.trim()) person(root).company ||= r.guest_company.trim();
-  }
-
   for (const r of rows.files) {
     const root = r.contact_id ? byContact.get(r.contact_id) ?? null : null;
     add(root, r.created_at, {
@@ -476,8 +461,7 @@ export async function build(): Promise<Map<string, Built>> {
     });
   }
 
-  // Underlagen från bokföringsfliken. De tolkas inte vid uppladdningen, så
-  // statusen säger hur långt genomgången kommit — hanteras på /admin/underlag.
+  // Underlagen från bokföringsfliken och mejlade underlag
   for (const r of rows.underlag) {
     const byAccount = r.user_id ? byUser.get(r.user_id) ?? null : null;
     const root = byAccount ?? groups.join([emailKey(r.sender_email)]);
@@ -487,7 +471,6 @@ export async function build(): Promise<Map<string, Built>> {
         : r.source === 'admin' ? 'Underlag uppladdat av oss'
         : 'Underlag uppladdat',
       detail: r.file_name || undefined,
-      meta: r.status || undefined,
     }, byAccount ? undefined : { email: r.sender_email, alias: [emailKey(r.sender_email)] });
 
     const at = toIso(r.created_at);
@@ -496,12 +479,12 @@ export async function build(): Promise<Map<string, Built>> {
       inlagda: r.verifikationer_antal ?? 0,
       dubbletter: r.verifikationer_dubbletter ?? 0,
       fel: r.verifikationer_fel,
-      notering: r.transaktioner_notering,
+      notering: r.ai_beskrivning,
     } : null;
     const utlasta = r.transaktioner_utlasta_at ? {
       at: r.transaktioner_utlasta_at,
       antal: r.transaktioner_antal ?? 0,
-      notering: r.transaktioner_notering,
+      notering: r.ai_beskrivning,
       fel: r.transaktioner_fel,
     } : null;
 
@@ -510,13 +493,11 @@ export async function build(): Promise<Map<string, Built>> {
         id: r.id,
         fileName: r.file_name || 'Namnlös fil',
         source: r.source ?? 'app',
-        status: r.status ?? 'inkommet',
         at,
         mimeType: r.mime_type ?? null,
         varningar: r.varningar ?? [],
         verifikationer: imported,
         transaktioner: utlasta,
-        kontroll: r.kontroll_status ? { status: r.kontroll_status, saknas: r.kontroll_saknas ?? [], at: r.kontroll_at } : null,
         sortering: r.sortering ?? null,
         sorteringOrsak: r.sortering_orsak ?? null,
       });

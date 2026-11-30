@@ -1,18 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerClient } from '@/lib/supabase-server';
 import type { FlodesKund, FlodesUnderlag } from '@/lib/admin-types';
-import { definieraUnderlag } from '@/lib/underlag/definiera';
 import { lasUtTransaktioner } from '@/lib/transaktioner/import';
 import { importSieUnderlag } from '@/lib/sie/import';
 import { isSieFile } from '@/lib/sie/parse';
-import { kompletteraUnderlag } from '@/lib/transaktioner/komplettera';
-import { kollaDubbletter } from '@/lib/transaktioner/dublettkoll';
-import { kollaTillrackligt } from '@/lib/transaktioner/tillrackligt';
 import { skrivFragemejl } from '@/lib/transaktioner/fragemejl';
-import { konteraTransaktioner, valjKonto, type ValdKontering } from '@/lib/kontering/kontera';
+import { valjKonto, type ValdKontering } from '@/lib/kontering/kontera';
 import { byggKundbild } from '@/lib/kontering/kundbild';
-import { helhetskontroll } from '@/lib/kontering/helhet';
-import { ersattVerifikationer } from '@/lib/kontering/ersatt';
 import { rensaMomsdelar, tolkaOmvand } from '@/lib/kontering/momsdelar';
 import { bokforForfallna, slutligKontering, verifikationFran } from '@/lib/kontering/preliminar';
 import { slaUppKonto } from '@/lib/kontering/regelverk';
@@ -26,20 +20,11 @@ export const maxDuration = 300;
  * GET        → { kunder: FlodesKund[] }, kunderna med sina underlag, nyast först
  * GET ?id=   → { underlag: FlodesUnderlag }, allt som hänt med ett underlag
  * POST { id, steg } → kör ett steg på underlaget och svarar { underlag, ... } som GET ?id=
- *            steg: definiera | plocka-trans | plocka-verif | komplettera | dublett | tillrackligt | konteras | skapa-verif
+ *            steg: plocka-verif | skapa-verif
  *            | skriv-mejl (kundens samlade frågemejl nu, i stället för kl 18; med omkorning: true är det inget fel om inget finns att fråga om)
  *            | kundbild (bygger om kundbilden när den är inaktuell, alltid med tvinga: true; svarar { byggd })
- *            | helhet (helhetskontrollen av kundens alla konteringar; svarar { flaggade, samordna } —
- *            samordna är transaktionerna att kontera om med kontrollens instruktion, per underlag)
- *            (konteras med medBokforda: true konterar också bokförda och ersätter verifikationen
- *            när konteringen ändrats; svarar också { ersatt } — se `@/lib/kontering/ersatt`.
- *            Med bara: [transaktions-id] konteras bara de, t.ex. efter helhetskontrollen)
  *            (skapa-verif med val: { transaktionId, konto, momssats, momsdelar? } bokför en granskad för hand)
- *
- * Varje steg är ett eget anrop, så att vart och ett har hela tidsgränsen på
- * sig. "Skicka in i flödet" på sidan kör dem efter varandra. Konteringen tar
- * ungefär en minut per transaktion och görs några i taget: { steg: 'konteras',
- * fran } konterar dem som inte konterats sedan fran och svarar med kvar.
+ *            Övriga steg är ersatta av Flöde och svarar 410.
  *
  * Här hämtas bara fakta. Vilket steg i schemat de motsvarar avgörs på sidan,
  * där stegen finns.
@@ -61,8 +46,6 @@ const STEG = ['definiera', 'plocka-trans', 'plocka-verif', 'komplettera', 'duble
  * mail, kundbilden och bokföringen finns kvar.
  */
 const ERSATTA = new Set(['definiera', 'plocka-trans', 'komplettera', 'dublett', 'tillrackligt', 'konteras', 'helhet']);
-/** Transaktioner per konteringsanrop, alla samtidigt. Konteringen håller själv tidsgränsen, se TID_STOPP i kontera.ts. */
-const KONTERA_PER_ANROP = 4;
 
 export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => ({}));
@@ -72,28 +55,9 @@ export async function POST(request: NextRequest) {
   const supabase = createServerClient();
   const extra: Record<string, unknown> = {};
   try {
-    if (body.steg === 'definiera') extra.kategori = (await definieraUnderlag(supabase, body.id)).kategori;
-    if (body.steg === 'plocka-trans') {
-      // Felet i avläsningen skrivs på underlaget och syns i spåret
-      const res = await lasUtTransaktioner(supabase, body.id);
-      if (res.fel) throw new Error(res.fel);
-      extra.typ = res.typ;
-    }
     if (body.steg === 'plocka-verif') extra.typ = await plockaVerifikationer(supabase, body.id);
-    if (body.steg === 'komplettera') await kompletteraUnderlag(supabase, body.id);
-    if (body.steg === 'dublett') await kollaDubbletter(supabase, body.id);
-    if (body.steg === 'tillrackligt') await kollaTillrackligt(supabase, body.id);
     if (body.steg === 'skriv-mejl') await fragemejl(body.id, body.omkorning === true);
     if (body.steg === 'kundbild') extra.byggd = await byggKundbild(supabase, await kundensId(body.id), { tvinga: body.tvinga === true });
-    if (body.steg === 'konteras') {
-      const bara = Array.isArray(body.bara) ? body.bara.filter((x: unknown): x is string => typeof x === 'string') : undefined;
-      Object.assign(extra, await kontera(body.id, typeof body.fran === 'string' ? body.fran : new Date().toISOString(), body.medBokforda === true, bara));
-    }
-    if (body.steg === 'helhet') {
-      const h = await helhetskontroll(supabase, await kundensId(body.id));
-      extra.flaggade = h.flaggade;
-      extra.samordna = h.samordna;
-    }
     if (body.steg === 'skapa-verif') extra.bokforda = await skapaVerifikationer(body.id, body.val);
   } catch (e) {
     // Felet står på underlaget och syns i spåret, så underlaget skickas med ändå
@@ -126,7 +90,7 @@ async function plockaVerifikationer(supabase: ReturnType<typeof createServerClie
   return res.typ;
 }
 
-/** Kundkontot underlaget hör till. Kundbilden och helhetskontrollen gäller hela kunden. */
+/** Kundkontot underlaget hör till. Kundbilden gäller hela kunden. */
 async function kundensId(underlagId: string): Promise<string> {
   const { data: u } = await createServerClient().from('bokforing_underlag').select('user_id').eq('id', underlagId).maybeSingle();
   if (!u?.user_id) throw new Error('Underlaget hör inte till ett kundkonto');
@@ -140,54 +104,6 @@ async function fragemejl(underlagId: string, omkorning = false) {
   if (!u?.user_id) throw new Error('Underlaget hör inte till någon kund');
   // Vid omkörning efter en instruktion är det bra om inget finns kvar att fråga om
   if (!(await skrivFragemejl(supabase, u.user_id)) && !omkorning) throw new Error('Inget att fråga om — allt är redan frågat, eller inget saknas');
-}
-
-/**
- * Konterar nästa omgång av underlagets transaktioner med båda modellerna och
- * sparar konteringarna — preliminärt. Gröna, båda modellerna säkra och överens
- * om konto och moms, blir verifikationer om 14 dagar; resten väntar på Granska.
- * Dubbletter och de som saknar uppgifter konteras inte. Svarar med hur många
- * som är kvar.
- *
- * Med medBokforda konteras också de bokförda, och deras verifikationer
- * ersätts när konteringen ändrats. När inget är kvar tas verifikationerna
- * bort från dem som dublettkollen nu säger är dubbletter.
- */
-async function kontera(underlagId: string, fran: string, medBokforda = false, bara?: string[]): Promise<{ kvar: number; ersatt?: Awaited<ReturnType<typeof ersattVerifikationer>> }> {
-  const supabase = createServerClient();
-  const { data: u } = await supabase.from('bokforing_underlag').select('user_id').eq('id', underlagId).maybeSingle();
-  if (!u?.user_id) throw new Error('Underlaget hör inte till ett kundkonto — det går inte att kontera');
-
-  const { data: trans, error } = await supabase.from('transaktioner')
-    .select('id, belopp, dublett_av, dublett_orsak, tillrackligt').eq('underlag_id', underlagId).order('radnr');
-  if (error) throw new Error(error.message);
-  const ids = (trans ?? []).map((t) => t.id);
-  if (!ids.length) throw new Error('Underlaget har inga transaktioner att kontera');
-  const [{ data: k }, { data: v }] = await Promise.all([
-    supabase.from('konteringar').select('transaktion_id, created_at').in('transaktion_id', ids),
-    supabase.from('verifikationer').select('transaktion_id').in('transaktion_id', ids),
-  ]);
-  const bokforda = new Set((v ?? []).map((x) => x.transaktion_id));
-  const konteradSedan = new Set((k ?? []).filter((x) => x.created_at >= fran).map((x) => x.transaktion_id));
-
-  const att = (trans ?? []).filter((t) => !t.dublett_av && !t.dublett_orsak && Number(t.belopp) > 0
-    && (t.tillrackligt as { status?: string } | null)?.status !== 'saknar' && (medBokforda || !bokforda.has(t.id))
-    && (!bara || bara.includes(t.id)));
-  const kvar = att.filter((t) => !konteradSedan.has(t.id));
-  if (!kvar.length) {
-    const dubletter = (trans ?? []).filter((t) => (t.dublett_av || t.dublett_orsak) && bokforda.has(t.id)).map((t) => t.id);
-    return medBokforda && dubletter.length ? { kvar: 0, ersatt: await ersattVerifikationer(supabase, u.user_id, dubletter) } : { kvar: 0 };
-  }
-
-  const omgang = kvar.slice(0, KONTERA_PER_ANROP).map((t) => t.id);
-  const utfall = await konteraTransaktioner(supabase, u.user_id, omgang, { medBokforda });
-  const fel = utfall.filter((x) => x.fel);
-  // Går ingen i omgången att kontera stannar körningen här — annars försöker
-  // sidan med samma transaktioner igen och igen
-  if (fel.length === omgang.length) throw new Error(fel.map((x) => x.fel).join('; '));
-  const bokfordaNu = omgang.filter((id) => bokforda.has(id) && !fel.some((x) => x.transaktionId === id));
-  const ersatt = bokfordaNu.length ? await ersattVerifikationer(supabase, u.user_id, bokfordaNu) : undefined;
-  return { kvar: kvar.length - omgang.length + fel.length, ersatt };
 }
 
 /**
@@ -259,14 +175,14 @@ async function ettUnderlag(id: string): Promise<FlodesUnderlag> {
   const supabase = createServerClient();
   const { data: u, error } = await supabase
     .from('bokforing_underlag')
-    .select('id, user_id, sender_email, file_name, created_at, source, sortering, sortering_orsak, definition, definierad_at, definition_fel, del_av, sidor_saknas,kontroll_status, kontroll_saknas, kontroll_at, transaktioner_utlasta_at, transaktioner_antal, transaktioner_fel, kompletterad_at, komplettering_fel, dublettkollad_at, dublettkoll_fel, tillrackligt_at, tillrackligt_fel, verifikationer_inlagda_at, verifikationer_antal, verifikationer_dubbletter, verifikationer_fel')
+    .select('id, user_id, sender_email, file_name, created_at, source, sortering, sortering_orsak, definition, definierad_at, definition_fel, del_av, sidor_saknas, transaktioner_utlasta_at, transaktioner_antal, transaktioner_fel, verifikationer_inlagda_at, verifikationer_antal, verifikationer_dubbletter, verifikationer_fel')
     .eq('id', id)
     .maybeSingle();
   if (error) throw new Error(error.message);
   if (!u) throw new Error('Underlaget finns inte');
 
   const [trans, verif, profil, bild] = await Promise.all([
-    supabase.from('transaktioner').select('id, datum, beskrivning, motpart, belopp, moms, valuta, riktning, vat_nummer, anteckning, detaljer, uppgifter, komplettering, dublettkoll, dublett_av, tillrackligt, fraga_utkast_id, vald_kontering, preliminar_at').eq('underlag_id', id).order('radnr'),
+    supabase.from('transaktioner').select('id, datum, beskrivning, motpart, belopp, moms, valuta, riktning, vat_nummer, anteckning, detaljer, uppgifter, dublettkoll, dublett_av, tillrackligt, fraga_utkast_id, byrans_kontering, konterad_at').eq('underlag_id', id).order('radnr'),
     supabase.from('verifikationer').select('id, transaktion_id, serie, nummer, datum, signatur, verifikation_rader(radnr, konto, kontonamn, belopp, borttagen)').eq('underlag_id', id),
     u.user_id ? supabase.from('profiles').select('email').eq('id', u.user_id).maybeSingle() : Promise.resolve({ data: null, error: null }),
     u.user_id ? supabase.from('kundbilder').select('text, byggd_at, antal_transaktioner, fel, helhet, helhet_at, helhet_fel').eq('user_id', u.user_id).maybeSingle() : Promise.resolve({ data: null, error: null }),
@@ -330,11 +246,7 @@ async function ettUnderlag(id: string): Promise<FlodesUnderlag> {
     definieradAt: u.definierad_at ?? null,
     definitionFel: u.definition_fel ?? null,
     sidor,
-    kontroll: u.kontroll_status ? { status: u.kontroll_status, saknas: u.kontroll_saknas ?? [], at: u.kontroll_at } : null,
     utlasning: u.transaktioner_utlasta_at ? { at: u.transaktioner_utlasta_at, antal: u.transaktioner_antal ?? 0, fel: u.transaktioner_fel } : null,
-    komplettering: u.kompletterad_at ? { at: u.kompletterad_at, fel: u.komplettering_fel } : null,
-    dublettkoll: u.dublettkollad_at ? { at: u.dublettkollad_at, fel: u.dublettkoll_fel } : null,
-    tillrackligt: u.tillrackligt_at ? { at: u.tillrackligt_at, fel: u.tillrackligt_fel } : null,
     mejl: utkast ? {
       id: utkast.id, status: utkast.status, till: utkast.till_email, amne: utkast.amne,
       text: utkast.text, at: utkast.created_at, skickat: utkast.sent_at,
@@ -349,12 +261,12 @@ async function ettUnderlag(id: string): Promise<FlodesUnderlag> {
     transaktioner: (trans.data ?? []).map((t) => {
       const k = (konteringar ?? []).filter((x) => x.transaktion_id === t.id);
       // Samma regel som när den blir verifikation: byråns val, eller båda modellerna gröna och överens
-      const vald = t.vald_kontering as ValdKontering | null;
+      const vald = t.byrans_kontering as ValdKontering | null;
       const slutlig = slutligKontering(vald, k);
       const gron = !!slutlig;
       return {
         vald: vald ? { konto: vald.konto, momssats: Number(vald.momssats) || 0, momsdelar: rensaMomsdelar(vald.momsdelar), omvand: tolkaOmvand(vald.omvand) } : null,
-        verifikationFran: slutlig && !bokforda.has(t.id) ? verifikationFran(t.preliminar_at) : null,
+        verifikationFran: slutlig && !bokforda.has(t.id) ? verifikationFran(t.konterad_at) : null,
         id: t.id,
         datum: t.datum,
         beskrivning: t.beskrivning ?? '',
@@ -367,7 +279,6 @@ async function ettUnderlag(id: string): Promise<FlodesUnderlag> {
         anteckning: t.anteckning ?? '',
         detaljer: t.detaljer ?? '',
         uppgifter: t.uppgifter ?? null,
-        komplettering: t.komplettering ?? null,
         dublettkoll: t.dublettkoll ?? null,
         dublettAv: t.dublett_av ?? null,
         tillrackligt: t.tillrackligt ?? null,

@@ -583,11 +583,9 @@ async function planDeletion(persons: Built[]): Promise<DeletePlan> {
   const links = await pick('pending_registrations', 'id, email', (r) => mine(r.email, null));
   const sms = await pick('sms_messages', 'id, phone, user_id',
     (r) => mine(null, r.phone) || (!!r.user_id && profiles.includes(r.user_id)));
-  const orders = await pick('orders', 'id, guest_email, guest_phone, user_id',
-    (r) => mine(r.guest_email, r.guest_phone) || (!!r.user_id && profiles.includes(r.user_id)));
   const customers = await idsWhere('kunder', 'user_id', profiles);
 
-  // Ordningen är inte kosmetisk: fakturor pekar på kunder, filer på ordrar och
+  // Ordningen är inte kosmetisk: fakturor pekar på kunder och
   // nästan allt på profiles. Flyttar man en rad hit upp fallerar raderingen.
   const steps: DeleteStep[] = [
     { table: 'contact_files', column: 'contact_id', values: contacts },
@@ -597,11 +595,7 @@ async function planDeletion(persons: Built[]): Promise<DeletePlan> {
     { table: 'email_log', column: 'id', values: mails },
     { table: 'mail_messages', column: 'customer_email', values: emails },
     { table: 'sms_messages', column: 'id', values: sms },
-    { table: 'files', column: 'order_id', values: orders },
-    { table: 'files', column: 'user_id', values: profiles },
-    { table: 'user_accounting_documents', column: 'order_id', values: orders },
     { table: 'user_accounting_documents', column: 'user_id', values: profiles },
-    { table: 'orders', column: 'id', values: orders },
     { table: 'fakturor', column: 'user_id', values: profiles },
     { table: 'fakturor', column: 'kund_id', values: customers },
     { table: 'kunder', column: 'user_id', values: profiles },
@@ -615,10 +609,6 @@ async function planDeletion(persons: Built[]): Promise<DeletePlan> {
     { table: 'transaktioner', column: 'customer_email', values: emails },
     { table: 'bokforing_underlag', column: 'user_id', values: profiles },
     { table: 'bokforing_underlag', column: 'sender_email', values: emails },
-    { table: 'manual_transactions', column: 'user_id', values: profiles },
-    { table: 'manual_transactions', column: 'guest_email', values: emails },
-    { table: 'parsed_transactions', column: 'user_id', values: profiles },
-    { table: 'parsed_transactions', column: 'guest_email', values: emails },
     { table: 'funnel_events', column: 'user_id', values: profiles },
     { table: 'sie_files', column: 'kund_id', values: profiles },
     { table: 'email_threads', column: 'user_id', values: profiles },

@@ -45,7 +45,7 @@ export interface Arsrad {
   beskrivning: string | null;
   kalla: string;
   underlag_id: string | null;
-  vald_kontering: ValdKontering | null;
+  byrans_kontering: ValdKontering | null;
   bank_konto_hash?: string | null;
   bank_transaktion_id?: string | null;
 }
@@ -78,7 +78,7 @@ export async function hamtaArslista(
   const rader: Arsrad[] = [];
   for (let fran = 0; rader.length < MAX_RADER; fran += 1000) {
     const { data, error } = await supabase.from('transaktioner')
-      .select('id, datum, riktning, belopp, moms, valuta, motpart, beskrivning, kalla, underlag_id, vald_kontering, bank_konto_hash, bank_transaktion_id')
+      .select('id, datum, riktning, belopp, moms, valuta, motpart, beskrivning, kalla, underlag_id, byrans_kontering, bank_konto_hash, bank_transaktion_id')
       .eq('user_id', userId).is('dublett_av', null)
       .order('datum', { ascending: false, nullsFirst: false }).order('id')
       .range(fran, fran + 999);
@@ -108,7 +108,7 @@ export async function hamtaArslista(
   const text = lista.map((r, i) => {
     const vald = utanKontoFor.has(r.id) ? ''
       : konton.has(r.id) ? ` → ${konton.get(r.id)}`
-      : r.vald_kontering?.konto ? ` · byrån valde ${r.vald_kontering.konto} ${slaUppKonto(r.vald_kontering.konto)?.namn ?? ''}`.trimEnd() : '';
+      : r.byrans_kontering?.konto ? ` · byrån valde ${r.byrans_kontering.konto} ${slaUppKonto(r.byrans_kontering.konto)?.namn ?? ''}`.trimEnd() : '';
     const kalla = r.kalla === 'bank' ? 'bankrad' : r.kalla === 'woocommerce' ? 'webbutik' : filnamn.get(r.underlag_id ?? '') ?? 'fil';
     const betalning = betalningText(r, betalningar, nummer, bankNummer);
     return `K${i + 1} ${r.datum ?? 'okänt datum'} ${r.riktning === 'in' ? 'IN ' : 'UT '} ${Number(r.belopp)} ${r.valuta || 'SEK'} · ${r.motpart || '—'} · ${(r.beskrivning ?? '').slice(0, 80)} · ${kalla.slice(0, 40)}${betalning ? ` · ${betalning}` : ''}${vald}`;
@@ -305,7 +305,7 @@ async function kontonFor(supabase: SupabaseClient, ids: string[]): Promise<Map<s
   for (let i = 0; i < ids.length; i += 200) {
     const del = ids.slice(i, i + 200);
     const [t, k, v] = await Promise.all([
-      supabase.from('transaktioner').select('id, vald_kontering').in('id', del),
+      supabase.from('transaktioner').select('id, byrans_kontering').in('id', del),
       supabase.from('konteringar').select('transaktion_id, konto, momssats, momsdelar, omdome').in('transaktion_id', del),
       supabase.from('verifikationer').select('transaktion_id, verifikation_rader(konto, borttagen)').in('transaktion_id', del),
     ]);
@@ -316,7 +316,7 @@ async function kontonFor(supabase: SupabaseClient, ids: string[]): Promise<Map<s
       if (x.transaktion_id && konton.length) ut.set(x.transaktion_id, `${kontonamn(konton)} (bokförd)`);
     }
     for (const x of t.data ?? []) {
-      const vald = x.vald_kontering as ValdKontering | null;
+      const vald = x.byrans_kontering as ValdKontering | null;
       if (ut.has(x.id) || !vald?.konto) continue;
       const delar = rensaMomsdelar(vald.momsdelar);
       ut.set(x.id, `${kontonamn(delar ? [...new Set(delar.map((d) => d.konto ?? vald.konto))] : [vald.konto])} (byrån valde)`);

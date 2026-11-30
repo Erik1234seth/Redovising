@@ -152,7 +152,7 @@ export async function gamlaKonteringar(supabase: SupabaseClient, underlagIds: st
   const ut = new Map<string, GammalTransaktion[]>();
   if (!underlagIds.length) return ut;
   const { data: tx } = await supabase.from('transaktioner')
-    .select('id, underlag_id, radnr, datum, belopp, valuta, riktning, motpart, beskrivning, dublett_av, vald_kontering')
+    .select('id, underlag_id, radnr, datum, belopp, valuta, riktning, motpart, beskrivning, dublett_av, byrans_kontering')
     .in('underlag_id', underlagIds).order('radnr');
   const ids = (tx ?? []).map((t) => t.id as string);
   const [{ data: forslag }, { data: verif }] = ids.length
@@ -174,7 +174,7 @@ export async function gamlaKonteringar(supabase: SupabaseClient, underlagIds: st
       beskrivning: t.beskrivning,
       dublett: !!t.dublett_av,
       forslag: (forslag ?? []).filter((k) => k.transaktion_id === t.id).map((k) => ({ modell: k.modell, konto: k.konto, momssats: k.momssats, omdome: k.omdome })),
-      vald: (t.vald_kontering as { konto?: string } | null)?.konto ?? null,
+      vald: (t.byrans_kontering as { konto?: string } | null)?.konto ?? null,
       bokfort: [...new Set(bokfort)],
     };
     ut.set(t.underlag_id, [...(ut.get(t.underlag_id) ?? []), rad]);
@@ -229,7 +229,6 @@ async function provaTransaktion(
     detaljer: null,
     vat_nummer: bas.vat_nummer || null,
     uppgifter,
-    komplettering: null,
     // En tveksam dubblett flaggas av konteringen själv
     dublettkoll: s.dublett.status === 'tveksam' ? { status: 'tveksam', motivering: s.dublett.motivering, avFil: s.dublett.ref || null } : null,
     tillrackligt: null,

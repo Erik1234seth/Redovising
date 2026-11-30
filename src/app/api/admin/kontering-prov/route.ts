@@ -90,7 +90,7 @@ async function gamlaFlodet(supabase: SupabaseClient, userId: string): Promise<Ga
   const tx: Record<string, unknown>[] = [];
   for (let from = 0; ; from += 1000) {
     const { data, error } = await supabase.from('transaktioner')
-      .select('id, underlag_id, datum, beskrivning, motpart, belopp, moms, valuta, riktning, dublett_av, vald_kontering')
+      .select('id, underlag_id, datum, beskrivning, motpart, belopp, moms, valuta, riktning, dublett_av, byrans_kontering')
       .eq('user_id', userId).not('underlag_id', 'is', null)
       .order('datum', { ascending: false }).order('id').range(from, from + 999);
     if (error) throw new Error(error.message);
@@ -133,7 +133,7 @@ async function gamlaFlodet(supabase: SupabaseClient, userId: string): Promise<Ga
     riktning: t.riktning === 'in' ? 'in' : 'ut',
     dublett: !!t.dublett_av,
     forslag: forslag.get(t.id as string) ?? [],
-    vald: (t.vald_kontering as { konto?: string } | null)?.konto ?? null,
+    vald: (t.byrans_kontering as { konto?: string } | null)?.konto ?? null,
     bokfort: [...(bokfort.get(t.id as string) ?? [])],
   }));
 }
@@ -270,14 +270,14 @@ export async function POST(request: NextRequest) {
  * Inget läses eller bokförs. Svarar med det de hade förut, för Ångra.
  */
 async function markeraHanterade(supabase: SupabaseClient, userId: string, ids: string[]) {
-  const { data, error } = await supabase.from('bokforing_underlag').select('id, flode_at, transaktioner_notering').eq('user_id', userId).in('id', ids);
+  const { data, error } = await supabase.from('bokforing_underlag').select('id, flode_at, ai_beskrivning').eq('user_id', userId).in('id', ids);
   if (error) throw new Error(error.message);
   const nu = new Date().toISOString();
   for (const u of data ?? []) {
     const { error: uFel } = await supabase.from('bokforing_underlag').update({
       flode_at: nu,
       // En fil som aldrig lästs får en notering om varför den inte har några transaktioner
-      ...(u.transaktioner_notering ? {} : { transaktioner_notering: 'Markerad som körd av byrån, utan att läsas' }),
+      ...(u.ai_beskrivning ? {} : { ai_beskrivning: 'Markerad som körd av byrån, utan att läsas' }),
     }).eq('id', u.id);
     if (uFel) throw new Error(uFel.message);
   }

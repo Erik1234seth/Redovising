@@ -114,7 +114,7 @@ export async function osakraAttFraga(supabase: SupabaseClient, userId: string): 
 
   const { data, error } = await supabase.from('transaktioner')
     .select('id, user_id, underlag_id, datum, beskrivning, motpart, belopp, valuta, riktning, tillrackligt, fraga_utkast_id')
-    .eq('user_id', userId).in('id', [...motivering.keys()]).is('dublett_av', null).is('vald_kontering', null)
+    .eq('user_id', userId).in('id', [...motivering.keys()]).is('dublett_av', null).is('byrans_kontering', null)
     .order('datum', { ascending: true });
   if (error) throw new Error(error.message);
   let rader = (data ?? []) as Rad[];

@@ -328,7 +328,8 @@ export async function redigeraProv(
   if (uFel) throw new Error(`Kunde inte spara ändringen: ${uFel.message}`);
 
   // Bokförs direkt med byråns val; en tidigare verifikation byts ut
-  await valjKonto(supabase, userId, t.transaktionId, konto, momssats, undefined, momsdelar, omvand);
+  // Betalkontot Flöde angett (t.ex. 2017 betalt privat) följer med
+  await valjKonto(supabase, userId, t.transaktionId, konto, momssats, k?.motkonto ?? undefined, momsdelar, omvand);
 
   // Körningen visar det som nu är bokfört
   const [{ data: ny }, { data: ver }] = await Promise.all([

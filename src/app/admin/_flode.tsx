@@ -80,6 +80,8 @@ interface Tx {
   kontering: {
     konto: string | null;
     kontonamn: string;
+    /** Betalkontot när just den här betalningen gått en annan väg än kunden brukar. */
+    motkonto?: string | null;
     momssats: number | null;
     momsdelar: Momsdel[] | null;
     omvand: Omvand | null;
@@ -251,6 +253,9 @@ const dagar = (d: string) => Math.floor((Date.now() - new Date(d).getTime()) / 8
 
 /** En fil under Utan transaktioner: ett underlag som inte gav några transaktioner, eller som inte kördes. */
 interface OvrigFil { id: string; namn: string; typ: string; orsak: string; varning: boolean; ny?: boolean; /** Falskt när AI:n inte kan läsa filen — då är Kör om meningslöst. */ kanKoras?: boolean }
+
+/** Betalkontot Flöde valt för en enskild betalning, i ord. */
+const MOTKONTO_TEXT: Record<string, string> = { '1930': 'Betalt från företagskontot', '2013': 'Till privat konto', '2017': 'Betalt privat', '2890': 'Betalt med kreditkort' };
 
 const arKopplad = (t: Tx) => !!t.kopplad?.startsWith('Kopplad');
 /** Klar: grön, godkänd, ändrad av byrån, eller kopplad till det som redan fanns. */
@@ -1528,6 +1533,7 @@ function TxDetaljer({ post: p, onAngra, onGodkann, sparar }: { post: Post; onAng
             <div className="flex flex-wrap items-center gap-2 mb-1">
               <KontoLank konto={k.konto} className="font-medium text-slate-800">{k.konto} {k.kontonamn}</KontoLank>
               <span className="text-slate-500">{momsText(k.momssats, k.momsdelar, k.omvand)}</span>
+              {k.motkonto && <span className="text-xs rounded-full bg-violet-50 text-violet-700 px-2 py-0.5">{MOTKONTO_TEXT[k.motkonto] ?? 'Betalt'} ({k.motkonto})</span>}
             </div>
           )}
           {t.verifikation ? (

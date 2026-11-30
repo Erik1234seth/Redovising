@@ -302,7 +302,7 @@ async function skrivFil(
   if (f.delAv) {
     const huvud = perFil.get(f.delAv);
     if (!huvud) return 'Sidan pekar på en fil som inte fanns i körningen — inget skrevs.';
-    await uppdatera(supabase, u.id, { ...tom, del_av: huvud.underlagId, transaktioner_notering: `Sida i ${huvud.namn}` });
+    await uppdatera(supabase, u.id, { ...tom, del_av: huvud.underlagId, ai_beskrivning: `Sida i ${huvud.namn}` });
     return `Sida i ${huvud.namn}.`;
   }
 
@@ -311,10 +311,10 @@ async function skrivFil(
   if (f.sort !== 'underlag' && f.sort !== 'komplement') {
     const vad = f.vad || 'Inget underlag för bokföringen';
     if (handsorterad) {
-      await uppdatera(supabase, u.id, { ...tom, del_av: null, transaktioner_notering: vad, transaktioner_fel: `AI:n hittade inga transaktioner — den tror att filen är ${vad}` });
+      await uppdatera(supabase, u.id, { ...tom, del_av: null, ai_beskrivning: vad, transaktioner_fel: `AI:n hittade inga transaktioner — den tror att filen är ${vad}` });
       return `Ligger bland underlagen för hand, men AI:n tror att det är ${vad.toLowerCase()} — inga transaktioner.`;
     }
-    await uppdatera(supabase, u.id, { ...tom, del_av: null, sortering: 'ovrigt', sortering_orsak: vad, sortering_at: nu, transaktioner_notering: vad });
+    await uppdatera(supabase, u.id, { ...tom, del_av: null, sortering: 'ovrigt', sortering_orsak: vad, sortering_at: nu, ai_beskrivning: vad });
     return `Sorterad till övriga filer (${vad}).`;
   }
 
@@ -362,7 +362,7 @@ async function skrivFil(
     ...(handsorterad ? {} : { sortering: 'underlag', sortering_orsak: f.sort === 'komplement' ? 'Komplement (Flöde)' : 'Läst av Flöde', sortering_at: nu }),
     del_av: null,
     transaktioner_antal: rows.length,
-    transaktioner_notering: f.vad || null,
+    ai_beskrivning: f.vad || null,
     // Ett komplement behöver inte ha egna transaktioner
     transaktioner_fel: rows.length || kopplade || okopplade.length || f.sort === 'komplement' ? null : 'AI:n hittade inga transaktioner i filen',
   });
@@ -405,7 +405,7 @@ function transaktionsrad(t: ResultatTransaktion, id: string, u: UnderlagRad, ema
     // Pending: det som saknas och de preliminära kontona följer med när den konteras om (@/lib/kontering/pending)
     tillrackligt: { status: saknas.length ? 'saknar' : 'tillrackligt', saknas, antaganden: t.antaganden, modell, preliminara: saknas.length ? t.preliminara ?? [] : [] },
     fraga_utkast_id: saknas.length ? fragad : null,
-    preliminar_at: t.kontering ? nu : null,
+    konterad_at: t.kontering ? nu : null,
   };
 }
 
@@ -424,7 +424,7 @@ export async function godkannTransaktion(supabase: SupabaseClient, userId: strin
   if (!godkand) {
     const { error: vFel } = await supabase.from('verifikationer').delete().eq('transaktion_id', t.transaktionId).eq('user_id', userId).eq('kalla', 'ai');
     if (vFel) throw new Error(`Kunde inte ta bort verifikationen: ${vFel.message}`);
-    const { error } = await supabase.from('transaktioner').update({ vald_kontering: null, preliminar_at: DAGS() }).eq('id', t.transaktionId).eq('user_id', userId);
+    const { error } = await supabase.from('transaktioner').update({ byrans_kontering: null, konterad_at: DAGS() }).eq('id', t.transaktionId).eq('user_id', userId);
     if (error) throw new Error(`Kunde inte ångra: ${error.message}`);
     return;
   }

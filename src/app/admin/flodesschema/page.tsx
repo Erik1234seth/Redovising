@@ -128,7 +128,7 @@ const STEG: Steg[] = [
   { id: 'helhet', klar: true, namn: 'Helhetskontroll', typ: 'ai', rad: 6, kol: 10, beskrivning: 'När transaktionerna är konterade läser Claude Opus 5.5 alla kundens konteringar tillsammans och letar efter det man inte ser en transaktion åt gången: samma motpart på olika konton, privata mönster, moms som inte går ihop, återkommande poster som saknas eller dubblerats. Ett troligt fel på en transaktion som inte är bokförd — fel konto, fel moms, en trolig dubblett — gör den gul, och den går till Granska. Har likadana köp konterats olika och kundens egna transaktioner visar vilken linje som gäller, skriver kontrollen en instruktion till de avvikande raderna, och de konteras om av båda modellerna med den — överens blir de gröna. Principfrågor utan tydlig linje, och sådant som gäller kunden i stort, blir anteckningar till byrån.', finns: 'src/lib/kontering/helhet.ts. Körs efter konteringen när man följer ett underlag här. Sammanfattningen sparas i kundbilder.helhet.' },
   { id: 'val-resultat', namn: 'Grönt?', typ: 'val', rad: 5, kol: 11 },
   { id: 'granska', namn: 'Granska', typ: 'manuell', rad: 7, kol: 11, beskrivning: 'Det AI:n inte är överens om eller osäker på granskar vi själva.', finns: 'Rätta kontering i fliken Kontering' },
-  { id: 'preliminar', klar: true, namn: 'Preliminär i 14 dagar', typ: 'vanta', rad: 5, kol: 12, beskrivning: 'Konteringen är preliminär och går att ändra fritt: kontera om, välja ett annat konto, rätta beloppet — eller läsa om underlaget när en sida till kommer in. Varje ändring startar om de 14 dagarna. Sedan blir den verifikation av sig själv.', finns: 'transaktioner.preliminar_at och vald_kontering (src/lib/kontering/preliminar.ts). Bokför nu hoppar över väntan för ett underlag.' },
+  { id: 'preliminar', klar: true, namn: 'Preliminär i 14 dagar', typ: 'vanta', rad: 5, kol: 12, beskrivning: 'Konteringen är preliminär och går att ändra fritt: kontera om, välja ett annat konto, rätta beloppet — eller läsa om underlaget när en sida till kommer in. Varje ändring startar om de 14 dagarna. Sedan blir den verifikation av sig själv.', finns: 'transaktioner.konterad_at och byrans_kontering (src/lib/kontering/preliminar.ts). Bokför nu hoppar över väntan för ett underlag.' },
   { id: 'skapa-verif', klar: true, namn: 'Skapa verifikationer / lägg in i databas', typ: 'system', rad: 5, kol: 13, beskrivning: 'Varje godkänd transaktion blir en verifikation i databasen: kostnads- eller intäktskontot, momsen och betalkontot (1930 företagskonto, 2013/2017 privat) enligt Kundkontext. Konteringen är preliminär i 14 dagar efter senaste ändringen och går att ändra fritt till dess. Sedan bokförs gröna med kontot båda modellerna valt, signerade AI, och granskade på kontot man valt, signerade Erik.', finns: 'Verifikationer i serie AI, kopplade till transaktionen och underlaget. Skapas av ett cron-jobb varje morgon, eller direkt med Bokför nu när man följer ett underlag här.' },
   { id: 'huvudbok', klar: true, namn: 'Uppdatera verifikationslista / huvudbok', typ: 'system', rad: 5, kol: 14, beskrivning: 'Verifikationerna hamnar i huvudboken på det räkenskapsår deras datum hör till — ett underlag från förra året läggs in på förra året av sig självt.', finns: 'Fliken Huvudbok i personvyn: per konto med ingående balans, rader och utgående balans, per räkenskapsår. Går att ladda ner som Excel.' },
 
@@ -471,48 +471,26 @@ function foljUnderlag(u: FlodesUnderlag): Spar {
   if (u.utlasning.fel) { satt('plocka-trans', 'fel', u.utlasning.fel); return { steg, pilar }; }
   satt('plocka-trans', 'klar', `${u.utlasning.antal} transaktioner utlästa ${kort(u.utlasning.at)}`);
   ga('plocka-trans', 'komplettera');
-  const harKonterats = u.transaktioner.some((t) => t.kontering !== 'ingen');
-  if (u.komplettering?.fel) {
-    satt('komplettera', 'fel', u.komplettering.fel);
-    if (!harKonterats) return { steg, pilar };
-  } else if (!u.komplettering) {
-    // Äldre underlag konterades innan steget fanns — då fortsätter spåret
-    if (!harKonterats) { satt('komplettera', 'har', 'Inte kompletterat än'); return { steg, pilar }; }
-    satt('komplettera', 'oppen', 'Konterades utan komplettering');
-  } else {
-    const medHistorik = u.transaktioner.filter((t) => t.komplettering && (t.komplettering.kundensHistorik.length || t.komplettering.andraKunder.length)).length;
-    const medMejl = u.transaktioner.filter((t) => t.komplettering?.mejl).length;
-    satt('komplettera', 'klar', `${medHistorik} av ${u.transaktioner.length} med historik, ${medMejl} med mejl ${kort(u.komplettering.at)}`);
-  }
-  ga('komplettera', 'val-dublett');
-  const dubletter = u.transaktioner.filter((t) => t.dublettkoll?.status === 'dublett').length;
-  const tveksamma = u.transaktioner.filter((t) => t.dublettkoll?.status === 'tveksam').length;
-  if (u.dublettkoll?.fel) {
-    satt('val-dublett', 'fel', u.dublettkoll.fel);
-    if (!harKonterats) return { steg, pilar };
-  } else if (!u.dublettkoll) {
-    if (!harKonterats) { satt('val-dublett', 'har', 'Inte kollat än'); return { steg, pilar }; }
-    satt('val-dublett', 'oppen', 'Konterades utan dublettkoll');
-  } else {
-    const delar = [`${dubletter} dubletter`, `${tveksamma} tveksamma`, `${u.transaktioner.length - dubletter - tveksamma} unika`];
-    satt('val-dublett', tveksamma ? 'oppen' : 'klar', `${delar.join(', ')} ${kort(u.dublettkoll.at)}`);
-    if (dubletter) {
-      ga('val-dublett', 'radera');
-      satt('radera', 'klar', `${dubletter} ${dubletter === 1 ? 'transaktion markerad' : 'transaktioner markerade'} som dubblett och bokförs inte`);
-    }
-    // Är allt dubletter tar vägen slut här
-    if (dubletter === u.transaktioner.length) return { steg, pilar };
-  }
-  ga('val-dublett', 'val-tillrackligt');
-
   const T = u.transaktioner;
   const konterade = T.filter((t) => t.kontering !== 'ingen');
+  // Komplettera, Dublettcheck och Tillräckligt? görs sedan 2026-11-07 av Flöde,
+  // i samma anrop som konteringen — det som syns är vad Flöde sparade per transaktion
+  if (konterade.length === 0) { satt('komplettera', 'har', 'Inte kört i Flöde än'); return { steg, pilar }; }
+  satt('komplettera', 'klar', 'Görs av Flöde tillsammans med konteringen');
+  ga('komplettera', 'val-dublett');
+  const dubletter = T.filter((t) => t.dublettkoll?.status === 'dublett').length;
+  const tveksamma = T.filter((t) => t.dublettkoll?.status === 'tveksam').length;
+  satt('val-dublett', tveksamma ? 'oppen' : 'klar', `${dubletter} dubletter, ${tveksamma} tveksamma, ${T.length - dubletter - tveksamma} unika`);
+  if (dubletter) {
+    ga('val-dublett', 'radera');
+    satt('radera', 'klar', `${dubletter} ${dubletter === 1 ? 'transaktion markerad' : 'transaktioner markerade'} som dubblett och bokförs inte`);
+  }
+  // Är allt dubletter tar vägen slut här
+  if (dubletter === T.length) return { steg, pilar };
+  ga('val-dublett', 'val-tillrackligt');
 
   const saknar = T.filter((t) => t.tillrackligt?.status === 'saknar');
-  if (u.tillrackligt?.fel) {
-    satt('val-tillrackligt', 'fel', u.tillrackligt.fel);
-    if (konterade.length === 0) return { steg, pilar };
-  } else if (u.tillrackligt && saknar.length) {
+  if (saknar.length) {
     const vad = [...new Set(saknar.flatMap((t) => t.tillrackligt!.saknas.map((s) => s.vad)))].join(', ');
     satt('val-tillrackligt', 'klar', `Ej tillräckligt: ${saknar.length} av ${T.length} saknar ${vad}`);
     ga('val-tillrackligt', 'skriv-mejl');
@@ -523,25 +501,8 @@ function foljUnderlag(u: FlodesUnderlag): Spar {
       ga('skriv-mejl', 'kund-svarar-1');
       satt('kund-svarar-1', 'har', 'Väntar på kundens svar');
     } else satt('skriv-mejl', 'har', `Utkast i inkorgen till ${utkast.till} — inte skickat än`);
-    if (konterade.length === 0) return { steg, pilar };
-  } else if (u.tillrackligt) {
-    satt('val-tillrackligt', 'klar', `Tillräckligt — alla ${T.filter((t) => t.tillrackligt).length} har det som behövs ${kort(u.tillrackligt.at)}`);
-  } else if (u.kontroll?.status === 'fel') {
-    satt('val-tillrackligt', 'fel', 'Underlagskontrollen gick inte att köra');
-  } else if (u.kontroll?.status === 'saknar') {
-    const vad = u.kontroll.saknas.map((s) => s.vad).filter(Boolean).join(', ');
-    satt('val-tillrackligt', 'klar', 'Ej tillräckligt');
-    ga('val-tillrackligt', 'skriv-mejl');
-    satt('skriv-mejl', 'klar', vad ? `Frågade efter: ${vad}` : 'Kunden har fått frågor');
-    ga('skriv-mejl', 'kund-svarar-1');
-    // Är inget konterat än står underlaget och väntar på svaret
-    if (konterade.length === 0) { satt('kund-svarar-1', 'har', 'Väntar på kundens svar'); return { steg, pilar }; }
-    satt('kund-svarar-1', 'klar', 'Kunden har svarat');
-  } else if (u.kontroll) {
-    satt('val-tillrackligt', 'klar', 'Underlaget är komplett enligt mejlkontrollen');
   } else {
-    if (konterade.length === 0) { satt('val-tillrackligt', 'har', 'Inte kontrollerat än'); return { steg, pilar }; }
-    satt('val-tillrackligt', 'oppen', 'Konterades utan kontroll');
+    satt('val-tillrackligt', 'klar', 'Tillräckligt — alla har det som behövs');
   }
 
   ga('val-tillrackligt', 'konteras');
@@ -1343,86 +1304,6 @@ function Sparpanel({ u, spar, steg, onVal, onKor, kor, korText, valdFil }: {
         </div>
       )}
 
-      {vag === 'transaktioner' && (
-        <div className="mb-3 p-3 rounded-lg bg-violet-50 border border-violet-200">
-          <div className="text-[11px] font-semibold uppercase tracking-wide text-violet-700 mb-1">Plocka ut transaktioner</div>
-          <p className="text-xs text-slate-700 mb-2">
-            {u.utlasning
-              ? u.utlasning.fel ? `Gick inte: ${u.utlasning.fel}` : `${u.utlasning.antal} transaktioner utlästa ${new Date(u.utlasning.at).toLocaleString('sv-SE', { dateStyle: 'short', timeStyle: 'short' })}. Körs den igen ersätts de.`
-              : 'Inte utläst än.'}
-          </p>
-          <button
-            onClick={() => onKor('plocka-trans')}
-            disabled={kor !== null}
-            className="px-2.5 py-1 bg-violet-600 hover:bg-violet-700 disabled:opacity-50 text-white text-xs font-semibold rounded-md"
-          >
-            {kor === 'plocka-trans' ? 'AI:n läser…' : u.utlasning ? 'Plocka ut igen' : 'Plocka ut med AI'}
-          </button>
-        </div>
-      )}
-
-      {vag === 'transaktioner' && u.transaktioner.length > 0 && (
-        <div className="mb-3 p-3 rounded-lg bg-violet-50 border border-violet-200">
-          <div className="text-[11px] font-semibold uppercase tracking-wide text-violet-700 mb-1">Komplettera med kundhistorik</div>
-          <p className="text-xs text-slate-700 mb-2">
-            {u.komplettering
-              ? u.komplettering.fel ? `Gick inte: ${u.komplettering.fel}` : `Kompletterat ${new Date(u.komplettering.at).toLocaleString('sv-SE', { dateStyle: 'short', timeStyle: 'short' })}. Klicka på en transaktion för att se historiken.`
-              : 'Inte kompletterat än.'}
-          </p>
-          <button
-            onClick={() => onKor('komplettera')}
-            disabled={kor !== null}
-            className="px-2.5 py-1 bg-violet-600 hover:bg-violet-700 disabled:opacity-50 text-white text-xs font-semibold rounded-md"
-          >
-            {kor === 'komplettera' ? 'AI:n letar…' : u.komplettering ? 'Komplettera igen' : 'Komplettera med AI'}
-          </button>
-        </div>
-      )}
-
-      {vag === 'transaktioner' && u.transaktioner.length > 0 && (
-        <div className="mb-3 p-3 rounded-lg bg-violet-50 border border-violet-200">
-          <div className="text-[11px] font-semibold uppercase tracking-wide text-violet-700 mb-1">Dublettcheck</div>
-          <p className="text-xs text-slate-700 mb-2">
-            {u.dublettkoll
-              ? u.dublettkoll.fel ? `Gick inte: ${u.dublettkoll.fel}` : (() => {
-                const d = u.transaktioner.filter((t) => t.dublettkoll?.status === 'dublett').length;
-                const tv = u.transaktioner.filter((t) => t.dublettkoll?.status === 'tveksam').length;
-                return `${d} dubletter, ${tv} tveksamma. Kollat ${new Date(u.dublettkoll.at).toLocaleString('sv-SE', { dateStyle: 'short', timeStyle: 'short' })}.`;
-              })()
-              : 'Inte kollat än.'}
-          </p>
-          <button
-            onClick={() => onKor('dublett')}
-            disabled={kor !== null}
-            className="px-2.5 py-1 bg-violet-600 hover:bg-violet-700 disabled:opacity-50 text-white text-xs font-semibold rounded-md"
-          >
-            {kor === 'dublett' ? 'AI:n jämför…' : u.dublettkoll ? 'Kolla igen' : 'Leta dubbletter'}
-          </button>
-        </div>
-      )}
-
-      {vag === 'transaktioner' && u.transaktioner.length > 0 && (
-        <div className="mb-3 p-3 rounded-lg bg-violet-50 border border-violet-200">
-          <div className="text-[11px] font-semibold uppercase tracking-wide text-violet-700 mb-1">Tillräckligt?</div>
-          <p className="text-xs text-slate-700 mb-2">
-            {u.tillrackligt
-              ? u.tillrackligt.fel ? `Gick inte: ${u.tillrackligt.fel}` : (() => {
-                const s = u.transaktioner.filter((t) => t.tillrackligt?.status === 'saknar').length;
-                const ok = u.transaktioner.filter((t) => t.tillrackligt?.status === 'tillrackligt').length;
-                return `${ok} tillräckliga, ${s} saknar uppgifter. Kollat ${new Date(u.tillrackligt.at).toLocaleString('sv-SE', { dateStyle: 'short', timeStyle: 'short' })}.`;
-              })()
-              : 'Inte kontrollerat än.'}
-          </p>
-          <button
-            onClick={() => onKor('tillrackligt')}
-            disabled={kor !== null}
-            className="px-2.5 py-1 bg-violet-600 hover:bg-violet-700 disabled:opacity-50 text-white text-xs font-semibold rounded-md"
-          >
-            {kor === 'tillrackligt' ? 'AI:n kontrollerar…' : u.tillrackligt ? 'Kontrollera igen' : 'Kontrollera med AI'}
-          </button>
-        </div>
-      )}
-
       {vag === 'transaktioner' && (u.mejl || u.transaktioner.some((t) => !t.dublettAv && t.tillrackligt?.status === 'saknar')) && (() => {
         const utkast = u.mejl && u.mejl.status !== 'discarded' ? u.mejl : null;
         const nar = (at: string) => new Date(at).toLocaleString('sv-SE', { dateStyle: 'short', timeStyle: 'short' });
@@ -1692,7 +1573,6 @@ function TransaktionDetaljer({ t, format, onBokfor, bokfor }: {
           {t.tillrackligt.antaganden && <p className="text-slate-500 mt-0.5">Antaganden: {t.tillrackligt.antaganden}</p>}
         </div>
       )}
-      {t.komplettering && <KompletteringVy k={t.komplettering} />}
     </div>
   );
 }
@@ -1921,43 +1801,6 @@ function Bokforingsval({ t, onBokfor, bokfor }: {
         >
           Välj eget konto
         </button>
-      </div>
-    </div>
-  );
-}
-
-/** Det steget Komplettera med kundhistorik lade till på transaktionen. */
-function KompletteringVy({ k }: { k: NonNullable<FlodesUnderlag['transaktioner'][number]['komplettering']> }) {
-  const lista = (rubrik: string, poster: typeof k.kundensHistorik) => (
-    <div className="mt-1.5">
-      <div className="text-slate-500">{rubrik}</div>
-      {poster.length === 0 ? <div className="text-slate-400">Inget liknande</div> : (
-        <ul className="space-y-1 mt-0.5">
-          {poster.map((p, i) => (
-            <li key={i}>
-              <span className="text-slate-800">{p.text}</span>
-              <span className="text-slate-500"> · {p.antal} st{p.datum ? `, senast ${p.datum}` : ''}</span>
-              <span className="block font-mono text-[11px] text-slate-700">{p.rader.map((r) => r.konto).join(' · ')}</span>
-              {p.varfor && <span className="block text-slate-500">{p.varfor}</span>}
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-  return (
-    <div className="mt-2 pt-2 border-t border-slate-200">
-      <div className="text-[11px] font-semibold uppercase tracking-wide text-violet-700">Kundhistorik</div>
-      {k.sammanfattning && <p className="text-slate-800 mt-0.5">{k.sammanfattning}</p>}
-      {lista('Kunden har bokfört', k.kundensHistorik)}
-      {lista('Andra kunder har bokfört', k.andraKunder)}
-      <div className="mt-1.5">
-        <div className="text-slate-500">Mejlen</div>
-        <div className={k.mejl ? 'text-slate-800 whitespace-pre-wrap' : 'text-slate-400'}>{k.mejl || 'Säger inget om transaktionen'}</div>
-      </div>
-      <div className="mt-1.5">
-        <div className="text-slate-500">Verksamhet</div>
-        <div className={k.verksamhet ? 'text-slate-800' : 'text-slate-400'}>{k.verksamhet || 'Saknas i Kundkontext'}</div>
       </div>
     </div>
   );

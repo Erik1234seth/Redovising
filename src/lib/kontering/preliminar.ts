@@ -15,7 +15,7 @@ import { rensaMomsdelar, sammaMoms, tolkaOmvand, type Momsdel, type Omvand } fro
  * kontering när den är grön. Finns flera förslag (från tiden då två modeller
  * konterade) ska alla vara gröna och överens. Allt annat väntar på granskning.
  *
- * `transaktioner.preliminar_at` säger att transaktionen får bokföras. Är den
+ * `transaktioner.konterad_at` säger att transaktionen får bokföras. Är den
  * tom (bokföringen ångrad i Kontering) väntar transaktionen tills byrån väljer
  * konto. Cron-jobbet /api/cron/verifikationer kör `bokforForfallna` en gång om
  * dygnet och tar det som inte gick att bokföra direkt.
@@ -35,6 +35,8 @@ interface KonteringRad {
   momsdelar: unknown;
   /** Saknas där den inte valts ur databasen — då jämförs konteringarna utan den. */
   omvand?: string | null;
+  /** Betalkontot Flöde angett för just den här betalningen. Saknas där den inte valts ur databasen. */
+  motkonto?: string | null;
   omdome: string;
 }
 
@@ -60,10 +62,10 @@ export function slutligKontering(vald: ValdKontering | null, konteringar: Konter
   const gron = konteringar.length >= 1 && konteringar.every((k) => k.omdome === 'gron' && k.konto && k.konto === a.konto
     && sammaMoms(moms(k), moms(a)));
   if (!gron) return null;
-  return { konto: a.konto!, ...moms(a), momssats: Number(a.momssats) || 0, motkonto: null, signatur: 'AI' };
+  return { konto: a.konto!, ...moms(a), momssats: Number(a.momssats) || 0, motkonto: a.motkonto || null, signatur: 'AI' };
 }
 
-type Rad = Parameters<typeof bokfor>[1] & { vald_kontering: ValdKontering | null; preliminar_at: string | null };
+type Rad = Parameters<typeof bokfor>[1] & { byrans_kontering: ValdKontering | null; konterad_at: string | null };
 
 /**
  * Gör klara konteringar till verifikationer. Det som redan är bokfört och
@@ -78,10 +80,10 @@ export async function bokforForfallna(
   const grans = new Date(Date.now() - PRELIMINAR_DAGAR * DAG).toISOString();
   const rader: Rad[] = [];
   for (let fran = 0; ; fran += 1000) {
-    let q = supabase.from('transaktioner').select(`${TRANSAKTION_KOLUMNER}, vald_kontering, preliminar_at`)
-      .not('user_id', 'is', null).is('dublett_av', null).is('dublett_orsak', null).not('preliminar_at', 'is', null)
+    let q = supabase.from('transaktioner').select(`${TRANSAKTION_KOLUMNER}, byrans_kontering, konterad_at`)
+      .not('user_id', 'is', null).is('dublett_av', null).is('dublett_orsak', null).not('konterad_at', 'is', null)
       .order('id').range(fran, fran + 999);
-    if (!nu) q = q.lte('preliminar_at', grans);
+    if (!nu) q = q.lte('konterad_at', grans);
     if (userId) q = q.eq('user_id', userId);
     if (underlagId) q = q.eq('underlag_id', underlagId);
     if (transaktionIds) q = q.in('id', transaktionIds);
@@ -98,7 +100,7 @@ export async function bokforForfallna(
     const del = rader.slice(i, i + 200);
     const ids = del.map((t) => t.id);
     const [k, v] = await Promise.all([
-      supabase.from('konteringar').select('transaktion_id, konto, momssats, momsdelar, omvand, omdome').in('transaktion_id', ids),
+      supabase.from('konteringar').select('transaktion_id, konto, motkonto, momssats, momsdelar, omvand, omdome').in('transaktion_id', ids),
       supabase.from('verifikationer').select('transaktion_id').in('transaktion_id', ids),
     ]);
     if (k.error ?? v.error) throw new Error((k.error ?? v.error)!.message);
@@ -106,7 +108,7 @@ export async function bokforForfallna(
 
     for (const t of del) {
       if (bokforda.has(t.id) || !(Number(t.belopp) > 0)) continue;
-      const slutlig = slutligKontering(t.vald_kontering, (k.data ?? []).filter((x) => x.transaktion_id === t.id));
+      const slutlig = slutligKontering(t.byrans_kontering, (k.data ?? []).filter((x) => x.transaktion_id === t.id));
       if (!slutlig) continue;
       if (!betalsatt.has(t.user_id)) {
         const { data: p } = await supabase.from('profiles').select('har_foretagskonto, redovisningsmetod').eq('id', t.user_id).maybeSingle();

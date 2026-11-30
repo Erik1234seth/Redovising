@@ -33,7 +33,7 @@ export interface Ersattning {
   inlamnade: number;
 }
 
-type Rad = Parameters<typeof planeradeVerifikationer>[0] & { vald_kontering: ValdKontering | null; dublett_av: string | null; dublett_orsak: string | null };
+type Rad = Parameters<typeof planeradeVerifikationer>[0] & { byrans_kontering: ValdKontering | null; dublett_av: string | null; dublett_orsak: string | null };
 
 const nyckel = (datum: string, rader: { konto: string; belopp: number }[]) =>
   `${datum}#${rader.filter((r) => Math.abs(r.belopp) >= 0.005).map((r) => `${r.konto}:${Math.round(r.belopp * 100)}`).sort().join('|')}`;
@@ -57,8 +57,8 @@ export async function ersattVerifikationer(supabase: SupabaseClient, userId: str
 
   const ids = [...new Set(verif.map((v) => v.transaktion_id as string))];
   const [{ data: trans, error: tFel }, { data: konteringar, error: kFel }, { data: profil }, { data: inl }] = await Promise.all([
-    supabase.from('transaktioner').select(`${TRANSAKTION_KOLUMNER}, vald_kontering, dublett_av, dublett_orsak`).in('id', ids),
-    supabase.from('konteringar').select('transaktion_id, modell, konto, momssats, momsdelar, omvand, omdome, flaggor').in('transaktion_id', ids),
+    supabase.from('transaktioner').select(`${TRANSAKTION_KOLUMNER}, byrans_kontering, dublett_av, dublett_orsak`).in('id', ids),
+    supabase.from('konteringar').select('transaktion_id, modell, konto, motkonto, momssats, momsdelar, omvand, omdome, flaggor').in('transaktion_id', ids),
     supabase.from('profiles').select('har_foretagskonto, redovisningsmetod').eq('id', userId).maybeSingle(),
     supabase.from('inlamningar').select('typ, period').eq('profile_id', userId),
   ]);
@@ -78,7 +78,7 @@ export async function ersattVerifikationer(supabase: SupabaseClient, userId: str
     const bokforda = verif.filter((v) => v.transaktion_id === id);
     const k = (konteringar ?? []).filter((x) => x.transaktion_id === t.id);
     const dublett = !!(t.dublett_av || t.dublett_orsak);
-    const slutlig = dublett ? null : slutligKontering(t.vald_kontering, k);
+    const slutlig = dublett ? null : slutligKontering(t.byrans_kontering, k);
 
     let samma = false;
     if (slutlig && betalsatt) {
@@ -111,7 +111,7 @@ export async function ersattVerifikationer(supabase: SupabaseClient, userId: str
     const { error: dFel } = await supabase.from('verifikationer').delete().in('id', bokforda.map((v) => v.id));
     if (dFel) throw new Error(`Kunde inte ta bort verifikationen: ${dFel.message}`);
     // Preliminär igen från nu — konteringen satte redan tiden, men en dubblett konteras inte
-    await supabase.from('transaktioner').update({ preliminar_at: dublett ? null : new Date().toISOString() }).eq('id', t.id);
+    await supabase.from('transaktioner').update({ konterad_at: dublett ? null : new Date().toISOString() }).eq('id', t.id);
     res.ersatta += bokforda.length;
   }
   return res;

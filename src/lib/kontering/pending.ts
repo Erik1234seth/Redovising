@@ -71,7 +71,7 @@ async function lasPending(supabase: SupabaseClient, userId: string): Promise<Pen
   const { data, error } = await supabase.from('transaktioner')
     .select('id, user_id, created_at, tillrackligt, fraga_utkast_id')
     .eq('user_id', userId).eq('tillrackligt->>status', 'saknar')
-    .is('vald_kontering', null).is('dublett_av', null).is('dublett_orsak', null)
+    .is('byrans_kontering', null).is('dublett_av', null).is('dublett_orsak', null)
     .limit(1000);
   if (error) throw new Error(`Kunde inte läsa pending transaktioner: ${error.message}`);
   const rader = (data ?? []) as PendingRad[];
@@ -368,7 +368,7 @@ function flodesTransaktion(
 /** Kunderna som har pending transaktioner. */
 export async function kunderMedPending(supabase: SupabaseClient): Promise<string[]> {
   const { data, error } = await supabase.from('transaktioner').select('user_id')
-    .eq('tillrackligt->>status', 'saknar').is('vald_kontering', null).is('dublett_av', null).is('dublett_orsak', null)
+    .eq('tillrackligt->>status', 'saknar').is('byrans_kontering', null).is('dublett_av', null).is('dublett_orsak', null)
     .not('user_id', 'is', null).limit(5000);
   if (error) throw new Error(`Kunde inte läsa pending transaktioner: ${error.message}`);
   return [...new Set((data ?? []).map((r) => r.user_id as string))];

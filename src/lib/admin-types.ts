@@ -1,7 +1,6 @@
 import type { NeManuellt } from '@/lib/ne/ne';
 import type { SieIb } from '@/lib/sie/ingaende-balans';
 import type { Deadlineperiod } from '@/lib/deadlines';
-import type { Komplettering } from '@/lib/transaktioner/komplettera';
 import type { Dublettkoll } from '@/lib/transaktioner/dublettkoll';
 import type { Tillrackligt } from '@/lib/transaktioner/tillrackligt';
 import type { Momsdel, Omvand } from '@/lib/kontering/momsdelar';
@@ -191,35 +190,6 @@ export interface SmsDraft {
   optedOut: boolean;
 }
 
-/**
- * Ett underlag kunden laddat upp i bokföringsfliken.
- *
- * Filen sparas rå vid uppladdningen — den tolkas först när Erik går igenom den,
- * så raden säger bara vad som kommit in och hur långt genomgången nått.
- */
-export interface AdminUnderlag {
-  id: string;
-  fileName: string;
-  fileSize: number | null;
-  mimeType: string | null;
-  /** Det som sorterades bort eller inte gick att tolka när filen lästes in. Tom när allt kom med. */
-  varningar: string[];
-  /** inkommet | granskas | bokfort */
-  status: string;
-  at: string;
-  /** app = uppladdat i appen, mejl = bilaga i ett inkommande mejl. */
-  source: string;
-  /** Vad en SIE-fil gav när den lades in hos kunden. */
-  verifikationer: UnderlagImport | null;
-  /** Signerad nedladdningslänk. Bucketen är privat och länken lever en timme. */
-  url: string | null;
-  /** Nyckel till personvyn, när filen går att knyta till en profil. */
-  personKey: string | null;
-  personName: string | null;
-  personEmail: string | null;
-  company: string | null;
-}
-
 /** En bokad tid, som den visas i mötesvyn. */
 export interface AdminMeeting {
   id: string;
@@ -292,7 +262,6 @@ export interface PersonUnderlag {
   id: string;
   fileName: string;
   source: string;
-  status: string;
   at: string;
   mimeType: string | null;
   /** Det som sorterades bort eller inte gick att tolka när filen lästes in. Tom när allt kom med. */
@@ -301,8 +270,6 @@ export interface PersonUnderlag {
   verifikationer: UnderlagImport | null;
   /** Satt när någon kört AI-avläsningen på filen. */
   transaktioner: UnderlagTransaktioner | null;
-  /** Underlagskontrollen efter mejl: har underlaget allt vi behöver? Null = inte kontrollerad. */
-  kontroll: { status: 'komplett' | 'saknar' | 'fel'; saknas: { rad: string; vad: string }[]; at: string } | null;
   /** underlag = ska bokföras, ovrigt = bra att ha men konteras inte, null = inte sorterad än. */
   sortering: 'underlag' | 'ovrigt' | null;
   /** Varför: "Skickad av oss", vad AI:n tyckte filen var, eller "Flyttad för hand". */
@@ -636,15 +603,8 @@ export interface FlodesUnderlag {
     /** Frågemejlet om de saknade sidorna, när det skrivits. */
     fragadAt: string | null;
   } | null;
-  kontroll: { status: 'komplett' | 'saknar' | 'fel'; saknas: { rad: string; vad: string }[]; at: string } | null;
   /** AI-avläsningen till transaktioner. */
   utlasning: { at: string; antal: number; fel: string | null } | null;
-  /** Steget Komplettera med kundhistorik. */
-  komplettering: { at: string; fel: string | null } | null;
-  /** Steget Dublettcheck. */
-  dublettkoll: { at: string; fel: string | null } | null;
-  /** Steget Tillräckligt?. */
-  tillrackligt: { at: string; fel: string | null } | null;
   /**
    * Steget Skriv mail: det senaste frågemejlet till kunden som underlagets
    * transaktioner kom med i (ett per kund och dygn). Null = inte frågat än.
@@ -667,7 +627,6 @@ export interface FlodesUnderlag {
     detaljer: string;
     /** Det AI:n plockat ut i fasta fält (se UPPGIFTSREGEL i `@/lib/transaktioner/normalisera`). */
     uppgifter: Record<string, unknown> | null;
-    komplettering: Komplettering | null;
     dublettkoll: Dublettkoll | null;
     /** Satt när transaktionen är en dubblett och inte ska bokföras — av dublettkollen eller bankens koll. */
     dublettAv: string | null;
@@ -709,21 +668,6 @@ export interface FlodesInstruktion {
   galler: string | null;
   text: string;
   at: string;
-}
-
-/** Något som gått fel, för översiktens varningar (/api/admin/varningar). */
-export interface AdminVarning {
-  id: string;
-  allvar: 'fel' | 'varning';
-  kategori: string;
-  titel: string;
-  detalj?: string;
-  at: string;
-  /** Vem det gäller: e-post eller profil-id, för länken till personkortet. */
-  person?: string;
-  personNamn?: string;
-  /** Misslyckade utskick kan markeras som hanterade. */
-  utskick?: { channel: 'mejl' | 'sms'; id: string };
 }
 
 /** En kund i Flöde i toppmenyn (/api/admin/flode). */

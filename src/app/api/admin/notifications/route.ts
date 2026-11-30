@@ -36,16 +36,6 @@ const phoneKey = (raw: string | null | undefined): string | null => {
   return normalized ? `p:${normalized}` : null;
 };
 
-/**
- * `orders.created_at` är `timestamp without time zone`, precis som i
- * `/api/admin/people`. Utan ett efterhängt Z tolkar webbläsaren tiden som lokal
- * och en order ser ut att ha kommit två timmar fel.
- */
-function toIso(value: string | null | undefined): string | null {
-  if (!value) return null;
-  return /[Z+]|[+-]\d{2}:\d{2}$/.test(value) ? value : `${value}Z`;
-}
-
 function short(text: string | null | undefined, max = 90): string | undefined {
   const clean = text?.replace(/\s+/g, ' ').trim();
   if (!clean) return undefined;
@@ -60,18 +50,16 @@ export async function GET() {
   );
 
   const since = new Date(Date.now() - WINDOW_DAYS * 24 * 60 * 60 * 1000).toISOString();
-  const [emails, sms, leads, orders] = await Promise.all([
+  const [emails, sms, leads] = await Promise.all([
     supabase.from('email_log').select('id, created_at, to_email, subject, kind, status, error')
       .gte('created_at', since).order('created_at', { ascending: false }).limit(PER_SOURCE),
     supabase.from('sms_messages').select('id, created_at, phone, direction, body, status, error, kind')
       .gte('created_at', since).order('created_at', { ascending: false }).limit(PER_SOURCE),
     supabase.from('contact_requests').select('id, created_at, name, email, phone, ref')
       .gte('created_at', since).order('created_at', { ascending: false }).limit(PER_SOURCE),
-    supabase.from('orders').select('id, created_at, guest_email, guest_name, guest_phone, package_type, status')
-      .gte('created_at', since).order('created_at', { ascending: false }).limit(PER_SOURCE),
   ]);
 
-  const firstError = emails.error || sms.error || leads.error || orders.error;
+  const firstError = emails.error || sms.error || leads.error;
   if (firstError) {
     return NextResponse.json({ error: firstError.message }, { status: 500 });
   }
@@ -139,21 +127,6 @@ export async function GET() {
     });
   }
 
-  for (const r of orders.data ?? []) {
-    const at = toIso(r.created_at);
-    if (!at) continue;
-    notices.push({
-      id: `order-${r.id}`,
-      at,
-      level: 'ok',
-      title: `Ny order: ${r.guest_name || r.guest_email || 'okänd'}`,
-      detail: short([r.package_type, r.status].filter(Boolean).join(' · ')),
-      personKey: emailKey(r.guest_email) ?? phoneKey(r.guest_phone),
-    });
-  }
-
-  // Jämför tidpunkter, inte strängar: orderraderna får sitt Z påhängt medan
-  // resten kommer med +00:00, och de två formaten sorterar fel som text.
   notices.sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime());
 
   return NextResponse.json({ notices: notices.slice(0, TOTAL) });

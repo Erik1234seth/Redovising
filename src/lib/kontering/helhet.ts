@@ -135,7 +135,7 @@ async function kontrollera(supabase: SupabaseClient, userId: string): Promise<He
   for (let i = 0; i < ids.length; i += 200) {
     const del = ids.slice(i, i + 200);
     const [k, v] = await Promise.all([
-      supabase.from('konteringar').select('transaktion_id, modell, konto, momssats, momsdelar, omvand, omdome, flaggor').in('transaktion_id', del),
+      supabase.from('konteringar').select('transaktion_id, modell, konto, motkonto, momssats, momsdelar, omvand, omdome, flaggor').in('transaktion_id', del),
       supabase.from('verifikationer').select('transaktion_id').in('transaktion_id', del),
     ]);
     if (k.error ?? v.error) throw new Error((k.error ?? v.error)!.message);
@@ -145,7 +145,7 @@ async function kontrollera(supabase: SupabaseClient, userId: string): Promise<He
 
   const rader = arslista.rader.map((r, i) => {
     const k = konteringar.filter((x) => x.transaktion_id === r.id);
-    const slutlig = slutligKontering(r.vald_kontering, k);
+    const slutlig = slutligKontering(r.byrans_kontering, k);
     const lage = bokforda.has(r.id) ? 'bokförd' : slutlig?.signatur === 'Erik' ? 'byrån' : slutlig ? 'AI' : k.length ? 'AI oense' : 'ej konterad';
     // En del per konto, så att en uppdelning syns — 4000 + 2013 är inte samma sak som 4000
     const kontering = (konto: string | null, momssats: number, momsdelar: ReturnType<typeof rensaMomsdelar>, omvand: unknown) => {
@@ -172,7 +172,7 @@ async function kontrollera(supabase: SupabaseClient, userId: string): Promise<He
     if (k.konto) anvanda.add(k.konto);
     for (const d of rensaMomsdelar(k.momsdelar) ?? []) if (d.konto) anvanda.add(d.konto);
   }
-  for (const r of arslista.rader) if (r.vald_kontering?.konto) anvanda.add(r.vald_kontering.konto);
+  for (const r of arslista.rader) if (r.byrans_kontering?.konto) anvanda.add(r.byrans_kontering.konto);
   const kontoregler = [...anvanda].filter((k) => slaUppKonto(k)).sort()
     .map((k) => kontoBlock({ ...provaKonto({ konto: k, netto: 0, brutto: 0, datum: null }), gransprovningar: [] }))
     .join('\n\n---\n\n');

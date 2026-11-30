@@ -2,7 +2,6 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { KUND_KOLUMNER, byggKundkontext, type Kund } from '@/lib/ai-test/kundkontext';
 import { svenskDag } from '@/lib/dagskassa';
 import { byggMejlkontext } from '@/lib/mejlkontext';
-import { kompletteringText, type Komplettering } from '@/lib/transaktioner/komplettera';
 import { reglerAttValja } from '@/lib/transaktioner/kundregler';
 import { hamtaInstruktioner, kontextFor, reglerFor } from '@/lib/transaktioner/instruktioner';
 import { tolkaBetalsatt, type Betalsatt } from './betalsatt';
@@ -78,7 +77,6 @@ export interface Transaktion {
   detaljer: string | null;
   vat_nummer: string | null;
   uppgifter: Record<string, unknown> | null;
-  komplettering: Komplettering | null;
   dublettkoll: { status: string; motivering: string; avFil: string | null } | null;
   tillrackligt: { antaganden: string } | null;
   kalla: string;
@@ -328,7 +326,6 @@ function transaktionText(t: Transaktion, betalsatt: Betalsatt): string {
     t.anteckning ? `Anteckning: ${t.anteckning}` : '',
     t.detaljer ? `Allt som står om transaktionen på underlaget:\n${t.detaljer}` : '',
     t.uppgifter ? `Uppgifter utplockade ur underlaget:\n${JSON.stringify(t.uppgifter, null, 1)}` : '',
-    kompletteringText(t.komplettering),
     t.tillrackligt?.antaganden ? `Antaganden när underlaget kontrollerades: ${t.tillrackligt.antaganden}` : '',
     `Källa: ${t.kalla === 'bank' ? 'rad på kontoutdrag (inget kvitto)'
       : t.kalla === 'woocommerce' ? 'order eller återbetalning i kundens webbutik (WooCommerce), hämtad direkt från butiken'
@@ -347,10 +344,12 @@ function transaktionText(t: Transaktion, betalsatt: Betalsatt): string {
  */
 export const KORTSKULD = '2890';
 export const KORTSKULD_NAMN = 'Övriga kortfristiga skulder';
+/** Betalkonton som kan väljas i stället för kundens vanliga — av byrån eller av Flöde för en enskild betalning. */
+export const MOTKONTON = ['1930', '2013', '2017', KORTSKULD];
 export const arKortkop = (t: Pick<Transaktion, 'uppgifter'>) => t.uppgifter?.kreditkort === true;
 
 /** Kontot pengarna går via. Vid "båda" vet vi inte — då väljer Erik. */
-function betalkonto(betalsatt: Betalsatt, riktning: 'in' | 'ut'): string | null {
+export function betalkonto(betalsatt: Betalsatt, riktning: 'in' | 'ut'): string | null {
   if (betalsatt === 'foretagskonto') return '1930';
   if (betalsatt === 'privatkonto') return riktning === 'ut' ? '2017' : '2013';
   return null;
@@ -947,13 +946,13 @@ async function konteraEn(
   // En ny kontering ersätter ett konto byrån valt förut, och de 14 dagarna
   // till verifikation börjar om (se ./preliminar)
   const { error: tFel } = await supabase.from('transaktioner')
-    .update({ vald_kontering: null, preliminar_at: new Date().toISOString() }).eq('id', t.id);
+    .update({ byrans_kontering: null, konterad_at: new Date().toISOString() }).eq('id', t.id);
   if (tFel) return { transaktionId: t.id, konteringar, fel: `Kunde inte spara konteringen: ${tFel.message}` };
   return { transaktionId: t.id, konteringar };
 }
 
 export const TRANSAKTION_KOLUMNER =
-  'id, user_id, customer_email, underlag_id, datum, beskrivning, motpart, belopp, moms, valuta, riktning, anteckning, detaljer, vat_nummer, uppgifter, komplettering, dublettkoll, tillrackligt, kalla, kronor';
+  'id, user_id, customer_email, underlag_id, datum, beskrivning, motpart, belopp, moms, valuta, riktning, anteckning, detaljer, vat_nummer, uppgifter, dublettkoll, tillrackligt, kalla, kronor';
 
 /**
  * Erik väljer konto för hand — ett av modellernas förslag eller ett eget.
@@ -983,7 +982,7 @@ export async function valjKonto(
   const { data: profil } = await supabase.from('profiles').select('har_foretagskonto, redovisningsmetod').eq('id', userId).maybeSingle();
   const betalsatt = tolkaBetalsatt(profil?.har_foretagskonto ?? null);
   if (!betalsatt) throw new Error('Välj först om kunden betalar via företagskonto eller privatkonto');
-  if (motkonto && !['1930', '2013', '2017', KORTSKULD].includes(motkonto)) throw new Error(`${motkonto} är inget betalkonto`);
+  if (motkonto && !MOTKONTON.includes(motkonto)) throw new Error(`${motkonto} är inget betalkonto`);
   if (![0, 6, 12, 25].includes(momssats)) throw new Error('Momssatsen måste vara 0, 6, 12 eller 25');
   if (!slaUppKonto(konto)) throw new Error(`${konto} finns inte bland K1-kontona`);
   for (const d of momsdelar ?? []) {
@@ -992,7 +991,7 @@ export async function valjKonto(
   if (!motkonto && !arKortkop(t as Transaktion) && !betalkonto(betalsatt, (t as Transaktion).riktning)) throw new Error('Kunden betalar från båda hållen — välj betalkonto');
   const nu = new Date().toISOString();
   const vald: ValdKontering = { konto, momssats, momsdelar: rensaMomsdelar(momsdelar), omvand: omvand ?? null, motkonto: motkonto ?? null, at: nu };
-  const { error: uFel } = await supabase.from('transaktioner').update({ vald_kontering: vald, preliminar_at: nu }).eq('id', transaktionId);
+  const { error: uFel } = await supabase.from('transaktioner').update({ byrans_kontering: vald, konterad_at: nu }).eq('id', transaktionId);
   if (uFel) throw new Error(`Kunde inte spara valet: ${uFel.message}`);
 
   // Bokförs direkt. En tidigare verifikation från transaktionen byts ut.
@@ -1003,7 +1002,7 @@ export async function valjKonto(
   await bokfor(supabase, rad, konto, momssats, betalsatt, 'Erik', motkonto, vald.momsdelar, vald.omvand, profil?.redovisningsmetod ?? null);
 }
 
-/** Kontot byrån valt för hand, i `transaktioner.vald_kontering`. */
+/** Kontot byrån valt för hand, i `transaktioner.byrans_kontering`. */
 export interface ValdKontering {
   konto: string;
   momssats: number;
@@ -1058,7 +1057,7 @@ async function sparaAndringar(supabase: SupabaseClient, t: Transaktion, andringa
     ...Object.fromEntries(Object.entries(ny).filter(([, v]) => v !== undefined)),
     anteckning: [t.anteckning, rad].filter(Boolean).join('\n'),
     // En ändring startar om de 14 dagarna till verifikation
-    preliminar_at: new Date().toISOString(),
+    konterad_at: new Date().toISOString(),
   }).eq('id', t.id);
   if (error) throw new Error(`Kunde inte spara ändringen: ${error.message}`);
 }
@@ -1199,7 +1198,8 @@ export async function bokfor(
       underlag_id: t.underlag_id,
       transaktion_id: t.id,
       kalla: 'ai',
-      serie: 'AI',
+      // Numret sätts i databasen: nästa V-nummer för kunden och året (triggern verifikation_nasta_nummer)
+      serie: 'V',
       datum: v.datum,
       text: v.betalning ? `Betalning${text ? ` — ${text}` : ''}` : text,
       // En transaktion har högst en av varje (unikt index på transaktion_id, betalning)

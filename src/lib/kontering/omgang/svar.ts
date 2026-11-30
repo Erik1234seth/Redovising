@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { KORTSKULD, KORTSKULD_NAMN, konteringUrBeslut, planeradeVerifikationer, OMVAND_KONTONAMN, type Beslut, type Kontering, type Transaktion } from '../kontera';
+import { KORTSKULD, KORTSKULD_NAMN, MOTKONTON, betalkonto, konteringUrBeslut, planeradeVerifikationer, OMVAND_KONTONAMN, type Beslut, type Kontering, type Transaktion } from '../kontera';
 import { laddaK1Andringar as laddK1Andringar } from '../k1-andringar';
 import { iKronor, raknaOmTillKronor, type Kronor } from '../kronor';
 import { slaUppKonto, type Flagga } from '../regelverk';
@@ -56,6 +56,8 @@ export interface ResultatTransaktion {
   antaganden: string;
   kontering: (Pick<Kontering, 'konto' | 'momssats' | 'momsdelar' | 'omvand' | 'motivering' | 'regler' | 'flaggor' | 'omdome' | 'granskning'> & {
     kontonamn: string;
+    /** Betalkontot när just den här betalningen gått en annan väg än kunden brukar (t.ex. 2017 betalt privat). Saknas före 2026-11-30. */
+    motkonto?: string | null;
     sakerhet: 'hog' | 'medel' | 'lag';
     momshantering: string;
   }) | null;
@@ -154,7 +156,7 @@ export async function gamlaKonteringar(supabase: SupabaseClient, underlagIds: st
   const ut = new Map<string, GammalTransaktion[]>();
   if (!underlagIds.length) return ut;
   const { data: tx } = await supabase.from('transaktioner')
-    .select('id, underlag_id, radnr, datum, belopp, valuta, riktning, motpart, beskrivning, dublett_av, vald_kontering')
+    .select('id, underlag_id, radnr, datum, belopp, valuta, riktning, motpart, beskrivning, dublett_av, byrans_kontering')
     .in('underlag_id', underlagIds).order('radnr');
   const ids = (tx ?? []).map((t) => t.id as string);
   const [{ data: forslag }, { data: verif }] = ids.length
@@ -176,7 +178,7 @@ export async function gamlaKonteringar(supabase: SupabaseClient, underlagIds: st
       beskrivning: t.beskrivning,
       dublett: !!t.dublett_av,
       forslag: (forslag ?? []).filter((k) => k.transaktion_id === t.id).map((k) => ({ modell: k.modell, konto: k.konto, momssats: k.momssats, omdome: k.omdome })),
-      vald: (t.vald_kontering as { konto?: string } | null)?.konto ?? null,
+      vald: (t.byrans_kontering as { konto?: string } | null)?.konto ?? null,
       bokfort: [...new Set(bokfort)],
     };
     ut.set(t.underlag_id, [...(ut.get(t.underlag_id) ?? []), rad]);
@@ -231,7 +233,6 @@ async function provaTransaktion(
     detaljer: null,
     vat_nummer: bas.vat_nummer || null,
     uppgifter,
-    komplettering: null,
     // En tveksam dubblett flaggas av konteringen själv
     dublettkoll: s.dublett.status === 'tveksam' ? { status: 'tveksam', motivering: s.dublett.motivering, avFil: s.dublett.ref || null } : null,
     tillrackligt: null,
@@ -274,13 +275,22 @@ async function provaTransaktion(
     if (s.dublett.status === 'dublett') flaggor.push({ typ: 'dublett', allvar: 'stopp', text: 'Samma affär som något som redan finns — filen kopplas dit och bokförs inte igen.' });
     if (ref && !ref.ok) flaggor.push({ typ: 'dublett', allvar: 'granskning', text: 'Dubbletten pekar på en rad som inte finns.' });
 
+    // Motkontot: bara ett betalkonto, och bara när det skiljer sig från kundens vanliga
+    const angivet = String(s.kontering.motkonto ?? '').trim();
+    let motkonto: string | null = null;
+    if (angivet && !MOTKONTON.includes(angivet)) {
+      flaggor.push({ typ: 'motkonto', allvar: 'granskning', text: `Motkontot ${angivet} är inget betalkonto och användes inte — kundens vanliga betalkonto gäller.` });
+    } else if (angivet && angivet !== betalkonto(kontext.betalsatt, t.riktning)) {
+      motkonto = angivet;
+    }
+
     let verifikation: ResultatTransaktion['verifikation'] = null;
     let faktura: ResultatTransaktion['faktura'] = null;
     let fel: string | null = null;
     if (k.konto) {
       try {
         const plan = planeradeVerifikationer(t, k.konto, k.momssats ?? 0, kontext.betalsatt,
-          kontext.redovisningsmetod, undefined, k.momsdelar, k.omvand);
+          kontext.redovisningsmetod, motkonto ?? undefined, k.momsdelar, k.omvand);
         const visa = (rader: { konto: string; belopp: number }[]) => rader.map((r) => ({ konto: r.konto, kontonamn: kontonamn(r.konto), belopp: ore(r.belopp) }));
         const rader = plan[0].rader;
         verifikation = visa(rader);
@@ -300,6 +310,7 @@ async function provaTransaktion(
       kontering: {
         konto: k.konto,
         kontonamn: k.konto ? kontonamn(k.konto) : '',
+        motkonto,
         momssats: k.momssats,
         momsdelar: k.momsdelar,
         omvand: k.omvand,

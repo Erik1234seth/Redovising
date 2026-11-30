@@ -182,14 +182,14 @@ export async function POST(request: NextRequest) {
  * Inget läses eller bokförs. Svarar med det de hade förut, för Ångra.
  */
 async function markeraHanterade(supabase: SupabaseClient, userId: string, ids: string[]) {
-  const { data, error } = await supabase.from('bokforing_underlag').select('id, flode_at, transaktioner_notering').eq('user_id', userId).in('id', ids);
+  const { data, error } = await supabase.from('bokforing_underlag').select('id, flode_at, ai_beskrivning').eq('user_id', userId).in('id', ids);
   if (error) throw new Error(error.message);
   const nu = new Date().toISOString();
   for (const u of data ?? []) {
     const { error: uFel } = await supabase.from('bokforing_underlag').update({
       flode_at: nu,
       // En fil som aldrig lästs får en notering om varför den inte har några transaktioner
-      ...(u.transaktioner_notering ? {} : { transaktioner_notering: 'Markerad som körd av byrån, utan att läsas' }),
+      ...(u.ai_beskrivning ? {} : { ai_beskrivning: 'Markerad som körd av byrån, utan att läsas' }),
     }).eq('id', u.id);
     if (uFel) throw new Error(uFel.message);
   }
