@@ -2,6 +2,7 @@ import { createServerClient } from '@/lib/supabase-server';
 import { agentPa } from './brytare';
 import type OpenAI from 'openai';
 import { agentId, klient } from './klient';
+import { jobbetsVal, type Modell, type Tankande } from './modeller';
 import { driv } from './driv';
 import { vackKon } from './vacka';
 
@@ -24,6 +25,9 @@ export interface JobbRef {
   fran?: string;
   /** Filer som bifogats i chatten (sparade i agent_bilagor, se /api/admin/agent/fil). */
   filer?: Bifogad[];
+  /** Modell och tänkande som valts i chatten (./modeller). */
+  modell?: Modell;
+  tankande?: Tankande;
 }
 
 /** En bifogad fil. file_id är raden i agent_bilagor. */
@@ -177,9 +181,13 @@ async function startaJobb(jobb: Jobb): Promise<string> {
   const supabase = createServerClient();
   const content = await innehall(jobb);
   let sessionId = jobb.session_id;
+  const chatt = jobb.typ === 'chatt' || jobb.typ === 'manuell';
+  const { modell, tankande } = jobbetsVal(jobb);
+  const agent = { model: modell, reasoning: { effort: tankande } };
 
   if (sessionId) {
-    // Chatt som fortsätter i en befintlig session
+    // Chatt som fortsätter i en befintlig session, med det som är valt nu
+    if (chatt) await klient().beta.agents.sessions.update(sessionId, { agent });
     await klient().beta.agents.sessions.events.create(sessionId, {
       events: [{ type: 'agent.session.input.message', input: [{ role: 'user', content }] }],
       'Idempotency-Key': `jobb-${jobb.id}`,
@@ -187,6 +195,7 @@ async function startaJobb(jobb: Jobb): Promise<string> {
   } else {
     const session = await klient().beta.agents.sessions.create({
       agent_id: agentId(),
+      ...(chatt ? { agent } : {}),
       environment: { type: 'none' },
       metadata: { jobb_id: jobb.id, typ: jobb.typ },
       input: [{ role: 'user', content }],

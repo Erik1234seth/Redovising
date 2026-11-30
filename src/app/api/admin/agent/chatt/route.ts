@@ -4,6 +4,7 @@ import { createServerClient } from '@/lib/supabase-server';
 import { agentPa } from '@/lib/agent/brytare';
 import { klient } from '@/lib/agent/klient';
 import { drivNu, laggJobb, startaNu, type Bifogad } from '@/lib/agent/ko';
+import { arModell, arTankande, jobbetsVal } from '@/lib/agent/modeller';
 
 /**
  * Chatten med AI-medarbetaren i /admin/medarbetare.
@@ -95,12 +96,14 @@ export async function GET(request: Request) {
       (async () => { for await (const it of klient().beta.agents.sessions.items.list(sessionId, { order: 'asc' })) items.push(it); })(),
       (async () => { for await (const t of klient().beta.agents.sessions.turns.list(sessionId)) turer.set(t.id, t); })(),
     ]);
-    const { data: jobb } = await supabase.from('agent_jobb').select('status, fel').eq('session_id', sessionId)
+    const { data: jobb } = await supabase.from('agent_jobb').select('status, fel, refs').eq('session_id', sessionId)
       .order('created_at', { ascending: false }).limit(1).maybeSingle();
     return NextResponse.json({
       rader: rader(items, turer),
       arbetar: jobb?.status === 'kor' || jobb?.status === 'vantar',
       fel: jobb?.status === 'fel' ? jobb.fel : null,
+      // Det som valdes senast i chatten, så att väljaren visar det när chatten öppnas
+      ...(jobb ? jobbetsVal(jobb) : {}),
     });
   } catch (err) {
     return NextResponse.json({ error: err instanceof Error ? err.message : String(err) }, { status: 500 });
@@ -118,6 +121,11 @@ export async function POST(request: Request) {
     .filter((f: Partial<Bifogad>) => typeof f?.file_id === 'string' && /^[0-9a-f-]{36}$/.test(f.file_id) && typeof f.namn === 'string')
     .slice(0, 10)
     .map((f: Bifogad) => ({ file_id: f.file_id, namn: f.namn.replace(/[\[\]\n]/g, ' ').slice(0, 150), typ: f.typ === 'bild' ? 'bild' : 'dokument' }));
+  // Modell och tänkande ur väljaren i chatten; utan val körs standard (Terra)
+  const val = {
+    ...(arModell(body.modell) ? { modell: body.modell } : {}),
+    ...(arTankande(body.tankande) ? { tankande: body.tankande } : {}),
+  };
   if (!meddelande && !filer.length) return NextResponse.json({ error: 'Skriv något först' }, { status: 400 });
 
   if (sessionId) {
@@ -126,7 +134,7 @@ export async function POST(request: Request) {
     if (pagar) return NextResponse.json({ error: 'Medarbetaren svarar fortfarande på förra meddelandet.' }, { status: 409 });
   }
 
-  const jobbId = await laggJobb({ typ: 'chatt', sessionId, ref: { typ: 'text', text: meddelande, ...(filer.length ? { filer } : {}) } });
+  const jobbId = await laggJobb({ typ: 'chatt', sessionId, ref: { typ: 'text', text: meddelande, ...(filer.length ? { filer } : {}), ...val } });
   if (!jobbId) return NextResponse.json({ error: 'Kunde inte lägga meddelandet i kön' }, { status: 500 });
 
   try {

@@ -1,4 +1,5 @@
 import OpenAI from 'openai';
+import { STANDARD_MODELL } from './modeller';
 
 /**
  * AI-medarbetaren körs som en agent i OpenAIs Agents API. Agenten skapas av
@@ -7,15 +8,8 @@ import OpenAI from 'openai';
  * kod. Varje jobb är en session hos OpenAI, som håller samtalet.
  */
 
-export const AGENT_MODELL = 'gpt-6.1-terra';
-
-/** Pris per miljon tokens för AGENT_MODELL (developers.openai.com/api/docs/pricing, 2026-11-30). */
-export const PRIS = {
-  /** Det som inte kom från cachen. Räknas som cacheskrivning (30 min), det dyraste det kan vara. */
-  indata: 1.25,
-  cache: 0.05,
-  utdata: 5,
-};
+/** Agentens sparade modell. Chatten kan byta per session (./modeller). */
+export const AGENT_MODELL = STANDARD_MODELL;
 
 let openai: OpenAI | null = null;
 

@@ -1,6 +1,7 @@
 import type OpenAI from 'openai';
 import { createServerClient } from '@/lib/supabase-server';
-import { AGENT_MODELL, PRIS, klient } from './klient';
+import { klient } from './klient';
+import { MODELLER, jobbetsVal } from './modeller';
 import type { Jobb } from './ko';
 import { korVerktyg } from './verktyg';
 
@@ -158,13 +159,15 @@ export async function avsluta(jobb: Jobb, fel?: string): Promise<void> {
       u.utdata += t.usage.output_tokens;
       u.tankande += t.usage.output_tokens_details?.reasoning_tokens ?? 0;
     }
+    const { modell } = jobbetsVal(jobb);
+    const PRIS = MODELLER[modell].pris;
     const kostnad = Math.round(((u.indata * PRIS.indata + u.cache * PRIS.cache + u.utdata * PRIS.utdata) / 1e6) * 10000) / 10000;
 
     await supabase.from('agent_jobb').update({ sammanfattning: sammanfattning || null, kostnad_usd: kostnad }).eq('id', jobb.id);
 
     await supabase.from('ai_anrop').insert({
       steg: `agent-${jobb.typ}`,
-      modell: AGENT_MODELL,
+      modell,
       user_id: jobb.user_id,
       indata: u.indata,
       cache_last: u.cache,

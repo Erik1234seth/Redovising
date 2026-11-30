@@ -2,6 +2,7 @@
 
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import MarkdownMessage from '@/components/MarkdownMessage';
+import { MODELLER, STANDARD_MODELL, STANDARD_TANKANDE, TANKANDE, type Modell, type Tankande } from '@/lib/agent/modeller';
 
 /**
  * AI-medarbetaren (@/lib/agent), byggd som en vanlig chattapp: chattarna i en
@@ -195,6 +196,9 @@ export default function MedarbetarePage() {
   const [nya, setNya] = useState<Set<string>>(new Set());
   const [bilagor, setBilagor] = useState<Bilaga[]>([]);
   const [drar, setDrar] = useState(false);
+  // Terra med normalt tänkande om inget annat väljs; en ny chatt börjar alltid där
+  const [modell, setModell] = useState<Modell>(STANDARD_MODELL);
+  const [tankande, setTankande] = useState<Tankande>(STANDARD_TANKANDE);
 
   const sedda = useRef<Set<string>>(new Set());
   /** Förhandsbilder för filer vi skickat medan sidan är öppen (file_id → lokal bild-URL). */
@@ -234,6 +238,8 @@ export default function MedarbetarePage() {
     if (!d || d.error) { setFel(d?.error || 'Kunde inte hämta chatten'); return false; }
     // Det som kommer efter att chatten öppnats glider in; historiken visas direkt.
     // Våra egna meddelanden har redan glidit in när de skickades.
+    // När chatten öppnas visar väljaren det som valdes senast i den
+    if (forsta.current && d.modell) { setModell(d.modell); setTankande(d.tankande ?? STANDARD_TANKANDE); }
     const tillkomna = new Set<string>();
     for (const r of d.rader as Rad[]) {
       if (!sedda.current.has(r.id) && !forsta.current && r.vem !== 'vi') tillkomna.add(r.id);
@@ -338,7 +344,7 @@ export default function MedarbetarePage() {
     if (!fran) setBilagor((b) => b.filter((x) => x.status === 'fel'));
     requestAnimationFrame(() => nerTill());
     const res = await fetch('/api/admin/agent/chatt', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: t, session, filer }),
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: t, session, filer, modell, tankande }),
     }).catch(() => null);
     const d = await res?.json().catch(() => ({}));
     if (!res?.ok) {
@@ -360,6 +366,7 @@ export default function MedarbetarePage() {
     forsta.current = true;
     fastNere.current = true;
     setNya(new Set());
+    if (!s) { setModell(STANDARD_MODELL); setTankande(STANDARD_TANKANDE); }
     setSession(s); setRader([]); setFel(''); setArbetar(false); setMobilMeny(false); setNedanfor(false);
     setLaddar(!!s);
     setTimeout(() => falt.current?.focus(), 0);
@@ -520,9 +527,9 @@ export default function MedarbetarePage() {
               </button>
             </div>
           )}
-          <p className="px-2 text-[17px] font-semibold text-slate-800 tracking-tight md:mr-auto max-md:flex-1 max-md:text-center">
-            Medarbetaren <span className="font-normal text-slate-400 text-[15px]">GPT-6.1 Terra</span>
-          </p>
+          <div className="md:mr-auto max-md:flex-1 flex max-md:justify-center">
+            <ModellVal modell={modell} tankande={tankande} onModell={setModell} onTankande={setTankande} />
+          </div>
           {antalForslag > 0 && (
             <button onClick={() => oppnaPanel('godkann')}
               className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[13px] text-slate-700 bg-slate-100 hover:bg-slate-200/80 transition">
@@ -649,6 +656,59 @@ export default function MedarbetarePage() {
 // ---------- Bifogade filer ----------
 
 /** Etiketten under filnamnet: PDF, Excel, CSV … */
+/** Väljaren i rubriken, som i ChatGPT: modell och hur mycket den tänker. Gäller från nästa meddelande. */
+function ModellVal({ modell, tankande, onModell, onTankande }: {
+  modell: Modell; tankande: Tankande; onModell: (m: Modell) => void; onTankande: (t: Tankande) => void;
+}) {
+  const [oppen, setOppen] = useState(false);
+  const ruta = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!oppen) return;
+    const klick = (e: MouseEvent) => { if (!ruta.current?.contains(e.target as Node)) setOppen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOppen(false); };
+    document.addEventListener('mousedown', klick);
+    window.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('mousedown', klick); window.removeEventListener('keydown', esc); };
+  }, [oppen]);
+
+  const rad = (vald: boolean, namn: string, text: string, onClick: () => void) => (
+    <button key={namn} onClick={onClick}
+      className="w-full flex items-center gap-3 px-3 py-2 rounded-xl text-left hover:bg-slate-100 transition">
+      <span className="flex-1 min-w-0">
+        <span className="block text-[14px] text-slate-900">{namn}</span>
+        <span className="block text-[12.5px] text-slate-500">{text}</span>
+      </span>
+      <span className="w-5 shrink-0 text-slate-900">{vald && <Ikon d={IKON.bock} className="w-[18px] h-[18px]" bredd={2.2} />}</span>
+    </button>
+  );
+
+  return (
+    <div ref={ruta} className="relative">
+      <button onClick={() => setOppen((o) => !o)} aria-expanded={oppen} aria-haspopup="menu"
+        className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[17px] font-semibold text-slate-800 tracking-tight transition ${oppen ? 'bg-slate-100' : 'hover:bg-slate-100'}`}>
+        Medarbetaren
+        <span className="font-normal text-slate-400 text-[15px] truncate max-w-[45vw]">
+          {MODELLER[modell].namn}{tankande !== STANDARD_TANKANDE ? ` · ${TANKANDE[tankande].namn}` : ''}
+        </span>
+        <Ikon d={IKON.chevron} className={`w-4 h-4 text-slate-400 transition-transform ${oppen ? '-rotate-90' : 'rotate-90'}`} bredd={2} />
+      </button>
+      {oppen && (
+        <div role="menu"
+          className="absolute z-40 top-full mt-1.5 left-0 max-md:left-1/2 max-md:-translate-x-1/2 w-[300px] max-w-[calc(100vw-2rem)] p-1.5 rounded-2xl bg-white shadow-[0_0_0_1px_rgba(15,23,42,0.08),0_12px_32px_-8px_rgba(15,23,42,0.22)] mb-tona">
+          <p className="px-3 pt-1.5 pb-1 text-xs font-medium text-slate-400">Modell</p>
+          {(Object.keys(MODELLER) as Modell[]).map((m) =>
+            rad(m === modell, MODELLER[m].namn, MODELLER[m].text, () => onModell(m)))}
+          <div className="my-1.5 mx-3 border-t border-slate-100" />
+          <p className="px-3 pt-1 pb-1 text-xs font-medium text-slate-400">Tänkande</p>
+          {(Object.keys(TANKANDE) as Tankande[]).map((t) =>
+            rad(t === tankande, TANKANDE[t].namn, TANKANDE[t].text, () => { onTankande(t); setOppen(false); }))}
+          <p className="px-3 pt-1.5 pb-1 text-[11.5px] text-slate-400">Gäller från nästa meddelande. Mejl, sms och morgonrundan kör alltid Terra.</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function filsort(namn: string): string {
   const andelse = namn.split('.').pop()?.toLowerCase() ?? '';
   if (andelse === 'pdf') return 'PDF';
