@@ -276,6 +276,21 @@ export default function PeoplePage() {
               <div className="text-slate-500 text-[11px] shrink-0 w-14 text-right">
                 {shortDate(p.lastActivity)}
               </div>
+
+              {/* Startstegen klara. Den som inte är klar får ingen markering alls. */}
+              <div className="shrink-0 w-5 flex justify-end">
+                {p.startKlar && (
+                  <svg
+                    viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"
+                    className="w-4 h-4 text-green-600"
+                    role="img"
+                    aria-label="Startstegen klara"
+                  >
+                    <title>Startstegen klara: ombud, startår, momsperiod och bokföringsmetod</title>
+                    <path d="M5 12.5l4.5 4.5L19 7.5" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                )}
+              </div>
             </Link>
 
             <button

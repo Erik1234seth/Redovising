@@ -92,6 +92,8 @@ export interface Person {
   psPeriod?: 'månad' | 'kvartal' | null;
   /** Första räkenskapsåret är förlängt, längre än tolv månader (`profiles.forlangt_rakenskapsar`). Sätts för hand. */
   forlangtRakenskapsar: boolean;
+  /** Kunden har gått igenom startstegen: lagt in oss som ombud, startår, momsperiod och bokföringsmetod. */
+  startKlar: boolean;
   /**
    * Adresser som kopplats hit för hand, för att personen svarat från en annan
    * mejl än den vi kände till. Skiljda från de sammanslagna adresserna i
