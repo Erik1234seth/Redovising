@@ -6,7 +6,7 @@ import { isNoReplyAddress } from '@/lib/inmail/no-reply';
 import { handleEditTransaction } from '@/lib/inmail/handlers/edit-transaction';
 import { handleDeleteRequest, handleDeleteConfirm, handleDeleteCancel } from '@/lib/inmail/handlers/delete-transaction';
 import { handleViewTransactions } from '@/lib/inmail/handlers/view-transactions';
-import { handleUnknownUser } from '@/lib/inmail/handlers/unknown-user';
+import { handleUnknownUser, noteraLeadTrad } from '@/lib/inmail/handlers/unknown-user';
 import { handleGeneralQuestion } from '@/lib/inmail/handlers/general-question';
 import { saveMailAttachments } from '@/lib/inmail/save-attachments';
 import { withUnderlagAck } from '@/lib/inmail/underlag-ack';
@@ -25,7 +25,7 @@ function getSupabase() {
   );
 }
 
-const OKAND_AVSANDARE = "Avsändaren har inget konto (lead eller okänd). Systemet har redan skrivit svaret som utkast (välkomstmejl eller svar till prospekt). Skriv inget eget svar, sköt bara ärenden och uppföljning.";
+const OKAND_AVSANDARE = 'Avsändaren har inget konto: ett lead, en okänd eller en kund som mejlar från en annan adress. Svara enligt avsnittet om leads.';
 
 /** Avläsning och kontroll av underlag körs efter svaret, men inom samma anrop. */
 export const maxDuration = 300;
@@ -90,6 +90,13 @@ async function handlePost(request: Request) {
     const profile = await profilForAdress(supabase, senderEmail);
 
     // Unknown user — handle separately
+    // AI-medarbetaren svarar leads också (@/lib/agent). Tråden antecknas här,
+    // så att påminnelsejobbet vet att personen har hört av sig.
+    if (!profile && agentPa() && await laggJobb({ typ: 'mejl', personKey: senderEmail, ref: { typ: 'mejl', id: messageId, fran: senderEmail, text: OKAND_AVSANDARE } })) {
+      await noteraLeadTrad(supabase, { gmailThreadId, messageId, state: `kontakt:${senderEmail.trim().toLowerCase()}` });
+      return NextResponse.json({ action: 'agent' });
+    }
+
     if (!profile) {
       const result = await handleUnknownUser({
         supabase,
@@ -101,9 +108,6 @@ async function handlePost(request: Request) {
         attachmentNames: attachments.map((a, i) => a.name || `bilaga-${i + 1}`),
         smsKontext: await smsKontextForMejl(supabase, senderEmail),
       });
-      if (agentPa()) {
-        await laggJobb({ typ: 'mejl', personKey: senderEmail, ref: { typ: 'mejl', id: messageId, fran: senderEmail, text: OKAND_AVSANDARE } });
-      }
       return NextResponse.json(result);
     }
 

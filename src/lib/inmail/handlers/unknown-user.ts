@@ -143,6 +143,24 @@ export async function handleUnknownUser(params: {
   // inte är på väg att registrera sig. Båda räknas som svar.
   const state = reply.includeLink ? `prospect:${senderEmail}` : `kontakt:${senderEmail}`;
 
+  await noteraLeadTrad(supabase, { gmailThreadId, messageId, state });
+
+  return {
+    action: reply.includeLink ? 'unknown_user_prospect' : 'unknown_user_general',
+    replyBody: reply.message,
+  };
+}
+
+/**
+ * Antecknar leadets tråd i email_threads. `prospect:` betyder att vi skickat
+ * registreringslänken, `kontakt:` att personen skrivit. Påminnelsejobbet
+ * (@/lib/leads/reminders) räknar båda som svar, så den som hört av sig får
+ * ingen påminnelse. AI-medarbetaren använder den här när den svarar leads.
+ */
+export async function noteraLeadTrad(
+  supabase: SupabaseClient,
+  { gmailThreadId, messageId, state }: { gmailThreadId: string; messageId: string; state: string },
+): Promise<void> {
   // Ingen unik nyckel på gmail_thread_id, så en blind insert ger en dubblett
   // vid varje svar — och `/api/inmail/reply` läser tråden med .single(), som
   // slutar fungera så fort det finns två rader.
@@ -172,9 +190,4 @@ export async function handleUnknownUser(params: {
       });
 
   if (error) console.error('[unknown-user] kunde inte spara tråden:', error.message);
-
-  return {
-    action: reply.includeLink ? 'unknown_user_prospect' : 'unknown_user_general',
-    replyBody: reply.message,
-  };
 }

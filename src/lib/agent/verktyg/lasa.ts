@@ -7,6 +7,7 @@ import { embedQuery, retrieveExamples, retrieveKnowledge } from '@/lib/inmail/re
 import { hamtaKundbild } from '@/lib/kontering/kundbild';
 import { checklista } from '@/lib/startsida';
 import { arUuid, hittaPerson, type Personuppslag } from './person';
+import { TIDIGARE_PRIS_LANK, tidigarePrisRegel } from '@/lib/tidigare-pris';
 
 /**
  * Agentens läsverktyg. Allt räknas i kod så att agenten kan bedöma i stället
@@ -95,6 +96,10 @@ export async function kund(supabase: SupabaseClient, person: unknown) {
       : { data: [] };
     ut.konto = 'Inget konto: personen är ett lead eller okänd.';
     ut.leads = leads ?? [];
+    // Hade personen kontakt före prishöjningen gäller det tidigare priset, med en egen länk
+    const prisRegel = p.emails.length ? await tidigarePrisRegel(supabase, p.emails) : '';
+    ut.registreringslank = prisRegel ? TIDIGARE_PRIS_LANK : 'https://www.enklabokslut.se/auth/signup';
+    if (prisRegel) ut.tidigare_pris = prisRegel.replace(/^- /, '');
     return ut;
   }
 
