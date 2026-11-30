@@ -2,6 +2,7 @@
 
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import MarkdownMessage from '@/components/MarkdownMessage';
+import { arZip } from '@/lib/underlag/filtyp';
 import { MODELLER, STANDARD_MODELL, STANDARD_TANKANDE, TANKANDE, type Modell, type Tankande } from '@/lib/agent/modeller';
 
 /**
@@ -296,11 +297,30 @@ export default function MedarbetarePage() {
     el.style.height = `${Math.min(el.scrollHeight, 200)}px`;
   }, [text]);
 
-  // Filer laddas upp direkt när de väljs, så att det går fort att skicka sedan
-  const laggTill = (filer: File[]) => {
-    if (!filer.length || !pa) return;
-    const plats = Math.max(0, 10 - bilagor.length);
-    if (filer.length > plats) setFel('Högst 10 filer per meddelande.');
+  // Filer laddas upp direkt när de väljs, så att det går fort att skicka sedan.
+  // Zip-arkiv packas upp först, och filerna i dem läggs till var för sig.
+  const laggTill = async (valda: File[]) => {
+    if (!valda.length || !pa) return;
+    const filer: File[] = [];
+    const meddelanden: string[] = [];
+    for (const fil of valda) {
+      if (!arZip(fil.name, fil.type || null)) { filer.push(fil); continue; }
+      try {
+        const { filer: ur, hoppade } = await packaUppZip(fil);
+        filer.push(...ur);
+        if (!ur.length) meddelanden.push(`${fil.name} innehåller inga filer som går att bifoga.`);
+        if (hoppade.length) meddelanden.push(`${hoppade.length} ${hoppade.length === 1 ? 'fil' : 'filer'} i ${fil.name} går inte att bifoga och togs inte med: ${namnlista(hoppade)}.`);
+      } catch (err) {
+        meddelanden.push(`${fil.name} gick inte att packa upp: ${err instanceof Error ? err.message : String(err)}`);
+      }
+    }
+    // Ingen fil får falla bort i tysthet: det som inte ryms sägs med namn
+    const plats = Math.max(0, MAX_BILAGOR - bilagor.length);
+    const utanfor = filer.slice(plats);
+    if (utanfor.length) {
+      meddelanden.push(`Högst ${MAX_BILAGOR} filer per meddelande, så ${utanfor.length} ${utanfor.length === 1 ? 'fil' : 'filer'} togs inte med: ${namnlista(utanfor.map((f) => f.name))}. Skicka ${utanfor.length === 1 ? 'den' : 'dem'} i nästa meddelande.`);
+    }
+    if (meddelanden.length) setFel(meddelanden.join(' '));
     for (const fil of filer.slice(0, plats)) {
       const lokalId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
       const bild = fil.type.startsWith('image/');
@@ -404,7 +424,7 @@ export default function MedarbetarePage() {
         )}
         <div className="flex items-end gap-1.5 pl-2 pr-2.5 py-2.5">
           <input ref={filval} type="file" multiple hidden
-            accept="image/*,application/pdf,.csv,.txt,.md,.tsv,.json,.xlsx,.xls,.ods"
+            accept="image/*,application/pdf,.csv,.txt,.md,.tsv,.json,.xlsx,.xls,.ods,.zip"
             onChange={(e) => { laggTill([...(e.target.files ?? [])]); e.target.value = ''; }} />
           <button onClick={() => filval.current?.click()} disabled={!pa} aria-label="Bifoga filer" title="Bifoga filer"
             className="shrink-0 w-9 h-9 rounded-full text-slate-600 hover:bg-slate-100 disabled:opacity-40 flex items-center justify-center transition">
@@ -510,7 +530,7 @@ export default function MedarbetarePage() {
           <div className="absolute inset-2 z-30 rounded-3xl border-2 border-dashed border-slate-300 bg-white/90 backdrop-blur-sm flex flex-col items-center justify-center gap-2 pointer-events-none mb-tona">
             <Ikon d={IKON.dokument} className="w-9 h-9 text-slate-400" bredd={1.5} />
             <p className="text-[15px] font-medium text-slate-700">Släpp filerna här</p>
-            <p className="text-sm text-slate-400">Bilder, PDF, Excel, CSV och textfiler</p>
+            <p className="text-sm text-slate-400">Bilder, PDF, Excel, CSV, textfiler och zip</p>
           </div>
         )}
         <header className="h-14 shrink-0 flex items-center gap-1 px-2 sm:px-3">
@@ -710,6 +730,50 @@ function ModellVal({ modell, tankande, onModell, onTankande }: {
       )}
     </div>
   );
+}
+
+/** Så många filer får ett meddelande ha (samma som chattens route). */
+const MAX_BILAGOR = 10;
+
+/** Filnamnen i en varning: de fem första, sedan hur många till. */
+const namnlista = (namn: string[]) => namn.length > 5 ? `${namn.slice(0, 5).join(', ')} och ${namn.length - 5} till` : namn.join(', ');
+
+/** Filer som chatten kan läsa (samma som /api/admin/agent/fil), med mimetyp efter ändelsen. */
+const CHATT_MIME: Record<string, string> = {
+  jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp',
+  pdf: 'application/pdf', csv: 'text/csv', tsv: 'text/tab-separated-values', txt: 'text/plain', md: 'text/markdown',
+  json: 'application/json', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  xls: 'application/vnd.ms-excel', ods: 'application/vnd.oasis.opendocument.spreadsheet',
+};
+
+/** Skräp som datorer lägger i arkiv utan att någon bett om det (samma som @/lib/underlag/zip). */
+const ZIP_SKRAP = /(^|\/)(__MACOSX\/|\.DS_Store$|Thumbs\.db$|desktop\.ini$|\._)/i;
+
+/**
+ * Packar upp ett zip-arkiv i webbläsaren, som uppladdningen av underlag gör
+ * (@/lib/underlag/uppladdning). Arkiv i arkivet packas upp i sin tur. Filer
+ * chatten inte kan läsa, som Word, kommer tillbaka i `hoppade`.
+ */
+async function packaUppZip(arkiv: Blob, djup = 1): Promise<{ filer: File[]; hoppade: string[] }> {
+  const JSZip = (await import('jszip')).default;
+  const zip = await JSZip.loadAsync(arkiv);
+  const filer: File[] = [];
+  const hoppade: string[] = [];
+  for (const post of Object.values(zip.files)) {
+    if (post.dir || ZIP_SKRAP.test(post.name)) continue;
+    const namn = post.name.split('/').pop() || post.name;
+    const ext = namn.split('.').pop()?.toLowerCase() ?? '';
+    if (ext === 'zip' && djup < 2) {
+      const inre = await packaUppZip(await post.async('blob'), djup + 1);
+      filer.push(...inre.filer);
+      hoppade.push(...inre.hoppade);
+    } else if (CHATT_MIME[ext]) {
+      filer.push(new File([await post.async('blob')], namn, { type: CHATT_MIME[ext] }));
+    } else {
+      hoppade.push(namn);
+    }
+  }
+  return { filer, hoppade };
 }
 
 function filsort(namn: string): string {

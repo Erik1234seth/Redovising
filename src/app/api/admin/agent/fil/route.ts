@@ -106,7 +106,7 @@ export async function POST(request: Request) {
     } else if (fil.type.startsWith('text/') || TEXT.test(namn)) {
       text = data.toString('utf8');
     } else {
-      return NextResponse.json({ error: `${namn} går inte att bifoga. Bilder, PDF, Excel, CSV och textfiler går bra.` }, { status: 415 });
+      return NextResponse.json({ error: `${namn} går inte att bifoga. Bilder, PDF, Excel, CSV, textfiler och zip går bra.` }, { status: 415 });
     }
   } catch (err) {
     const orsak = (err as { name?: string })?.name === 'PasswordException' ? 'den är lösenordsskyddad' : err instanceof Error ? err.message : String(err);

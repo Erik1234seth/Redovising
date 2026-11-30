@@ -117,9 +117,11 @@ export async function POST(request: Request) {
   const meddelande = typeof body.text === 'string' ? body.text.trim().slice(0, 20_000) : '';
   const sessionId = typeof body.session === 'string' && body.session ? body.session : null;
   // Filerna har redan laddats upp via /api/admin/agent/fil; här kommer bara deras id
-  const filer: Bifogad[] = (Array.isArray(body.filer) ? body.filer : [])
-    .filter((f: Partial<Bifogad>) => typeof f?.file_id === 'string' && /^[0-9a-f-]{36}$/.test(f.file_id) && typeof f.namn === 'string')
-    .slice(0, 10)
+  const skickade: unknown[] = Array.isArray(body.filer) ? body.filer : [];
+  // Sidan stoppar fler än tio, men skulle fler ändå komma hit säger vi ifrån i stället för att tappa några
+  if (skickade.length > 10) return NextResponse.json({ error: `Högst 10 filer per meddelande (du skickade ${skickade.length}).` }, { status: 400 });
+  const filer: Bifogad[] = skickade
+    .filter((f): f is Bifogad => typeof (f as Partial<Bifogad>)?.file_id === 'string' && /^[0-9a-f-]{36}$/.test((f as Bifogad).file_id) && typeof (f as Bifogad).namn === 'string')
     .map((f: Bifogad) => ({ file_id: f.file_id, namn: f.namn.replace(/[\[\]\n]/g, ' ').slice(0, 150), typ: f.typ === 'bild' ? 'bild' : 'dokument' }));
   // Modell och tänkande ur väljaren i chatten; utan val körs standard (Terra)
   const val = {
