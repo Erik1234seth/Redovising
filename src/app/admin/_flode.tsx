@@ -772,10 +772,11 @@ export function Flode({ userId, personKey }: { userId: string; /** Personkortets
      <Egna.Provider value={egnaAnteckningar}>
      <Pending.Provider value={pending}>
       <div>
-        <div className="flex gap-6 border-b border-slate-200 mb-4">
+        {/* Rullar i sidled när flikarna inte får plats; linjen under ritas som skugga så att den inte klipps */}
+        <div className="flex gap-5 sm:gap-6 mb-4 -mx-4 px-4 sm:mx-0 sm:px-0 overflow-x-auto [scrollbar-width:none] shadow-[inset_0_-1px_0_#e2e8f0]">
           {FLIKAR.map((f) => (
             <button key={f.id} onClick={() => setFlik(f.id)}
-              className={`-mb-px py-2.5 text-sm border-b-2 transition flex items-center gap-1.5 ${vald === f.id ? 'border-slate-900 text-slate-900 font-medium' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>
+              className={`shrink-0 whitespace-nowrap py-2.5 text-sm border-b-2 transition flex items-center gap-1.5 ${vald === f.id ? 'border-slate-900 text-slate-900 font-medium' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>
               {f.namn}
               {f.antal > 0 && <span className={`text-xs rounded-full px-2 py-px tabular-nums ${f.farg}`}>{f.id === 'underlag' ? `${f.antal} nya` : f.antal}</span>}
             </button>
@@ -1066,14 +1067,14 @@ function VerKort({ v, post, oppen, onKlick, onAndrad }: { v: Verif; post?: Post;
     <div className={`bg-white border rounded-xl transition ${oppen ? 'border-blue-300 shadow-sm' : 'border-slate-200 hover:border-slate-300'}`}>
       <div role="button" tabIndex={0} onClick={onKlick} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onKlick(); } }}
         className="px-4 py-3 cursor-pointer select-none">
-        <div className="flex items-baseline gap-3">
-          <span className={`text-xs tabular-nums w-20 shrink-0 ${post?.ny ? 'font-bold text-slate-900' : 'text-slate-500'}`}>{v.datum || 'utan datum'}</span>
-          <span className="text-xs tabular-nums text-slate-400 w-14 shrink-0">{v.serie}{v.nummer}</span>
+        <div className="flex items-baseline gap-2 sm:gap-3">
+          <span className={`text-xs tabular-nums sm:w-20 shrink-0 ${post?.ny ? 'font-bold text-slate-900' : 'text-slate-500'}`}>{v.datum || 'utan datum'}</span>
+          <span className="text-xs tabular-nums text-slate-400 sm:w-14 shrink-0">{v.serie}{v.nummer}</span>
           <span className={`truncate ${post?.ny ? 'font-bold text-slate-950' : 'text-slate-700'}`}>{titel || '—'}</span>
           <span className="ml-auto tabular-nums text-slate-900 whitespace-nowrap">{kr.format(omslutning(v))} kr</span>
         </div>
         <div className="flex items-center gap-2 mt-1 text-sm">
-          <span className="w-20 shrink-0" />
+          <span className="hidden sm:block w-20 shrink-0" />
           <span className={`text-xs rounded-full px-2 py-px ${v.kalla === 'ai' ? 'bg-blue-50 text-blue-800' : 'bg-slate-100 text-slate-600'}`}>{kalla}</span>
           {v.betalning && <span className="text-xs text-slate-500">Betalning</span>}
           {!v.balanserad && <span className="text-xs text-red-600">Går inte jämnt ut</span>}
@@ -1081,7 +1082,7 @@ function VerKort({ v, post, oppen, onKlick, onAndrad }: { v: Verif; post?: Post;
           <span className="text-slate-500 text-xs truncate">
             {v.rader.filter((r) => !/^(19|26)/.test(r.konto)).slice(0, 2).map((r) => `${r.konto} ${r.kontonamn}`).join(' · ')}
           </span>
-          {filer[0] && <span className="ml-auto text-xs text-slate-400 truncate max-w-[40%]">{filer[0].namn}{filer.length > 1 && <span className="ml-1 text-slate-500">+{filer.length - 1}</span>}</span>}
+          {filer[0] && <span className="hidden sm:block ml-auto text-xs text-slate-400 truncate max-w-[40%]">{filer[0].namn}{filer.length > 1 && <span className="ml-1 text-slate-500">+{filer.length - 1}</span>}</span>}
         </div>
       </div>
 
@@ -1198,7 +1199,7 @@ function AndraVer({ v, userId, onStang, onSparad }: { v: Verif; /** Ny verifikat
     }
   }
 
-  const falt = 'border border-slate-300 rounded-lg px-2 py-1 text-sm text-slate-900 bg-white';
+  const falt = 'min-w-0 border border-slate-300 rounded-lg px-2 py-1 text-sm text-slate-900 bg-white';
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap gap-2">
@@ -1206,14 +1207,14 @@ function AndraVer({ v, userId, onStang, onSparad }: { v: Verif; /** Ny verifikat
         <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Text, t.ex. vad affären gäller" className={`${falt} flex-1 min-w-48`} />
       </div>
       <table className="w-full text-sm">
-        <thead><tr className="text-xs text-slate-400"><th className="text-left font-normal">Konto</th><th /><th className="text-right font-normal">Debet</th><th className="text-right font-normal">Kredit</th><th /></tr></thead>
+        <thead><tr className="text-xs text-slate-400"><th className="text-left font-normal">Konto</th><th className="hidden sm:table-cell" /><th className="text-right font-normal">Debet</th><th className="text-right font-normal">Kredit</th><th /></tr></thead>
         <tbody>
           {rader.map((r, i) => (
             <tr key={i}>
-              <td className="py-0.5 pr-2 w-24"><input value={r.konto} onChange={(e) => satt(i, { konto: e.target.value })} inputMode="numeric" className={`${falt} w-20 tabular-nums`} /></td>
-              <td className="py-0.5 pr-2 text-xs text-slate-500 truncate">{namn.get(r.konto.trim()) ?? ''}</td>
-              <td className="py-0.5 pr-2 w-32"><input value={r.debet} onChange={(e) => satt(i, { debet: e.target.value, kredit: e.target.value ? '' : r.kredit })} inputMode="decimal" className={`${falt} w-28 text-right tabular-nums`} /></td>
-              <td className="py-0.5 pr-2 w-32"><input value={r.kredit} onChange={(e) => satt(i, { kredit: e.target.value, debet: e.target.value ? '' : r.debet })} inputMode="decimal" className={`${falt} w-28 text-right tabular-nums`} /></td>
+              <td className="py-0.5 pr-2 w-20 sm:w-24"><input value={r.konto} onChange={(e) => satt(i, { konto: e.target.value })} inputMode="numeric" className={`${falt} w-full sm:w-20 tabular-nums`} /></td>
+              <td className="hidden sm:table-cell py-0.5 pr-2 text-xs text-slate-500 truncate">{namn.get(r.konto.trim()) ?? ''}</td>
+              <td className="py-0.5 pr-2 sm:w-32"><input value={r.debet} onChange={(e) => satt(i, { debet: e.target.value, kredit: e.target.value ? '' : r.kredit })} inputMode="decimal" className={`${falt} w-full sm:w-28 text-right tabular-nums`} /></td>
+              <td className="py-0.5 pr-2 sm:w-32"><input value={r.kredit} onChange={(e) => satt(i, { kredit: e.target.value, debet: e.target.value ? '' : r.debet })} inputMode="decimal" className={`${falt} w-full sm:w-28 text-right tabular-nums`} /></td>
               <td className="py-0.5 w-6"><button type="button" onClick={() => setRader((l) => l.filter((_, j) => j !== i))} title="Ta bort raden" className="text-slate-400 hover:text-red-600">×</button></td>
             </tr>
           ))}
@@ -1292,13 +1293,13 @@ function GammalKort({ post: { g, filer }, oppen, onKlick }: { post: GammalPost; 
     <div className={`bg-white border rounded-xl transition ${oppen ? 'border-blue-300 shadow-sm' : 'border-slate-200 hover:border-slate-300'}`}>
       <div role="button" tabIndex={0} onClick={onKlick} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onKlick(); } }}
         className="px-4 py-3 cursor-pointer select-none">
-        <div className="flex items-baseline gap-3">
-          <span className="text-xs tabular-nums w-20 shrink-0 text-slate-500">{g.datum ?? 'utan datum'}</span>
+        <div className="flex items-baseline gap-2 sm:gap-3">
+          <span className="text-xs tabular-nums sm:w-20 shrink-0 text-slate-500">{g.datum ?? 'utan datum'}</span>
           <span className="truncate text-slate-700">{g.motpart || g.beskrivning || '—'}</span>
           <Belopp t={g} />
         </div>
         <div className="flex items-center gap-2 mt-1 text-sm">
-          <span className="w-20 shrink-0" />
+          <span className="hidden sm:block w-20 shrink-0" />
           <span className="text-xs font-medium text-violet-800 bg-violet-100 rounded-full px-2 py-px whitespace-nowrap" title="Läst av det gamla flödet, före Flöde">Gamla flödet</span>
           {konton.length ? (
             <>
@@ -1311,7 +1312,7 @@ function GammalKort({ post: { g, filer }, oppen, onKlick }: { post: GammalPost; 
           )}
           {g.dublett && <span className="text-xs text-amber-700 whitespace-nowrap">Dubblett</span>}
           {egen && <AnteckningsMarke text={egen} />}
-          <span className="ml-auto text-xs text-slate-400 truncate max-w-[40%]">
+          <span className="hidden sm:block ml-auto text-xs text-slate-400 truncate max-w-[40%]">
             {filer[0]?.namn}{filer.length > 1 && <span className="ml-1 text-slate-500">+{filer.length - 1}</span>}
           </span>
         </div>
@@ -1406,13 +1407,13 @@ function TxKort({ post: p, granska, oppen, onKlick }: { post: Post; granska: boo
     <div className={`bg-white border rounded-xl transition ${oppen ? 'border-blue-300 shadow-sm' : granska ? 'border-amber-300 hover:border-amber-400' : 'border-slate-200 hover:border-slate-300'}`}>
       <div role="button" tabIndex={0} onClick={onKlick} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onKlick(); } }}
         className="px-4 py-3 cursor-pointer select-none">
-        <div className="flex items-baseline gap-3">
-          <span className={`text-xs tabular-nums w-20 shrink-0 ${p.ny ? 'font-bold text-slate-900' : 'text-slate-500'}`}>{t.datum ?? 'utan datum'}</span>
+        <div className="flex items-baseline gap-2 sm:gap-3">
+          <span className={`text-xs tabular-nums sm:w-20 shrink-0 ${p.ny ? 'font-bold text-slate-900' : 'text-slate-500'}`}>{t.datum ?? 'utan datum'}</span>
           <span className={`truncate ${p.ny ? 'font-bold text-slate-950' : 'font-normal text-slate-700'}`}>{t.motpart || t.beskrivning || '—'}</span>
           <Belopp t={t} />
         </div>
         <div className="flex items-center gap-2 mt-1 text-sm">
-          <span className="w-20 shrink-0" />
+          <span className="hidden sm:block w-20 shrink-0" />
           {kopplad ? (
             <span className="text-slate-400 text-xs">Fanns redan i bokföringen</span>
           ) : (
@@ -1426,19 +1427,19 @@ function TxKort({ post: p, granska, oppen, onKlick }: { post: Post; granska: boo
             </>
           )}
           {egen && <AnteckningsMarke text={egen} />}
-          <span className="ml-auto text-xs text-slate-400 truncate max-w-[40%]">
+          <span className="hidden sm:block ml-auto text-xs text-slate-400 truncate max-w-[40%]">
             {p.filnamn}{p.filer.length > 1 && <span className="ml-1 text-slate-500">+{p.filer.length - 1}</span>}
           </span>
         </div>
         {vantar && (
           <div className="flex items-center gap-3 mt-2">
-            <span className="w-20 shrink-0" />
+            <span className="hidden sm:block w-20 shrink-0" />
             <PendingMarke info={vantar} />
           </div>
         )}
         {(fraga || kanGodkanna) && (
           <div className="flex items-center gap-3 mt-2 text-sm">
-            <span className="w-20 shrink-0" />
+            <span className="hidden sm:block w-20 shrink-0" />
             {fraga && <span className="text-amber-800 text-xs flex-1 line-clamp-2">{fraga}</span>}
             {/* Pending väntar på information: Godkänn finns i det utfällda kortet, bredvid Redigera */}
             {vantar && <span className="ml-auto text-xs font-medium text-sky-800 bg-sky-100 rounded-lg px-3 py-1">Pending</span>}
@@ -1677,7 +1678,7 @@ function Redigera({ post: p, onStang }: { post: Post; onStang: () => void }) {
       setSparar(false);
     }
   }
-  const falt = 'border border-slate-300 rounded-lg px-2 py-1 text-sm text-slate-900 bg-white';
+  const falt = 'min-w-0 border border-slate-300 rounded-lg px-2 py-1 text-sm text-slate-900 bg-white';
   const etikett = 'flex flex-col gap-0.5 text-xs text-slate-500';
   return (
     <div className="space-y-3 rounded-lg border border-blue-200 bg-blue-50/40 p-3">

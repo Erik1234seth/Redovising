@@ -110,7 +110,7 @@ export default function OversiktPage() {
 
   return (
     <div>
-      <div className="flex items-end gap-3 mb-6">
+      <div className="flex flex-wrap items-end gap-x-3 gap-y-1 mb-5 sm:mb-6">
         <div className="mr-auto">
           <h1 className="text-2xl font-bold text-slate-900">Översikt</h1>
           <p className="text-sm text-slate-500 first-letter:uppercase">{LANG.format(new Date())}</p>
@@ -133,7 +133,7 @@ export default function OversiktPage() {
           )}
 
           {/* Ärendena visas inte här sedan 2026-11-29 — de finns under Mer → Ärenden */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5 sm:gap-3 mb-5 sm:mb-6">
             {kort('Olästa i inkorgen', data?.inkorg ? s.olasta.length : null, '/admin/inkorg', 'bla')}
             {kort('Utkast att skicka', data?.inkorg ? s.utkast.length : null, '/admin/inkorg', 'bla')}
             {kort('Kvar att lämna in', data?.moms ? s.kvarAttLamna : null, '/admin/inlamning', 'bla',
@@ -141,8 +141,8 @@ export default function OversiktPage() {
             {kort('Nya leads, 7 dagar', data?.personer ? s.nyaLeads.length : null, '/admin/personer', 'gron')}
           </div>
 
-          <div className="grid lg:grid-cols-2 gap-4">
-            <div className="space-y-4">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div className="space-y-4 min-w-0">
               <section className={panel}>
                 <h2 className={rubrik}>Utkast som väntar</h2>
                 {!s.utkast.length ? tom('Inga utkast — allt är besvarat.') : (
@@ -165,12 +165,12 @@ export default function OversiktPage() {
                   <h2 className={rubrik}>Möten idag och imorgon</h2>
                   <ul className="space-y-1.5">
                     {s.motenSnart.map((m) => (
-                      <li key={m.id} className="flex items-center gap-2 text-sm">
-                        <span className="text-xs text-slate-500 w-16 shrink-0">{m.datum === d ? 'idag' : 'imorgon'} {m.tid}</span>
+                      <li key={m.id} className="flex items-center gap-2 text-sm min-w-0">
+                        <span className="text-xs text-slate-500 w-[4.5rem] shrink-0">{m.datum === d ? 'idag' : 'imorgon'} {m.tid}</span>
                         {m.email
-                          ? <Link href={`/admin/person/${encodeURIComponent(m.email)}`} className="text-slate-900 hover:text-blue-700 hover:underline">{m.namn}</Link>
-                          : <span className="text-slate-900">{m.namn}</span>}
-                        {m.meddelande && <span className="text-xs text-slate-500 truncate">{m.meddelande}</span>}
+                          ? <Link href={`/admin/person/${encodeURIComponent(m.email)}`} className="shrink-0 whitespace-nowrap text-slate-900 hover:text-blue-700 hover:underline">{m.namn}</Link>
+                          : <span className="shrink-0 whitespace-nowrap text-slate-900">{m.namn}</span>}
+                        {m.meddelande && <span className="text-xs text-slate-500 truncate min-w-0">{m.meddelande}</span>}
                       </li>
                     ))}
                   </ul>
@@ -178,7 +178,7 @@ export default function OversiktPage() {
               )}
             </div>
 
-            <div className="space-y-4">
+            <div className="space-y-4 min-w-0">
               <section className={panel}>
                 <h2 className={rubrik}>Nästa deadlines</h2>
                 {!s.deadlineLista.length ? tom('Inga kommande deadlines just nu.') : (
@@ -187,8 +187,8 @@ export default function OversiktPage() {
                       <li key={`${r.datum}|${r.typ}`}>
                         <Link href="/admin/kalender" className="flex items-center gap-3 hover:text-blue-700">
                           <span className="text-xs w-20 shrink-0 text-slate-500">{datum(r.datum)}</span>
-                          <span className="text-sm text-slate-900 mr-auto">{r.typ} · {[...r.perioder].join(', ')}</span>
-                          <span className={`text-xs font-semibold px-2 py-0.5 rounded ${r.kvar ? 'bg-blue-50 text-blue-700' : 'bg-emerald-50 text-emerald-700'}`}>
+                          <span className="text-sm text-slate-900 mr-auto min-w-0">{r.typ} · {[...r.perioder].join(', ')}</span>
+                          <span className={`shrink-0 whitespace-nowrap text-xs font-semibold px-2 py-0.5 rounded ${r.kvar ? 'bg-blue-50 text-blue-700' : 'bg-emerald-50 text-emerald-700'}`}>
                             {r.kvar ? `${r.kvar} av ${r.totalt} kvar` : 'klart ✓'}
                           </span>
                         </Link>
@@ -224,7 +224,7 @@ export default function OversiktPage() {
                         <Link href={`/admin/person/${encodeURIComponent(p.email || p.phone || p.key)}`} className="flex items-center gap-2 py-1.5 hover:text-blue-700">
                           <span className="text-sm text-slate-900 truncate mr-auto">{p.name || p.email || p.phone}</span>
                           {p.source && <span className="text-[11px] text-slate-500">{p.source}</span>}
-                          <span className="text-[11px] text-slate-400 w-14 text-right">{datum(p.firstSeen.slice(0, 10))}</span>
+                          <span className="text-[11px] text-slate-400 shrink-0 whitespace-nowrap text-right">{datum(p.firstSeen.slice(0, 10))}</span>
                         </Link>
                       </li>
                     ))}

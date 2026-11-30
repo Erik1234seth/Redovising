@@ -25,6 +25,8 @@ import { momsnrFranOrgnr } from '@/lib/momsnr';
  */
 
 const TYPNAMN: Record<DeklTyp, string> = { moms: 'Momsdeklaration', ps: 'Periodisk sammanställning', ne: 'NE-bilaga' };
+/** Flikarnas namn på mobil, där de långa inte får plats bredvid varandra. */
+const KORTNAMN: Record<DeklTyp, string> = { moms: 'Moms', ps: 'Periodisk', ne: 'NE' };
 const ORDNING: DeklTyp[] = ['moms', 'ps', 'ne'];
 
 const SKV: Record<DeklTyp, { text: string; url: string; hur: string }> = {
@@ -130,13 +132,14 @@ function InlamningSida() {
     <div className="max-w-4xl mx-auto">
       <div className="flex items-center gap-3 flex-wrap mb-4">
         <h1 className="text-2xl font-bold text-slate-900 mr-auto">Inlämning</h1>
-        <div className="flex gap-1 bg-white border border-slate-200 rounded-xl p-1">
+        <div className="flex gap-1 bg-white border border-slate-200 rounded-xl p-1 w-full sm:w-auto">
           {ORDNING.map((t) => {
             const n = listor ? kvarPerTyp(t) : null;
             return (
               <button key={t} onClick={() => byttTyp(t)}
-                className={`px-3 py-1.5 text-sm rounded-lg transition flex items-center gap-2 ${typ === t ? 'bg-blue-50 text-blue-700 border border-blue-200 font-medium' : 'text-slate-600 hover:text-slate-900 border border-transparent'}`}>
-                {TYPNAMN[t]}
+                className={`flex-1 sm:flex-none justify-center whitespace-nowrap px-2 sm:px-3 py-1.5 text-sm rounded-lg transition flex items-center gap-1.5 sm:gap-2 ${typ === t ? 'bg-blue-50 text-blue-700 border border-blue-200 font-medium' : 'text-slate-600 hover:text-slate-900 border border-transparent'}`}>
+                <span className="sm:hidden">{KORTNAMN[t]}</span>
+                <span className="hidden sm:inline">{TYPNAMN[t]}</span>
                 {n !== null && <span className={`min-w-[20px] h-5 px-1.5 rounded-full text-[11px] font-bold leading-5 text-center tabular-nums ${n ? 'bg-slate-800 text-white' : 'bg-slate-100 text-slate-400'}`}>{n}</span>}
               </button>
             );
@@ -241,15 +244,15 @@ function Kort({ typ, post, klar, onKlar, plats, onVidare, onHoppa, onBakat }: {
 
   return (
     <div className="bg-white border border-slate-200 rounded-2xl shadow-lg overflow-hidden">
-      <div className="px-6 pt-6 pb-4 flex items-start gap-4 flex-wrap">
-        <div className="mr-auto min-w-0">
+      <div className="px-4 sm:px-6 pt-5 sm:pt-6 pb-4 flex items-start gap-x-4 gap-y-2 flex-wrap">
+        <div className="mr-auto min-w-0 max-w-full">
           <h2 className="text-2xl font-bold text-slate-900 truncate">{kund.namn}</h2>
           <p className="text-sm text-slate-500 mt-0.5">
             {[kund.foretag && kund.foretag !== kund.namn ? kund.foretag : null, visatNr].filter(Boolean).join(' · ')}
             {person?.key && <> · <Link href={`/admin/person/${encodeURIComponent(person.key)}`} className="text-blue-700 hover:underline">Kundkortet</Link></>}
           </p>
         </div>
-        <div className="text-right">
+        <div className="sm:text-right">
           <p className="text-slate-900 font-semibold first-letter:uppercase">{TYPNAMN[typ]} · {period.label}</p>
           <p className="mt-1">
             {klar ? <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800">✓ Inlämnad</span>
@@ -260,11 +263,11 @@ function Kort({ typ, post, klar, onKlar, plats, onVidare, onHoppa, onBakat }: {
       </div>
 
       {period.flaggor.length > 0 && (
-        <ul className="mx-6 mb-4 bg-red-50 border border-red-200 rounded-xl px-4 py-2.5 text-sm text-red-700 space-y-0.5">
+        <ul className="mx-4 sm:mx-6 mb-4 bg-red-50 border border-red-200 rounded-xl px-4 py-2.5 text-sm text-red-700 space-y-0.5">
           {period.flaggor.map((f) => <li key={f}>● {f}</li>)}
         </ul>
       )}
-      {fel && <p className="mx-6 mb-4 text-sm text-red-600">{fel}</p>}
+      {fel && <p className="mx-4 sm:mx-6 mb-4 text-sm text-red-600">{fel}</p>}
 
       <Steg nr={1} titel="Ladda ner filen" klar={klar}>
         {!verifikationer || !person ? (
@@ -293,12 +296,12 @@ function Kort({ typ, post, klar, onKlar, plats, onVidare, onHoppa, onBakat }: {
         <KvittensSteg typ={typ} kund={kund} period={period} orgNr={orgNr} rutor={rutor} klar={klar} onKlar={onKlar} />
       </Steg>
 
-      <div className="flex items-center gap-3 px-6 py-4 bg-slate-50 border-t border-slate-200 flex-wrap">
-        <button onClick={onBakat} disabled={!onBakat} className="px-3 py-2 text-sm rounded-xl text-slate-600 hover:bg-white hover:text-slate-900 disabled:opacity-30 disabled:hover:bg-transparent">← Föregående</button>
+      <div className="flex items-center gap-x-3 gap-y-2 px-4 sm:px-6 py-4 bg-slate-50 border-t border-slate-200 flex-wrap">
+        <button onClick={onBakat} disabled={!onBakat} className="-ml-3 sm:ml-0 px-3 py-2 text-sm rounded-xl text-slate-600 hover:bg-white hover:text-slate-900 disabled:opacity-30 disabled:hover:bg-transparent">← Föregående</button>
         <span className="text-xs text-slate-400 tabular-nums">Kund {plats}</span>
         {onHoppa && !klar && <button onClick={onHoppa} className="px-3 py-2 text-sm rounded-xl text-slate-600 hover:bg-white hover:text-slate-900">Hoppa över</button>}
         <button onClick={onVidare} disabled={!klar}
-          className={`ml-auto px-6 py-3 rounded-xl text-sm font-bold transition ${klar ? 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-600/30' : 'bg-slate-200 text-slate-400 cursor-not-allowed'}`}>
+          className={`w-full sm:w-auto sm:ml-auto px-6 py-3 rounded-xl text-sm font-bold transition ${klar ? 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg shadow-emerald-600/30' : 'bg-slate-200 text-slate-400 cursor-not-allowed'}`}>
           Gå vidare till nästa →
         </button>
       </div>
@@ -308,7 +311,7 @@ function Kort({ typ, post, klar, onKlar, plats, onVidare, onHoppa, onBakat }: {
 
 function Steg({ nr, titel, klar, children }: { nr: number; titel: string; klar: boolean; children: React.ReactNode }) {
   return (
-    <section className="px-6 py-5 border-t border-slate-100">
+    <section className="px-4 sm:px-6 py-5 border-t border-slate-100">
       <h3 className="flex items-center gap-2.5 text-base font-semibold text-slate-900 mb-3">
         <span className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold ${klar ? 'bg-emerald-500 text-white' : 'bg-slate-100 text-slate-600'}`}>{klar ? '✓' : nr}</span>
         {titel}
@@ -423,7 +426,7 @@ function KvittensSteg({ typ, kund, period, orgNr, rutor, klar, onKlar }: {
           onDragOver={(e) => { e.preventDefault(); setOver(true); }}
           onDragLeave={() => setOver(false)}
           onDrop={(e) => { e.preventDefault(); setOver(false); valj(e.dataTransfer.files?.[0]); }}
-          className={`border-2 border-dashed rounded-2xl px-6 py-10 text-center cursor-pointer transition ${over ? 'border-blue-500 bg-blue-50 text-blue-700' : 'border-slate-300 text-slate-500 hover:border-blue-400 hover:bg-blue-50/50'}`}
+          className={`border-2 border-dashed rounded-2xl px-4 sm:px-6 py-8 sm:py-10 text-center cursor-pointer transition ${over ? 'border-blue-500 bg-blue-50 text-blue-700' : 'border-slate-300 text-slate-500 hover:border-blue-400 hover:bg-blue-50/50'}`}
         >
           <p className="font-medium text-slate-700">Släpp kvittensen här</p>
           <p className="text-xs mt-1">eller klicka för att välja PDF:en från Skatteverket</p>

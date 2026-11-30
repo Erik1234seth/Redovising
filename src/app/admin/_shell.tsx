@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import NotificationBell from './_bell';
-import NavMenu from './_nav-menu';
+import NavMenu, { AktivSida, MobilMeny, useRaknare } from './_nav-menu';
 
 /**
  * Koden kontrolleras på servern, i `/api/admin/login`. Att jämföra den här
@@ -172,6 +172,7 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
     : BREDA.some((b) => pathname?.startsWith(b)) || BRED_EXAKT.includes(pathname ?? '') ? 'max-w-[1400px]' : 'max-w-5xl';
   const [unlocked, setUnlocked] = useState(false);
   const [checked, setChecked] = useState(false);
+  const raknare = useRaknare(unlocked);
 
   // Kakan är HttpOnly och går inte att läsa härifrån — servern får svara på
   // om den fortfarande duger.
@@ -185,31 +186,32 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
   if (!checked) return null;
   if (!unlocked) return <CodeGate onUnlock={() => setUnlocked(true)} />;
 
+  const loggaUt = async () => {
+    await fetch('/api/admin/login', { method: 'DELETE' }).catch(() => null);
+    setUnlocked(false);
+  };
+
   return (
     <div className="min-h-screen bg-slate-100">
       <nav className="bg-white border-b border-slate-200 sticky top-0 z-40">
-        <div className={`${bredd} mx-auto px-4 flex items-center justify-between h-14`}>
-          <div className="flex items-center gap-4">
+        <div className={`${bredd} mx-auto px-4 flex items-center justify-between gap-3 h-14`}>
+          <div className="flex items-center gap-2 md:gap-4 min-w-0">
             <Link href="/admin" className="text-slate-900 font-bold text-sm hover:text-blue-700 transition">
               Admin
             </Link>
-            <NavMenu />
+            <AktivSida />
+            <NavMenu raknare={raknare} />
           </div>
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1 shrink-0">
             <NotificationBell />
-            <button
-              onClick={async () => {
-                await fetch('/api/admin/login', { method: 'DELETE' }).catch(() => null);
-                setUnlocked(false);
-              }}
-              className="px-3 py-1.5 text-xs text-slate-500 hover:text-slate-700 transition"
-            >
+            <button onClick={loggaUt} className="hidden md:block px-3 py-1.5 text-xs text-slate-500 hover:text-slate-700 transition">
               Logga ut
             </button>
+            <MobilMeny raknare={raknare} onLoggaUt={loggaUt} />
           </div>
         </div>
       </nav>
-      <main className={APPAR.some((b) => pathname?.startsWith(b)) ? '' : `${bredd} mx-auto px-4 sm:px-6 py-8`}>{children}</main>
+      <main className={APPAR.some((b) => pathname?.startsWith(b)) ? '' : `${bredd} mx-auto px-4 sm:px-6 py-5 sm:py-8`}>{children}</main>
     </div>
   );
 }

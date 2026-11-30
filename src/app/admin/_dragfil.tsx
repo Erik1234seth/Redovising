@@ -31,13 +31,13 @@ export function DragFil({ namn, mime, bytes }: { namn: string; mime: string; byt
         e.dataTransfer.setData('DownloadURL', `${mime}:${namn}:${url}`);
       }}
       title="Dra till Skatteverkets fönster eller skrivbordet — eller klicka för att ladda ner"
-      className="inline-flex items-center gap-2 px-3 py-2 bg-white border border-slate-300 hover:border-blue-400 hover:bg-blue-50 rounded-lg cursor-grab active:cursor-grabbing select-none transition"
+      className="inline-flex max-w-full items-center gap-2 px-3 py-2 bg-white border border-slate-300 hover:border-blue-400 hover:bg-blue-50 rounded-lg cursor-grab active:cursor-grabbing select-none transition"
     >
       <svg className="w-4 h-4 text-blue-600 shrink-0" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
         <path d="M4 2a2 2 0 00-2 2v12a2 2 0 002 2h12a2 2 0 002-2V7.414A2 2 0 0017.414 6L14 2.586A2 2 0 0012.586 2H4z" />
       </svg>
-      <span className="text-sm text-slate-800 font-medium">{namn}</span>
-      <span className="text-[11px] text-slate-400">{bytes.length < 1024 ? `${bytes.length} B` : `${Math.round(bytes.length / 1024)} kB`}</span>
+      <span className="text-sm text-slate-800 font-medium truncate min-w-0">{namn}</span>
+      <span className="text-[11px] text-slate-400 shrink-0 whitespace-nowrap">{bytes.length < 1024 ? `${bytes.length} B` : `${Math.round(bytes.length / 1024)} kB`}</span>
     </a>
   );
 }

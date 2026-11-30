@@ -23,6 +23,9 @@ import type { FlodeKund, InkorgKonversation } from '@/lib/admin-types';
  * - Inlämning: deklarationer kvar att lämna in, deadline inom 30 dagar eller försenade
  * Röd när något är försenat, utom Inlämning som alltid är blå. En siffra som
  * inte gick att hämta visas inte alls.
+ *
+ * På mobil (under md) får länkarna inte plats i raden. Där visas sidans namn
+ * bredvid Admin och en menyknapp (MobilMeny) med alla sidor och Logga ut.
  */
 
 const ITEMS: { href: string; label: string }[] = [
@@ -88,26 +91,35 @@ async function raknaAlla(): Promise<Raknare> {
   };
 }
 
-export default function NavMenu() {
+/** Siffrorna i menyn. Räknas en gång i skalet och delas av menyraden och mobilmenyn — först när man är inloggad. */
+export function useRaknare(aktiv: boolean): Raknare {
   const pathname = usePathname();
   const [raknare, setRaknare] = useState<Raknare>({});
 
   const ladda = useCallback(() => { raknaAlla().then(setRaknare); }, []);
 
   useEffect(() => {
+    if (!aktiv) return;
     const t = setInterval(ladda, POLL_MS);
     const onFocus = () => ladda();
     window.addEventListener('focus', onFocus);
     // Sidorna kan be om en ny räkning när något ändrats, t.ex. inkorgen när en konversation lästs
     window.addEventListener(RAKNA_OM, onFocus);
     return () => { clearInterval(t); window.removeEventListener('focus', onFocus); window.removeEventListener(RAKNA_OM, onFocus); };
-  }, [ladda]);
+  }, [ladda, aktiv]);
 
   // Byte av sida räknar om — det man just gjort (läst, bockat av) ska synas direkt
-  useEffect(() => { ladda(); }, [ladda, pathname]);
+  useEffect(() => { if (aktiv) ladda(); }, [ladda, pathname, aktiv]);
+
+  return raknare;
+}
+
+/** Menyraden på stor skärm. På mobil tar MobilMeny över. */
+export default function NavMenu({ raknare }: { raknare: Raknare }) {
+  const pathname = usePathname();
 
   return (
-    <div className="flex items-center gap-5">
+    <div className="hidden md:flex items-center gap-5">
       {ITEMS.map((item) => (
         <Link
           key={item.href}
@@ -119,6 +131,86 @@ export default function NavMenu() {
         </Link>
       ))}
       <Mer pathname={pathname} raknare={raknare} />
+    </div>
+  );
+}
+
+/** Sidans namn i menyraden på mobil, där länkarna inte får plats. */
+export function AktivSida() {
+  const pathname = usePathname();
+  const sida = [...ITEMS, ...MER].find((m) => arAktiv(pathname, m.href));
+  if (!sida) return null;
+  return <span className="md:hidden text-sm text-slate-500 truncate">{sida.label}</span>;
+}
+
+/**
+ * Mobilmenyn: en knapp som fäller ut alla sidor under menyraden, huvudsidorna
+ * först med sina siffror, sedan det som ligger under Mer och Logga ut.
+ */
+export function MobilMeny({ raknare, onLoggaUt }: { raknare: Raknare; onLoggaUt: () => void }) {
+  const pathname = usePathname();
+  const [oppen, setOppen] = useState(false);
+
+  useEffect(() => { setOppen(false); }, [pathname]);
+  useEffect(() => {
+    if (!oppen) return;
+    const tangent = (e: KeyboardEvent) => { if (e.key === 'Escape') setOppen(false); };
+    document.addEventListener('keydown', tangent);
+    // Sidan under ska inte rulla medan menyn är öppen
+    const fore = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { document.removeEventListener('keydown', tangent); document.body.style.overflow = fore; };
+  }, [oppen]);
+
+  const huvud = ITEMS.map((m) => raknare[m.href]).filter((r): r is { antal: number; bradskande: boolean } => !!r && r.antal > 0);
+  const summa = huvud.length ? { antal: huvud.reduce((a, r) => a + r.antal, 0), bradskande: huvud.some((r) => r.bradskande) } : null;
+
+  const rad = (m: { href: string; label: string }, stor: boolean) => {
+    const r = raknare[m.href];
+    const aktiv = arAktiv(pathname, m.href);
+    return (
+      <Link key={m.href} href={m.href}
+        className={`flex items-center justify-between gap-3 px-4 rounded-xl ${stor ? 'py-3 text-base' : 'py-2.5 text-sm'} ${aktiv ? 'bg-slate-100 text-slate-900 font-medium' : 'text-slate-700 active:bg-slate-50'}`}>
+        {m.label}
+        {r && r.antal > 0 && (
+          <span className={`min-w-[22px] h-[22px] px-1.5 rounded-full text-[11px] font-bold leading-[22px] text-center text-white tabular-nums ${r.bradskande ? 'bg-red-600' : 'bg-blue-600'}`}>
+            {r.antal > 99 ? '99+' : r.antal}
+          </span>
+        )}
+      </Link>
+    );
+  };
+
+  return (
+    <div className="md:hidden">
+      <button type="button" onClick={() => setOppen((o) => !o)} aria-expanded={oppen} aria-label={oppen ? 'Stäng menyn' : 'Meny'}
+        className="relative w-10 h-10 -mr-2 flex items-center justify-center rounded-full text-slate-700 hover:bg-slate-100">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden>
+          {oppen ? <path d="M6 6l12 12M18 6 6 18" /> : <path d="M4 7h16M4 12h16M4 17h16" />}
+        </svg>
+        {!oppen && summa && (
+          <span className={`absolute top-0.5 right-0.5 min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-bold leading-[18px] text-center text-white tabular-nums ${summa.bradskande ? 'bg-red-600' : 'bg-blue-600'}`}>
+            {summa.antal > 99 ? '99+' : summa.antal}
+          </span>
+        )}
+      </button>
+      {oppen && (
+        <>
+          <div className="fixed inset-0 top-14 z-40 bg-slate-900/30" onClick={() => setOppen(false)} />
+          <div className="fixed inset-x-0 top-14 z-50 max-h-[calc(100dvh-3.5rem)] overflow-y-auto bg-white border-b border-slate-200 shadow-lg px-3 pt-2 pb-3">
+            <Link href="/admin" className={`flex px-4 py-3 rounded-xl text-base ${pathname === '/admin' ? 'bg-slate-100 text-slate-900 font-medium' : 'text-slate-700'}`}>Översikt</Link>
+            {ITEMS.map((m) => rad(m, true))}
+            <div className="my-2 border-t border-slate-100" />
+            <div className="grid grid-cols-2 gap-x-1">
+              {MER.map((m) => rad(m, false))}
+            </div>
+            <div className="my-2 border-t border-slate-100" />
+            <button type="button" onClick={onLoggaUt} className="w-full text-left px-4 py-2.5 rounded-xl text-sm text-slate-500 active:bg-slate-50">
+              Logga ut
+            </button>
+          </div>
+        </>
+      )}
     </div>
   );
 }

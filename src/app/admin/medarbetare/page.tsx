@@ -174,8 +174,9 @@ export default function MedarbetarePage() {
 
   return (
     <div className="h-[calc(100dvh-3.5rem-1px)] flex bg-white">
-      {/* Chatthistorik */}
-      <aside className={`${historik ? 'flex' : 'hidden'} md:flex flex-col w-64 shrink-0 border-r border-slate-100 bg-slate-50/60 absolute md:static inset-y-14 left-0 z-30`}>
+      {/* Chatthistorik — på mobil en låda över chatten */}
+      {historik && <div className="fixed inset-0 top-14 z-30 bg-slate-900/20 md:hidden" onClick={() => setHistorik(false)} />}
+      <aside className={`${historik ? 'flex' : 'hidden'} md:flex flex-col w-64 max-w-[85vw] shrink-0 border-r border-slate-100 bg-slate-50 md:bg-slate-50/60 fixed md:static top-14 bottom-0 left-0 z-30 shadow-xl md:shadow-none`}>
         <div className="p-3">
           <button onClick={() => oppna(null)}
             className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-sm font-medium text-slate-800 hover:bg-white hover:shadow-sm border border-transparent hover:border-slate-200 transition">
@@ -200,14 +201,15 @@ export default function MedarbetarePage() {
 
       {/* Chatten */}
       <section className="flex-1 min-w-0 flex flex-col relative">
-        <header className="h-12 shrink-0 flex items-center gap-2 px-4">
+        <header className="h-12 shrink-0 flex items-center gap-1 sm:gap-2 px-2 sm:px-4">
           <button onClick={() => setHistorik((h) => !h)} className="md:hidden p-1.5 rounded-lg text-slate-500 hover:bg-slate-100" aria-label="Chattar">
             <svg viewBox="0 0 20 20" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round"><path d="M3 6h14M3 10h14M3 14h14" /></svg>
           </button>
-          <span className="text-sm text-slate-500 truncate mr-auto">{tom ? '' : titel}</span>
+          {/* Titeln får inte plats bredvid knapparna på mobil */}
+          <span className="text-sm text-slate-500 truncate mr-auto min-w-0"><span className="hidden sm:inline">{tom ? '' : titel}</span></span>
           {(['anteckningar', 'godkann', 'korningar'] as Panel[]).map((p) => (
             <button key={p} onClick={() => setPanel(panel === p ? null : p)}
-              className={`shrink-0 whitespace-nowrap px-3 py-1.5 rounded-lg text-[13px] transition ${panel === p ? 'bg-slate-100 text-slate-900' : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50'}`}>
+              className={`shrink-0 whitespace-nowrap px-2 sm:px-3 py-1.5 rounded-lg text-[13px] transition ${panel === p ? 'bg-slate-100 text-slate-900' : 'text-slate-500 hover:text-slate-800 hover:bg-slate-50'}`}>
               {PANEL_NAMN[p]}
               {p === 'godkann' && antalForslag > 0 && (
                 <span className="ml-1.5 px-1.5 rounded-full text-[10px] font-bold bg-slate-900 text-white tabular-nums">{antalForslag}</span>
@@ -219,7 +221,7 @@ export default function MedarbetarePage() {
         {tom ? (
           <div className="flex-1 overflow-y-auto flex flex-col items-center justify-center px-4 pb-16">
             <div className="w-full max-w-3xl">
-              <h1 className="text-3xl font-semibold text-slate-900 text-center mb-2">Vad ska vi ta tag i?</h1>
+              <h1 className="text-2xl sm:text-3xl font-semibold text-slate-900 text-center mb-2">Vad ska vi ta tag i?</h1>
               <p className="text-center text-slate-500 mb-8">
                 {pa ? 'Medarbetaren kan läsa allt om kunderna, skriva utkast och hålla koll på ärendena.' : 'Medarbetaren behöver AGENT_AI=på, AGENT_ID och AGENT_ENV_ID.'}
               </p>
@@ -250,7 +252,7 @@ export default function MedarbetarePage() {
                   : r.vem === 'vi'
                     ? (
                       <div key={r.id} className="flex justify-end">
-                        <div className="max-w-[80%] rounded-3xl px-5 py-3 bg-slate-100 text-slate-900 text-[15px] leading-7 whitespace-pre-wrap">{r.text}</div>
+                        <div className="max-w-[85%] sm:max-w-[80%] rounded-3xl px-4 sm:px-5 py-3 bg-slate-100 text-slate-900 text-[15px] leading-7 whitespace-pre-wrap">{r.text}</div>
                       </div>
                     )
                     : (
@@ -269,7 +271,7 @@ export default function MedarbetarePage() {
                 <div ref={slut} />
               </div>
             </div>
-            <div className="shrink-0 px-4 pb-5 pt-2">
+            <div className="shrink-0 px-3 sm:px-4 pb-3 sm:pb-5 pt-2">
               <div className="max-w-3xl mx-auto">
                 {inmatning}
                 <p className="text-[11px] text-slate-400 text-center mt-2">Mejl och sms blir utkast i inkorgen tills ni slår på att den skickar själv.</p>
@@ -290,7 +292,7 @@ export default function MedarbetarePage() {
                 <svg viewBox="0 0 20 20" className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round"><path d="M5 5l10 10M15 5L5 15" /></svg>
               </button>
             </div>
-            <div className="flex-1 overflow-y-auto p-5">
+            <div className="flex-1 overflow-y-auto p-4 sm:p-5">
               {panel === 'anteckningar' && <AnteckningarPanel />}
               {panel === 'godkann' && <GodkannPanel onAndrat={setAntalForslag} />}
               {panel === 'korningar' && <KorningarPanel />}

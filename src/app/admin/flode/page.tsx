@@ -19,6 +19,9 @@ import type { FlodeKund } from '@/lib/admin-types';
  * Kundlistan går att fälla ihop. Då får Flöde mer plats och kundkontexten
  * (verksamhet, metod, moms, senaste händelser) visas till höger i stället.
  * Valet sparas i webbläsaren.
+ *
+ * På mobil får bara en sak plats i taget: kundlistan över hela bredden, och
+ * när en kund är vald dess flöde, med en knapp tillbaka till listan.
  */
 
 const LISTA_NYCKEL = 'flode-kundlista';
@@ -60,6 +63,7 @@ function FlodeSida() {
   }, [ladda]);
 
   const valj = (id: string) => router.replace(`${pathname}?kund=${encodeURIComponent(id)}`, { scroll: false });
+  const tillListan = () => router.replace(pathname, { scroll: false });
 
   const synliga = useMemo(() => {
     const q = sok.trim().toLowerCase();
@@ -71,12 +75,12 @@ function FlodeSida() {
 
   return (
     <div className="flex gap-6 items-start">
-      {listaOppen && (
-      <aside className="w-64 shrink-0 sticky top-20">
+      {/* På mobil syns listan bara när ingen kund är vald; på stor skärm när den inte är ihopfälld */}
+      <aside className={`w-full md:w-64 shrink-0 md:sticky md:top-20 ${valdId ? 'hidden' : ''} ${listaOppen ? 'md:block' : 'md:hidden'}`}>
         <div className="flex items-center gap-2 mb-1">
           <h1 className="text-2xl font-bold text-slate-900 mr-auto">Flöde</h1>
           <button onClick={() => setListaOppen(false)} title="Fäll ihop kundlistan och visa kundkontexten"
-            className="text-slate-400 hover:text-slate-800 hover:bg-white rounded-lg px-2 py-1 text-sm">«</button>
+            className="hidden md:block text-slate-400 hover:text-slate-800 hover:bg-white rounded-lg px-2 py-1 text-sm">«</button>
         </div>
         <p className="text-xs text-slate-500 mb-3">
           {kunder ? (medNya ? `${medNya} ${medNya === 1 ? 'kund' : 'kunder'} med nya underlag` : 'Inga nya underlag') : ' '}
@@ -89,13 +93,13 @@ function FlodeSida() {
         />
         {fel && <p className="text-sm text-red-600 mb-2">{fel}</p>}
         {!kunder && !fel && <p className="text-sm text-slate-400">Hämtar…</p>}
-        <ul className="bg-white border border-slate-200 rounded-xl divide-y divide-slate-100 max-h-[calc(100vh-14rem)] overflow-y-auto">
+        <ul className="bg-white border border-slate-200 rounded-xl divide-y divide-slate-100 md:max-h-[calc(100vh-14rem)] md:overflow-y-auto">
           {synliga.map((k) => (
             <li key={k.userId}>
               <button
                 type="button"
                 onClick={() => valj(k.userId)}
-                className={`w-full text-left px-3 py-2.5 transition ${k.userId === valdId ? 'bg-blue-50' : 'hover:bg-slate-50'}`}
+                className={`w-full text-left px-3 py-3 md:py-2.5 transition ${k.userId === valdId ? 'bg-blue-50' : 'hover:bg-slate-50'}`}
               >
                 <div className="flex items-center gap-2">
                   <span className={`text-sm truncate mr-auto ${k.userId === valdId ? 'text-blue-800 font-medium' : 'text-slate-900'}`}>{k.namn}</span>
@@ -119,19 +123,23 @@ function FlodeSida() {
           {kunder && !synliga.length && <li className="px-3 py-3 text-sm text-slate-400">Inga kunder</li>}
         </ul>
       </aside>
-      )}
 
-      <section className="flex-1 min-w-0">
+      <section className={`flex-1 min-w-0 ${valdId ? '' : 'hidden md:block'}`}>
+        {valdId && (
+          <button onClick={tillListan} className="md:hidden flex items-center gap-1 -ml-1 mb-2 px-1 py-1 text-sm text-blue-700">
+            ← Kunder{medNya > 0 && <span className="ml-1 rounded-full bg-blue-600 text-white text-[10px] px-1.5 tabular-nums">{medNya}</span>}
+          </button>
+        )}
         {vald ? (
           <>
-            <div className="flex items-center gap-3 mb-4">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mb-4">
               {!listaOppen && (
                 <button onClick={() => setListaOppen(true)} title="Visa kundlistan"
-                  className="flex items-center gap-1.5 border border-slate-300 bg-white hover:border-slate-400 text-slate-700 text-xs font-medium rounded-lg px-2.5 py-1.5 shrink-0">
+                  className="hidden md:flex items-center gap-1.5 border border-slate-300 bg-white hover:border-slate-400 text-slate-700 text-xs font-medium rounded-lg px-2.5 py-1.5 shrink-0">
                   » Kunder{medNya > 0 && <span className="rounded-full bg-blue-600 text-white text-[10px] px-1.5 tabular-nums">{medNya}</span>}
                 </button>
               )}
-              <h2 className="text-xl font-semibold text-slate-900 truncate">{vald.namn}</h2>
+              <h2 className="w-full sm:w-auto text-xl font-semibold text-slate-900 truncate">{vald.namn}</h2>
               {vald.key && (
                 <Link href={`/admin/person/${encodeURIComponent(vald.key)}`} className="text-sm text-blue-700 hover:underline">
                   Personkort →
@@ -145,6 +153,8 @@ function FlodeSida() {
             </div>
             <Flode key={vald.userId} userId={vald.userId} personKey={vald.key} />
           </>
+        ) : valdId && !kunder ? (
+          <p className="text-sm text-slate-400">Hämtar…</p>
         ) : !listaOppen ? (
           <button onClick={() => setListaOppen(true)} className="w-full bg-white border border-dashed border-slate-300 rounded-xl p-10 text-center text-sm text-blue-700 hover:border-slate-400">
             Visa kundlistan och välj en kund
@@ -157,7 +167,7 @@ function FlodeSida() {
       </section>
 
       {!listaOppen && vald?.key && (
-        <aside className="w-80 shrink-0 sticky top-20 max-h-[calc(100vh-6rem)] overflow-y-auto">
+        <aside className="hidden lg:block w-80 shrink-0 sticky top-20 max-h-[calc(100vh-6rem)] overflow-y-auto">
           <KundKontext personKey={vald.key} />
         </aside>
       )}
