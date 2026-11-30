@@ -313,6 +313,7 @@ export default function MedarbetarePage() {
         setBilagor((b) => b.map((x) => x.lokalId !== lokalId ? x : res?.ok
           ? { ...x, status: 'klar', file_id: d.file_id, typ: d.typ }
           : { ...x, status: 'fel', fel: d?.error || (res?.status === 413 ? 'Filen är för stor' : 'Kunde inte ladda upp') }));
+        if (!res?.ok) setFel(`${d?.error || 'Filen kunde inte laddas upp'} Ta bort den för att skicka.`);
       })();
     }
     falt.current?.focus();
@@ -325,12 +326,14 @@ export default function MedarbetarePage() {
 
   const laddarUpp = bilagor.some((b) => b.status === 'laddar');
   const klara = bilagor.filter((b) => b.status === 'klar' && b.file_id);
-  const kanSkicka = (!!text.trim() || klara.length > 0) && !laddarUpp && !skickar && !arbetar && pa;
+  // En fil som inte gick att ladda upp får tas bort först, så att den inte faller bort i tysthet
+  const felFil = bilagor.some((b) => b.status === 'fel');
+  const kanSkicka = (!!text.trim() || klara.length > 0) && !laddarUpp && !felFil && !skickar && !arbetar && pa;
 
   const skicka = async (fran?: string) => {
     const t = (fran ?? text).trim();
     const med = fran ? [] : klara;
-    if ((!t && !med.length) || skickar || arbetar || !pa || (!fran && laddarUpp)) return;
+    if ((!t && !med.length) || skickar || arbetar || !pa || (!fran && (laddarUpp || felFil))) return;
     setFel('');
     setSkickar(true);
     const id = `ny-${Date.now()}`;
@@ -413,7 +416,7 @@ export default function MedarbetarePage() {
             placeholder={pa ? 'Fråga eller be om något' : 'Medarbetaren är inte påslagen'}
             className="flex-1 resize-none bg-transparent text-[16px] leading-6 text-slate-900 placeholder:text-slate-400 focus:outline-none py-1.5 px-1 max-h-[200px]" />
         <button onClick={() => skicka()} disabled={!kanSkicka}
-          aria-label={arbetar ? 'Medarbetaren arbetar' : 'Skicka'} title={arbetar ? 'Medarbetaren arbetar…' : laddarUpp ? 'Väntar på filerna…' : 'Skicka (Enter)'}
+          aria-label={arbetar ? 'Medarbetaren arbetar' : 'Skicka'} title={arbetar ? 'Medarbetaren arbetar…' : laddarUpp ? 'Väntar på filerna…' : felFil ? 'Ta bort filen som inte gick att ladda upp' : 'Skicka (Enter)'}
           className={`shrink-0 w-9 h-9 rounded-full text-white flex items-center justify-center transition active:scale-95 ${arbetar ? 'bg-slate-100' : 'bg-slate-900 hover:bg-slate-700 disabled:bg-slate-200'}`}>
           {arbetar
             ? <span className="w-4 h-4 rounded-full border-2 border-slate-300 border-t-slate-600 animate-spin" />
