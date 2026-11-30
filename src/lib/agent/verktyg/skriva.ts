@@ -263,3 +263,29 @@ export async function foreslaUnderlagsandring(supabase: SupabaseClient, ctx: Ctx
   if (error) throw new Error(error.message);
   return `Förslaget sparat (id ${rad.id}). Det utförs först när Erik eller pappa godkänner det under Medarbetaren → Godkänn.`;
 }
+
+/**
+ * Tabeller där medarbetaren måste ha fått ett ja i chatten först: bokföringen,
+ * underlag, inlämningar, ringlistan (personnummer), inloggningsnycklar och
+ * dess egna köer, loggar och förslag.
+ */
+const KANSLIGA = /\b(konteringar|kontering_prov|transaktioner|verifikationer|verifikation_rader|underlag_kopplingar|bokforing_underlag|inlamningar|ringlista|\w+_kopplingar|\w+_oauth_states|shopify_butiker|shopify_kopplingskoder|woocommerce_butiker|woocommerce_states|pending_registrations|agent_\w+|ai_anrop|claude_korningar|test_\w+)\b/i;
+
+/**
+ * Lägg till eller ändra i databasen (rollen agent_skrivare via agent_sql_skriv).
+ * Bara när Erik eller pappa ber om det i chatten: i körningar som startats av
+ * ett mejl, sms eller underlag kan texten komma från vem som helst.
+ */
+export async function sqlSkriv(supabase: SupabaseClient, ctx: Ctx, in_: Record<string, unknown>): Promise<string> {
+  if (ctx.jobb.typ !== 'chatt') throw new Error('sql_skriv går bara att använda i chatten med Erik eller pappa.');
+  const fraga = text(in_.fraga, 20_000);
+  if (!fraga) throw new Error('Ange en INSERT eller UPDATE.');
+  const kanslig = fraga.match(KANSLIGA)?.[1];
+  if (kanslig && in_.bekraftat !== true) {
+    throw new Error(`${kanslig} är en känslig tabell. Beskriv exakt vad du vill ändra, fråga Erik eller pappa och kör igen med bekraftat: true först när de sagt ja. Inget ändrades.`);
+  }
+  const { data, error } = await supabase.rpc('agent_sql_skriv', { fraga });
+  if (error) throw new Error(error.message);
+  const n = (data as { rader?: number } | null)?.rader ?? 0;
+  return `Klart: ${n} ${n === 1 ? 'rad' : 'rader'} ändrades.`;
+}

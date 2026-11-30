@@ -38,7 +38,7 @@ const dag = (s: string) => DAG.format(new Date(`${s}T12:00:00`));
 const utanMarkdown = (t: string) => t.replace(/[*#>`_]+/g, '').replace(/\s+/g, ' ').trim();
 
 const VERKTYG: Record<string, string> = {
-  sql_las: 'läste i databasen', kund: 'läste kunden', meddelanden: 'läste meddelandena', mejl: 'läste mejlet',
+  sql_las: 'läste i databasen', sql_skriv: 'ändrade i databasen', kund: 'läste kunden', meddelanden: 'läste meddelandena', mejl: 'läste mejlet',
   flode: 'läste Flöde', kundoversikt: 'läste kundöversikten', sok_kunskap: 'sökte i kunskapsbasen',
   arende: 'ändrade ett ärende', anteckna: 'antecknade', ta_bort_anteckning: 'tog bort en anteckning',
   markera_ny_info: 'markerade ny info i Flöde', skriv_mejl: 'skrev ett mejl', skriv_sms: 'skrev ett sms',
@@ -353,7 +353,6 @@ function AnteckningarPanel() {
         </div>
         <div className="flex items-center gap-2 mt-0.5 text-[11px] text-slate-400">
           {a.person_namn && <span className="truncate">{a.person_namn}</span>}
-          {a.kalla === 'agent' && <span className="px-1.5 rounded bg-slate-100 text-slate-500">Medarbetaren</span>}
         </div>
       </button>
       {oppen === a.id && (a.beskrivning || a.ai_motivering) && (
@@ -378,7 +377,7 @@ function AnteckningarPanel() {
         <p className="text-[11px] text-slate-400 mt-0.5">{a.omfang === 'generell' ? '' : `${a.person_namn || a.email || a.telefon} · `}{tid(a.created_at)}</p>
       </div>
       <button onClick={() => post({ action: 'bort', id: a.id })} aria-label="Ta bort"
-        className="opacity-0 group-hover:opacity-100 shrink-0 self-start p-1 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition">
+        className="sm:opacity-0 sm:group-hover:opacity-100 shrink-0 self-start p-1 rounded text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition">
         <svg viewBox="0 0 20 20" className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round"><path d="M5 5l10 10M15 5L5 15" /></svg>
       </button>
     </li>
@@ -387,7 +386,7 @@ function AnteckningarPanel() {
   return (
     <div>
       <p className="text-sm text-slate-500 mb-5">
-        Det här läser medarbetaren innan den svarar: minnesanteckningarna följer med i allt den gör, och ärendena är dess att-göra-lista.
+        Minnesanteckningarna följer med i allt medarbetaren gör. Under dem ligger ärendena den själv har skapat; övriga ärenden finns på Ärenden.
       </p>
       {fel && <p className="text-sm text-slate-600 mb-4">{fel}</p>}
 

@@ -2,9 +2,10 @@
  * Verktygen som AI-medarbetaren får (scripts/agent-setup.mts skickar dem till
  * Managed Agents). Körs i vår kod av korVerktyg() i ./index.
  *
- * Det finns med flit inga verktyg för att radera ärenden, mejl eller kunder,
- * lämna in deklarationer eller ändra konteringar och verifikationer.
- * Underlag ändras bara via förslag som någon godkänner.
+ * Det finns med flit inga verktyg för att radera eller lämna in deklarationer.
+ * sql_skriv kan lägga till och ändra överallt, men känsliga tabeller kräver ett
+ * ja i chatten (bekraftat, se sqlSkriv i ./skriva). Från kunder ändras underlag
+ * via förslag som någon godkänner.
  */
 
 type Schema = { type: 'object'; properties: Record<string, unknown>; required?: string[] };
@@ -18,6 +19,15 @@ export const VERKTYG: Verktygsdefinition[] = [
     name: 'sql_las',
     description: 'Kör en läsfråga (en SELECT, utan semikolon) mot databasen och få högst 200 rader som JSON. Bara läsning; ringlistan och inloggningsnycklar går inte att läsa. Använd när de andra verktygen inte räcker, t.ex. för att söka bland alla kunder. Använd dollar-citering ($t$...$t$) för fritext.',
     input_schema: { type: 'object', properties: { fraga: { type: 'string', description: 'SQL-frågan.' } }, required: ['fraga'] },
+  },
+  {
+    type: 'custom',
+    name: 'sql_skriv',
+    description: 'Lägg till eller ändra i databasen med en INSERT eller UPDATE (en sats, utan semikolon). Bara i chatten, när Erik eller pappa ber om det. UPDATE måste ha WHERE och högst 25 rader får ändras åt gången, annars ändras inget. Radera går inte. Känsliga tabeller (konteringar, verifikationer, transaktioner, underlag, inlämningar, ringlistan, inloggningsnycklar och dina egna köer, loggar och förslag) kräver bekraftat: true, som du bara sätter när Erik eller pappa sagt ja till exakt den ändringen. Läs först med sql_las så att du vet exakt vilka rader som berörs. Använd dollar-citering ($t$...$t$) för fritext.',
+    input_schema: { type: 'object', properties: {
+      fraga: { type: 'string', description: 'INSERT- eller UPDATE-satsen.' },
+      bekraftat: { type: 'boolean', description: 'true när Erik eller pappa sagt ja till just den här ändringen i en känslig tabell.' },
+    }, required: ['fraga'] },
   },
   {
     type: 'custom',

@@ -2,17 +2,18 @@ import { NextResponse } from 'next/server';
 import { createServerClient } from '@/lib/supabase-server';
 
 /**
- * Medarbetarens anteckningstavla: de öppna ärendena (som den skriver och läser
- * i), det den stängt senaste veckan och de bestående anteckningarna som följer
- * med i alla svar (ai_anteckningar, samma som i inkorgen).
+ * Medarbetarens anteckningstavla: ärendena den själv har skapat (öppna och
+ * klara senaste veckan) och de bestående anteckningarna som följer med i alla
+ * svar (ai_anteckningar, samma som i inkorgen).
  */
 export async function GET() {
   const supabase = createServerClient();
   const vecka = new Date(Date.now() - 7 * 86_400_000).toISOString();
   const falt = 'id, titel, beskrivning, datum, person_key, person_namn, kalla, ai_status, ai_motivering, klar_at, created_at';
   const [oppna, klara, anteckningar] = await Promise.all([
-    supabase.from('arenden').select(falt).eq('status', 'oppen').order('datum', { ascending: true, nullsFirst: false }),
-    supabase.from('arenden').select(falt).eq('status', 'klar').gte('klar_at', vecka).not('ai_motivering', 'is', null)
+    // Bara ärenden medarbetaren själv har skapat — de tidigare (inkorgen, ärende-AI:n, för hand) finns på Ärenden
+    supabase.from('arenden').select(falt).eq('kalla', 'agent').eq('status', 'oppen').order('datum', { ascending: true, nullsFirst: false }),
+    supabase.from('arenden').select(falt).eq('kalla', 'agent').eq('status', 'klar').gte('klar_at', vecka)
       .order('klar_at', { ascending: false }).limit(20),
     supabase.from('ai_anteckningar').select('id, text, omfang, email, telefon, person_namn, created_at').order('created_at', { ascending: false }),
   ]);
