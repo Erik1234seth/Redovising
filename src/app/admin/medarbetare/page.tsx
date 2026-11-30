@@ -17,12 +17,17 @@ type Panel = 'anteckningar' | 'godkann' | 'korningar';
 interface Chatt { id: string; session_id: string; titel: string | null; senast_at: string }
 interface Fil0 { namn: string; file_id: string }
 interface Kostnad { usd: number; modell: Modell }
+/** Ett mejl- eller sms-utkast som medarbetaren skrev i chatten (se Utkast i /api/admin/agent/chatt). */
+interface Utkast {
+  typ: 'mejl' | 'sms'; id: string; till: string; amne: string | null; text: string;
+  status: string; fel: string | null; svar: boolean;
+}
 interface Rad {
   id: string; vem: 'vi' | 'medarbetaren' | 'verktyg'; text: string; tid: string | null; filer?: Fil0[];
-  indata?: unknown; resultat?: string; fel?: boolean; kostnad?: Kostnad;
+  indata?: unknown; resultat?: string; fel?: boolean; kostnad?: Kostnad; utkast?: Utkast;
 }
 /** Ett verktygsanrop i samtalet: namnet, vad det fick och vad det svarade. */
-interface Steg { namn: string; indata?: unknown; resultat?: string; fel?: boolean }
+interface Steg { namn: string; indata?: unknown; resultat?: string; fel?: boolean; utkast?: Utkast }
 /** En fil i inmatningen, före och under uppladdningen. */
 interface Bilaga {
   lokalId: string; namn: string; typ: 'bild' | 'dokument'; forhand: string | null;
@@ -103,7 +108,7 @@ function block(rader: Rad[]): Block[] {
   const ut: Block[] = [];
   rader.forEach((r, i) => {
     if (r.vem !== 'verktyg') { ut.push({ typ: r.vem, id: r.id, text: r.text, filer: r.filer, kostnad: r.kostnad }); return; }
-    const steg: Steg = { namn: r.text, indata: r.indata, resultat: r.resultat, fel: r.fel };
+    const steg: Steg = { namn: r.text, indata: r.indata, resultat: r.resultat, fel: r.fel, utkast: r.utkast };
     const sista = ut[ut.length - 1];
     if (sista?.typ === 'verktyg') { sista.steg.push(steg); return; }
     // Tiden räknas från meddelandet före till meddelandet efter verktygen
@@ -259,7 +264,7 @@ export default function MedarbetarePage() {
     if (tillkomna.size) setNya((n) => new Set([...n, ...tillkomna]));
     setRader(d.rader);
     setArbetar(d.arbetar);
-    if (d.fel) setFel(`Medarbetaren stannade: ${d.fel}`);
+    if (d.fel) setFel(`Derek stannade: ${d.fel}`);
     return d.arbetar as boolean;
   }, []);
 
@@ -442,10 +447,10 @@ export default function MedarbetarePage() {
           <textarea ref={falt} value={text} onChange={(e) => setText(e.target.value)} rows={1} disabled={!pa} autoFocus
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); skicka(); } }}
             onPaste={(e) => { const f = [...e.clipboardData.files]; if (f.length) { e.preventDefault(); laggTill(f); } }}
-            placeholder={pa ? 'Fråga eller be om något' : 'Medarbetaren är inte påslagen'}
+            placeholder={pa ? 'Fråga eller be om något' : 'Derek är inte påslagen'}
             className="flex-1 resize-none bg-transparent text-[16px] leading-6 text-slate-900 placeholder:text-slate-400 focus:outline-none py-1.5 px-1 max-h-[200px]" />
         <button onClick={() => skicka()} disabled={!kanSkicka}
-          aria-label={arbetar ? 'Medarbetaren arbetar' : 'Skicka'} title={arbetar ? 'Medarbetaren arbetar…' : laddarUpp ? 'Väntar på filerna…' : felFil ? 'Ta bort filen som inte gick att ladda upp' : 'Skicka (Enter)'}
+          aria-label={arbetar ? 'Derek arbetar' : 'Skicka'} title={arbetar ? 'Derek jobbar på sin Blue Steel…' : laddarUpp ? 'Väntar på filerna…' : felFil ? 'Ta bort filen som inte gick att ladda upp' : 'Skicka (Enter)'}
           className={`shrink-0 w-9 h-9 rounded-full text-white flex items-center justify-center transition active:scale-95 ${arbetar ? 'bg-slate-100' : 'bg-slate-900 hover:bg-slate-700 disabled:bg-slate-200'}`}>
           {arbetar
             ? <span className="w-4 h-4 rounded-full border-2 border-slate-300 border-t-slate-600 animate-spin" />
@@ -579,7 +584,7 @@ export default function MedarbetarePage() {
           <div className="flex-1 overflow-y-auto flex flex-col items-center justify-center px-4 pb-[12vh]">
             <div className="w-full max-w-3xl mb-in">
               <h1 className="text-[26px] sm:text-[28px] font-semibold text-slate-900 text-center mb-7 tracking-tight">
-                {pa ? 'Vad ska vi ta tag i?' : 'Medarbetaren är avstängd'}
+                {pa ? 'Vad ska vi ta tag i?' : 'Derek är avstängd'}
               </h1>
               {inmatning}
               {pa ? (
@@ -625,7 +630,10 @@ export default function MedarbetarePage() {
                       </div>
                     )}
                     {b.typ === 'verktyg' && (
-                      <VerktygBlock steg={b.steg} sekunder={b.sekunder} pagar={arbetar && i === blocken.length - 1} ny={nya.has(b.id)} />
+                      <>
+                        <VerktygBlock steg={b.steg} sekunder={b.sekunder} pagar={arbetar && i === blocken.length - 1} ny={nya.has(b.id)} />
+                        {b.steg.filter((x) => x.utkast).map((x) => <UtkastKort key={x.utkast!.id} u={x.utkast!} />)}
+                      </>
                     )}
                     {b.typ === 'medarbetaren' && (
                       <Svar text={b.text} kostnad={b.kostnad} ny={nya.has(b.id)} sist={i === blocken.length - 1 && !arbetar} />
@@ -654,7 +662,7 @@ export default function MedarbetarePage() {
               <div className="max-w-3xl mx-auto">
                 {inmatning}
                 <p className="text-[11.5px] text-slate-400 text-center py-2">
-                  Medarbetaren kan ta fel. Mejl och sms blir utkast i inkorgen tills ni slår på att den skickar själv.
+                  Derek är really, really, ridiculously good-looking, men kan ta fel. Mejl och sms blir utkast i inkorgen tills ni slår på att den skickar själv.
                 </p>
               </div>
             </div>
@@ -718,7 +726,7 @@ function ModellVal({ modell, tankande, onModell, onTankande }: {
     <div ref={ruta} className="relative">
       <button onClick={() => setOppen((o) => !o)} aria-expanded={oppen} aria-haspopup="menu"
         className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-[17px] font-semibold text-slate-800 tracking-tight transition ${oppen ? 'bg-slate-100' : 'hover:bg-slate-100'}`}>
-        Medarbetaren
+        Derek Zoolander
         <span className="font-normal text-slate-400 text-[15px] truncate max-w-[45vw]">
           {MODELLER[modell].namn}{tankande !== STANDARD_TANKANDE ? ` · ${TANKANDE[tankande].namn}` : ''}
         </span>
@@ -981,6 +989,115 @@ function StegRad({ s }: { s: Steg }) {
         </div>
       )}
     </li>
+  );
+}
+
+const UTKAST_STATUS: Record<string, string> = {
+  sending: 'Skickas…', sent: 'Skickat', discarded: 'Slängt', failed: 'Gick inte att skicka', skipped: 'Inte skickat',
+};
+
+/**
+ * Ett mejl eller sms som medarbetaren skrev i chatten. Går att ändra och
+ * skicka direkt härifrån, med samma anrop som inkorgen: /api/admin/inkorg
+ * för mejl och /api/admin/sms-drafts för sms. Utkastet ligger också kvar i
+ * inkorgen tills det skickas eller slängs.
+ */
+function UtkastKort({ u }: { u: Utkast }) {
+  const [text, setText] = useState(u.text);
+  const [amne, setAmne] = useState(u.amne ?? '');
+  const [status, setStatus] = useState(u.status);
+  const [fel, setFel] = useState(u.fel);
+  const [upptagen, setUpptagen] = useState(false);
+  const sparat = useRef(u.text);
+  const ruta = useRef<HTMLTextAreaElement>(null);
+
+  // Ändras utkastet någon annanstans (t.ex. skickat från inkorgen) följer kortet med när sidan hämtar igen
+  const hamtad = useRef(u.status);
+  useEffect(() => {
+    if (u.status === hamtad.current) return;
+    hamtad.current = u.status;
+    setStatus(u.status); setFel(u.fel);
+  }, [u.status, u.fel]);
+
+  // Rutan växer med texten
+  useLayoutEffect(() => {
+    const el = ruta.current;
+    if (el) { el.style.height = 'auto'; el.style.height = `${el.scrollHeight}px`; }
+  }, [text]);
+
+  const mejl = u.typ === 'mejl';
+  const oppet = status === 'draft';
+  const anropa = async (metod: string, url: string, body: unknown) => {
+    const res = await fetch(url, { method: metod, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).catch(() => null);
+    const d = await res?.json().catch(() => ({}));
+    return res?.ok ? null : (d?.error || 'Det gick inte. Försök igen.');
+  };
+
+  /** Sparar en ändrad text tyst när man lämnar rutan, så att den finns kvar i inkorgen. Ämnet följer med när man skickar. */
+  const spara = async () => {
+    if (!oppet || !text.trim() || text === sparat.current) return;
+    const f = mejl
+      ? await anropa('POST', '/api/admin/inkorg', { action: 'spara-mejl', id: u.id, text })
+      : await anropa('PATCH', '/api/admin/sms-drafts', { id: u.id, body: text });
+    if (!f) sparat.current = text;
+  };
+
+  const skicka = async () => {
+    if (!text.trim()) return;
+    setUpptagen(true); setFel(null); setStatus('sending');
+    const f = mejl
+      ? await anropa('POST', '/api/admin/inkorg', { action: 'skicka-mejl', id: u.id, text, ...(!u.svar ? { amne } : {}) })
+      : await anropa('POST', '/api/admin/sms-drafts', { id: u.id, body: text });
+    setStatus(f ? 'draft' : 'sent'); setFel(f); setUpptagen(false);
+  };
+
+  const slang = async () => {
+    setUpptagen(true); setFel(null);
+    const f = mejl
+      ? await anropa('POST', '/api/admin/inkorg', { action: 'slang-mejl', id: u.id })
+      : await anropa('DELETE', '/api/admin/sms-drafts', { id: u.id });
+    if (!f) setStatus('discarded'); else setFel(f);
+    setUpptagen(false);
+  };
+
+  // Slängda utkast (även sådana som ersatts av ett nyare) blir en rad
+  if (status === 'discarded') {
+    return <p className="mt-3 text-[13px] text-slate-400">{mejl ? 'Mejl' : 'Sms'} till {u.till} · slängt</p>;
+  }
+
+  return (
+    <div className="mt-4 rounded-2xl border border-slate-200 bg-white overflow-hidden mb-tona">
+      <div className="flex items-center gap-2 px-4 py-2.5 border-b border-slate-100 text-[13px]">
+        <span className="font-medium text-slate-800">{mejl ? (u.svar ? 'Svar' : 'Mejl') : 'Sms'}</span>
+        <span className="text-slate-500 truncate">till {u.till}</span>
+        {!oppet && <span className="ml-auto shrink-0 text-slate-500">{UTKAST_STATUS[status] ?? status}</span>}
+      </div>
+      {mejl && (u.svar
+        ? (amne && <p className="px-4 pt-3 text-[13px] text-slate-500 truncate">Ämne: {amne}</p>)
+        : (
+          <input value={amne} onChange={(e) => setAmne(e.target.value)} disabled={!oppet} placeholder="Ämne"
+            className="w-full px-4 pt-3 text-[14px] font-medium text-slate-900 bg-transparent outline-none placeholder:text-slate-400 disabled:text-slate-600" />
+        ))}
+      <textarea ref={ruta} value={text} onChange={(e) => setText(e.target.value)} onBlur={spara} readOnly={!oppet} rows={3}
+        className={`block w-full px-4 py-3 text-[15px] leading-7 bg-transparent resize-none outline-none ${oppet ? 'text-slate-800' : 'text-slate-500'}`} />
+      {(oppet || fel) && (
+        <div className="flex items-center gap-2 px-3 py-2.5 border-t border-slate-100">
+          {oppet && (
+            <>
+              <button onClick={skicka} disabled={upptagen || !text.trim()}
+                className="px-4 py-1.5 rounded-full bg-[#173b57] text-white text-[13px] font-medium hover:bg-[#1f4b6e] disabled:opacity-50 transition">
+                Skicka
+              </button>
+              <button onClick={slang} disabled={upptagen}
+                className="px-3 py-1.5 rounded-full text-[13px] text-slate-500 hover:text-slate-800 hover:bg-slate-100 disabled:opacity-50 transition">
+                Släng
+              </button>
+            </>
+          )}
+          {fel && <span className="text-[12.5px] text-slate-500">{fel}</span>}
+        </div>
+      )}
+    </div>
   );
 }
 

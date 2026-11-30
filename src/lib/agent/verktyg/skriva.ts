@@ -123,7 +123,13 @@ export async function markeraNyInfoVerktyg(supabase: SupabaseClient, in_: Record
 
 // ---------- Mejl ----------
 
-export async function skrivMejl(supabase: SupabaseClient, in_: Record<string, unknown>) {
+/**
+ * Skickar agenten själv? Bara när AGENT_SKICKA är på, och aldrig i chatten:
+ * där blir det ett utkastkort som Erik eller pappa läser, ändrar och skickar.
+ */
+const skickarSjalv = (ctx: Ctx) => agentSkickar() && ctx.jobb.typ !== 'chatt' && ctx.jobb.typ !== 'manuell';
+
+export async function skrivMejl(supabase: SupabaseClient, ctx: Ctx, in_: Record<string, unknown>) {
   const till = text(in_.till, 200).toLowerCase();
   const brod = renText(text(in_.text, 20_000));
   if (!till.includes('@')) throw new Error('till krävs (mejladress)');
@@ -160,7 +166,11 @@ export async function skrivMejl(supabase: SupabaseClient, in_: Record<string, un
   if (error) throw new Error(error.message);
   if (rad.status !== 'draft') return 'Utkastet sparades inte: det finns ett nyare mejl från kunden som ett annat utkast svarar på.';
 
-  if (!agentSkickar()) return `Utkast sparat (id ${rad.id}). Det skickas när Erik eller pappa godkänner det i inkorgen.`;
+  if (!skickarSjalv(ctx)) {
+    return ctx.jobb.typ === 'chatt' || ctx.jobb.typ === 'manuell'
+      ? `Utkast sparat (id ${rad.id}). Det visas som ett kort i chatten, där Erik eller pappa kan ändra och skicka det. Det finns också i inkorgen.`
+      : `Utkast sparat (id ${rad.id}). Det skickas när Erik eller pappa godkänner det i inkorgen.`;
+  }
 
   // Skicka själv: samma steg som Skicka-knappen i inkorgen
   const { data: tagen } = await supabase.from('mejl_utkast').update({ status: 'sending', updated_at: new Date().toISOString() })
@@ -181,7 +191,7 @@ export async function skrivMejl(supabase: SupabaseClient, in_: Record<string, un
 
 const SMS_MAX = 1600;
 
-export async function skrivSms(supabase: SupabaseClient, in_: Record<string, unknown>) {
+export async function skrivSms(supabase: SupabaseClient, ctx: Ctx, in_: Record<string, unknown>) {
   const to = normalizePhone(text(in_.telefon, 40));
   const brod = renText(text(in_.text, SMS_MAX));
   if (!to) throw new Error('telefon går inte att tolka');
@@ -193,12 +203,14 @@ export async function skrivSms(supabase: SupabaseClient, in_: Record<string, unk
   const { data: profil } = await supabase.from('sms_messages').select('user_id').eq('phone', to).not('user_id', 'is', null).limit(1).maybeSingle();
   const userId = (profil?.user_id as string | undefined) ?? null;
 
-  if (!agentSkickar()) {
+  if (!skickarSjalv(ctx)) {
     const { data, error } = await supabase.from('sms_messages').insert({
       phone: to, direction: 'out', body: brod, kind: 'agent', status: 'draft', user_id: userId,
     }).select('id').single();
     if (error) throw new Error(error.message);
-    return `Sms-utkast sparat (id ${data.id}). Det skickas när Erik eller pappa godkänner det i inkorgen.`;
+    return ctx.jobb.typ === 'chatt' || ctx.jobb.typ === 'manuell'
+      ? `Sms-utkast sparat (id ${data.id}). Det visas som ett kort i chatten, där Erik eller pappa kan ändra och skicka det. Det finns också i inkorgen.`
+      : `Sms-utkast sparat (id ${data.id}). Det skickas när Erik eller pappa godkänner det i inkorgen.`;
   }
 
   const { data: row, error } = await supabase.from('sms_messages').insert({

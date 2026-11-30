@@ -30,8 +30,8 @@ export async function korVerktyg(namn: string, indata: unknown, ctx: Ctx): Promi
     case 'anteckna': return anteckna(supabase, in_);
     case 'ta_bort_anteckning': return taBortAnteckning(supabase, in_);
     case 'markera_ny_info': return markeraNyInfoVerktyg(supabase, in_);
-    case 'skriv_mejl': return skrivMejl(supabase, in_);
-    case 'skriv_sms': return skrivSms(supabase, in_);
+    case 'skriv_mejl': return skrivMejl(supabase, ctx, in_);
+    case 'skriv_sms': return skrivSms(supabase, ctx, in_);
     case 'foresla_underlagsandring': return foreslaUnderlagsandring(supabase, ctx, in_);
     default: throw new Error(`Okänt verktyg: ${namn}`);
   }

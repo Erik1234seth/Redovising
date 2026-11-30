@@ -31,11 +31,21 @@ export interface ChattRad {
   indata?: unknown;
   resultat?: string;
   fel?: boolean;
+  /** Mejl- eller sms-utkast som verktyget skrev, som det ser ut nu (det kan ha ändrats eller skickats). */
+  utkast?: Utkast;
   /** Sista svaret på ett av våra meddelanden: vad jobbet kostade och vilken modell som körde. */
   kostnad?: { usd: number; modell: Modell };
 }
 
 interface Anrop { indata: unknown; resultat: string | null; fel: boolean }
+export interface Utkast {
+  typ: 'mejl' | 'sms'; id: string; till: string; amne: string | null; text: string;
+  /** draft, sending, sent, discarded (mejl), failed/skipped (sms) */
+  status: string; fel: string | null; svar: boolean;
+}
+
+/** Utkastets id i svaret från skriv_mejl och skriv_sms ("Utkast sparat (id …)"). */
+const UTKAST_ID = /utkast sparat \(id ([0-9a-f-]{36})\)/i;
 interface ChattJobb { status: string; fel: string | null; refs: { modell?: string; tankande?: string }[] | null; kostnad_usd: number | null; created_at: string }
 
 /** Så mycket av verktygets svar som visas i chatten. */
@@ -77,6 +87,7 @@ function rader(
   turer: Map<string, OpenAI.Beta.Agents.Sessions.Turn>,
   anrop: Map<string, Anrop>,
   jobb: ChattJobb[],
+  utkast: Map<string, Utkast>,
 ): ChattRad[] {
   const ut: ChattRad[] = [];
   // Sista svaret efter varje meddelande från oss, och jobbet som meddelandet startade
@@ -103,11 +114,13 @@ function rader(
     } else if (it.type === 'function_call') {
       const a = anrop.get(it.call_id);
       const resultat = a?.resultat ?? null;
+      const u = utkast.get(utkastId(it.name, resultat) ?? '');
       ut.push({
         id: it.id, vem: 'verktyg', text: it.name, tid: null,
         indata: a?.indata ?? argument(it.arguments),
         ...(resultat ? { resultat: resultat.length > MAX_RESULTAT ? `${resultat.slice(0, MAX_RESULTAT)}\n…` : resultat } : {}),
         ...(a?.fel ? { fel: true } : {}),
+        ...(u ? { utkast: u } : {}),
       });
     } else if (it.type === 'web_search_call') {
       // Webbsökningen körs hos OpenAI; vi ser bara vad den sökte på eller öppnade
@@ -121,6 +134,27 @@ function rader(
   }
   satt();
   return ut.filter((r) => r.text || r.filer?.length);
+}
+
+const utkastId = (namn: string, resultat: string | null) =>
+  (namn === 'skriv_mejl' || namn === 'skriv_sms') && resultat ? resultat.match(UTKAST_ID)?.[1] ?? null : null;
+
+/** Utkasten som chattens skriv_mejl och skriv_sms skapade, som de ser ut i dag. */
+async function hamtaUtkast(supabase: ReturnType<typeof createServerClient>, loggade: { namn: string; resultat: string | null }[]) {
+  const ids = (typ: string) => loggade.filter((a) => a.namn === typ).map((a) => utkastId(a.namn, a.resultat)).filter((x): x is string => !!x);
+  const [mejl, sms] = [ids('skriv_mejl'), ids('skriv_sms')];
+  const [{ data: m }, { data: s }] = await Promise.all([
+    mejl.length ? supabase.from('mejl_utkast').select('id, till_email, amne, text, status, fel, svar_pa_message_id').in('id', mejl) : Promise.resolve({ data: [] }),
+    sms.length ? supabase.from('sms_messages').select('id, phone, body, status, error').in('id', sms) : Promise.resolve({ data: [] }),
+  ]);
+  const ut = new Map<string, Utkast>();
+  for (const r of (m ?? []) as { id: string; till_email: string; amne: string | null; text: string; status: string; fel: string | null; svar_pa_message_id: string | null }[]) {
+    ut.set(r.id, { typ: 'mejl', id: r.id, till: r.till_email, amne: r.amne, text: r.text, status: r.status, fel: r.fel, svar: !!r.svar_pa_message_id });
+  }
+  for (const r of (s ?? []) as { id: string; phone: string; body: string; status: string; error: string | null }[]) {
+    ut.set(r.id, { typ: 'sms', id: r.id, till: r.phone, amne: null, text: r.body, status: r.status, fel: r.error, svar: false });
+  }
+  return ut;
 }
 
 function argument(a: unknown): unknown {
@@ -150,13 +184,13 @@ export async function GET(request: Request) {
     const [{ data: allaJobb }, { data: loggade }] = await Promise.all([
       supabase.from('agent_jobb').select('status, fel, refs, kostnad_usd, created_at').eq('session_id', sessionId)
         .order('created_at', { ascending: true }).limit(500),
-      supabase.from('agent_verktygsanrop').select('event_id, indata, resultat, fel').eq('session_id', sessionId).limit(2000),
+      supabase.from('agent_verktygsanrop').select('event_id, namn, indata, resultat, fel').eq('session_id', sessionId).limit(2000),
     ]);
     const jobbLista = (allaJobb ?? []) as ChattJobb[];
     const jobb = jobbLista[jobbLista.length - 1];
     const anrop = new Map<string, Anrop>((loggade ?? []).map((a) => [a.event_id, { indata: a.indata, resultat: a.resultat, fel: a.fel }]));
     return NextResponse.json({
-      rader: rader(items, turer, anrop, jobbLista),
+      rader: rader(items, turer, anrop, jobbLista, await hamtaUtkast(supabase, loggade ?? [])),
       arbetar: jobb?.status === 'kor' || jobb?.status === 'vantar',
       fel: jobb?.status === 'fel' ? jobb.fel : null,
       // Det som valdes senast i chatten, så att väljaren visar det när chatten öppnas

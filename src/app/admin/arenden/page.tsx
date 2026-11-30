@@ -167,7 +167,7 @@ function KallaMarke({ kalla }: { kalla: Arende['kalla'] }) {
   if (kalla === 'manuell') return null;
   return (
     <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-violet-50 text-violet-700 border border-violet-200">
-      {kalla === 'agent' ? 'Medarbetaren' : `AI · ${kalla === 'mejl' ? 'mejl' : 'SMS'}`}
+      {kalla === 'agent' ? 'Derek' : `AI · ${kalla === 'mejl' ? 'mejl' : 'SMS'}`}
     </span>
   );
 }

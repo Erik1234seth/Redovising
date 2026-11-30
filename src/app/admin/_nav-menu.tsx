@@ -32,7 +32,7 @@ const ITEMS: { href: string; label: string }[] = [
   { href: '/admin/flode', label: 'Flöde' },
   { href: '/admin/inlamning', label: 'Inlämning' },
   { href: '/admin/inkorg', label: 'Inkorg' },
-  { href: '/admin/medarbetare', label: 'Medarbetaren' },
+  { href: '/admin/medarbetare', label: 'Derek' },
 ];
 
 /** Under Mer. Ärenden, Löpande bokföring och Bokslut flyttades hit 2026-11-29. */
