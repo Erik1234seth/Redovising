@@ -19,6 +19,19 @@ body {
   font-variant-ligatures: none;
 }
 
+/*
+ * iPhone zoomar in på formulärfält med text under 16px när man trycker i dem,
+ * och zoomen ligger kvar på nästa sida (t.ex. inloggning → /koppla-bank).
+ * På mobil får därför alla fält minst 16px.
+ */
+@media (max-width: 639px) {
+  input:not([type="checkbox"]):not([type="radio"]),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
+
 /* Smooth scrolling */
 html {
   scroll-behavior: smooth;
