@@ -44,7 +44,7 @@ async function skalaNer(bytes: Buffer, mime: string): Promise<string> {
 async function lasPdf(bytes: Buffer): Promise<{ text: string; bilder: string[]; sidor: number }> {
   // pdfjs laddar @napi-rs/canvas på ett sätt som Vercel inte ser, och utan den
   // går PDF:en inte att läsa. Importen här gör att paketet följer med i
-  // funktionen (samma som i @/app/api/bokforing/analyze-receipt).
+  // funktionen.
   await import('@napi-rs/canvas');
   const pdfjsLib: any = await import('pdfjs-dist/legacy/build/pdf.mjs'); // eslint-disable-line @typescript-eslint/no-explicit-any
   const { resolve } = await import('path');
