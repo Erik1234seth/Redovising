@@ -29,39 +29,24 @@ Hälsning baseras på tid på dygnet (God morgon, God eftermiddag, God kväll os
 ---
 
 ### Bokföring (/bokforing)
-Centralsida för att registrera händelser. Välj händelsetyp:
+Rubrik "Vad har hänt?". Två val:
 
-1. **Jag fick betalt av en kund** → startar guiden /bokforing/kund-betalat
-2. **Jag köpte något till företaget** → startar guiden /bokforing/kopt-nagot
-3. Privata pengar in eller ut (inaktiv)
-4. Ladda upp transaktionslista (inaktiv)
-5. Jag betalade skatt eller moms (inaktiv)
-6. Övrigt (inaktiv)
+1. **Ladda upp underlag** → /bokforing/ladda-upp
+2. **Lägg till transaktion** → /bokforing/manuell
 
-Längst ner på sidan visas en tabell med alla bokförda transaktioner. Man kan filtrera på år via en dropdown. Kolumner: Datum, Beskrivning, Debetkonto, Kreditkonto, Belopp.
+Längst ner på sidan visas en tabell med alla bokförda händelser. Man kan filtrera på år via en dropdown.
 
-#### Guide: Jag fick betalt av en kund (/bokforing/kund-betalat)
-8-stegsguide med progressbar (1/8, 2/8 osv):
-1. Vad sålde du? – textfält eller ladda upp kvitto/faktura (bild eller PDF)
-2. Var finns kunden? – Sverige / EU / Utanför EU
-3. Hur fick du betalt? – Till företagskonto / Till privatkonto / Kontant
-4. Är kunden företag eller privatperson? (visas bara om kund utanför Sverige)
-5. Datum – datuminmatning (YYYY-MM-DD)
-6. Belopp – totalt belopp inkl. moms i kr
-7. Moms – momsbelopp i kr (kan lämnas 0 om okänt)
-8. Övrigt – valfri kommentar
+#### Ladda upp underlag (/bokforing/ladda-upp)
+Här laddar man upp kvitton, fakturor eller transaktionslistor från banken, Zettle, PayPal eller Stripe. CSV, Excel, PDF och bilder fungerar. Sidan visar vilka uppgifter filen behöver innehålla. Underlagen skickas till oss och vi bokför dem.
 
-Vid inlämning: AI analyserar och tilldelar BAS-konton automatiskt → sparas i databasen → bekräftelseskärm visas med knapparna "Lägg till fler" och "Till bokföringen".
-
-#### Guide: Jag köpte något till företaget (/bokforing/kopt-nagot)
-Samma 7-stegsstruktur som kund-betalat men för utgifter:
-1. Vad köpte du? – beskrivning eller kvittouppladdning
-2. Var befinner sig säljaren? – Sverige / EU / Utanför EU
-3. Hur betalade du? – Från företagskonto / Från privatkonto / Kontant
-4. Datum
-5. Belopp
-6. Moms
-7. Övrigt
+#### Lägg till transaktion (/bokforing/manuell)
+Steg-för-steg-guide för att registrera ett köp eller en försäljning manuellt:
+1. Köp eller försäljning?
+2. Vilket datum?
+3. Hur mycket?
+4. Vad gällde det?
+5. Vilken moms? – 25 % / 12 % / 6 % / Ingen moms
+6. Vilket konto? – Företagskonto / Privatkonto
 
 ---
 

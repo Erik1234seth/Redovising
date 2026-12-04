@@ -33,7 +33,7 @@ Typen gissas på filändelsen:
 
 | Filer | Analys | Motsvarar i appen |
 |---|---|---|
-| `.pdf` `.jpg` `.png` `.webp` `.heic` | kvitto/faktura | `/api/bokforing/analyze-receipt` |
+| `.pdf` `.jpg` `.png` `.webp` `.heic` | kvitto/faktura | – (rutten är borttagen, prompten finns bara i `prompts.mjs`) |
 | `.csv` `.xlsx` `.xls` `.txt` | transaktionslista | `/api/bokforing/analyze-transactions` |
 
 PDF:er hanteras som i appen: texten läses ut först, och bara om PDF:en är
@@ -355,7 +355,6 @@ inte starta om dev-servern. På webbsidan kan du också ändra prompten tillfäl
 i textrutan utan att röra filen. När du hittat en formulering som funkar bättre
 flyttar du över den till rutten den kom från:
 
-- `src/app/api/bokforing/analyze-receipt/route.ts`
 - `src/app/api/bokforing/analyze-transactions/route.ts`
 
 Kör samma fil med två modeller och jämför JSON-filerna i `resultat/`:

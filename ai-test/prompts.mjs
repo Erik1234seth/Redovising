@@ -2,7 +2,7 @@
  * Prompterna som testmiljön kör med.
  *
  * Detta är kopior av prompterna i de riktiga API-rutterna:
- *   kvitto        -> src/app/api/bokforing/analyze-receipt/route.ts
+ *   kvitto        -> (rutten analyze-receipt är borttagen, prompten finns bara här)
  *   transaktioner -> src/app/api/bokforing/analyze-transactions/route.ts
  *
  * Meningen är att du ska kunna ändra HÄR, köra om, och se skillnaden — utan

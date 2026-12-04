@@ -3,7 +3,7 @@
  * webbsidan (/ai-test via /api/ai-test/analyze).
  *
  * Speglar vad de riktiga rutterna gör:
- *   kvitto        -> src/app/api/bokforing/analyze-receipt/route.ts
+ *   kvitto        -> (rutten analyze-receipt är borttagen, prompten finns bara i prompts.mjs)
  *   transaktioner -> src/app/api/bokforing/analyze-transactions/route.ts
  */
 import path from 'path';
