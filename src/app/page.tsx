@@ -208,7 +208,7 @@ function HomeContactSection() {
       id="kontakta-oss"
       side="right"
       bg={SKY_SURFACE}
-      src="/bilder/kontakt-glasogon.jpg"
+      src="/bilder/kontakt-glasogon-hd.jpg"
       alt="Kvinna med glasögon som sitter vid datorn och ler"
       position="62% 30%"
     >
@@ -569,11 +569,14 @@ export default function Home() {
             bara i högra delen så att personen aldrig hamnar under kanten. */}
         <div className="relative h-[280px] sm:h-[380px] lg:absolute lg:inset-y-0 lg:right-0 lg:h-auto lg:w-[56%]">
           <Image
-            src="/bilder/hero-laptop.jpg"
+            src="/bilder/hero-laptop-hd.jpg"
             alt="Företagare som arbetar vid datorn"
             fill
             priority
-            sizes="(min-width: 1024px) 56vw, 100vw"
+            // Rutan är högre än bildens format, så bilden skalas efter höjden
+            // och behöver vara bredare än rutan: på dator hela originalet.
+            sizes="(min-width: 1024px) 1672px, (min-width: 640px) 100vw, 140vw"
+            quality={90}
             className="object-cover object-[78%_30%] lg:object-[85%_30%]"
           />
           <Svang color={NAV_BG} className="hidden lg:block w-[30%]" />
@@ -733,7 +736,7 @@ export default function Home() {
         id="hur-det-fungerar"
         side="right"
         bg={SKY_SURFACE}
-        src="/bilder/sa-fungerar-papper.jpg"
+        src="/bilder/sa-fungerar-papper-hd.jpg"
         alt="Företagare som går igenom papper och kvitton vid skrivbordet"
         position="72% 30%"
       >
@@ -795,10 +798,11 @@ export default function Home() {
               <li key={b.slug}>
                 <div className="relative aspect-square sm:aspect-[4/5] rounded-xl overflow-hidden bg-slate-100">
                   <Image
-                    src={`/bilder/bransch-${b.slug}.jpg`}
+                    src={`/bilder/bransch-${b.slug}-hd.jpg`}
                     alt={b.alt}
                     fill
-                    sizes="(min-width: 1024px) 200px, (min-width: 640px) 33vw, 50vw"
+                    sizes="(min-width: 1024px) 220px, (min-width: 640px) 33vw, 50vw"
+                    quality={90}
                     className="object-cover object-top"
                   />
                 </div>
@@ -987,7 +991,7 @@ export default function Home() {
         id="billigt"
         side="left"
         bg="#ffffff"
-        src="/bilder/billigt-snickare.jpg"
+        src="/bilder/billigt-snickare-hd.jpg"
         alt="Snickare med hörselskydd som märker upp en bräda"
         position="18% 30%"
       >
@@ -1081,7 +1085,7 @@ export default function Home() {
           {/* Overlayen fångar klicken utan att stänga: ett tryck bredvid
               popupen på mobil träffade lätt fel och sidan bakom kom fram.
               Krysset uppe i hörnet är vägen ut. */}
-          <div className="absolute inset-0 bg-black/60 backdrop-blur-sm animate-[fadeIn_0.2s_ease-out]" />
+          <div className="absolute inset-0 bg-[#061a2e]/65 backdrop-blur-sm animate-[fadeIn_0.2s_ease-out]" />
 
           <div className="relative w-full sm:max-w-lg max-h-[90vh] overflow-y-auto animate-[popIn_0.28s_cubic-bezier(0.16,1,0.3,1)]">
             {showHeroPopup ? (

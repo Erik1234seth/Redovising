@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
+import { BRAND } from '@/components/Logo';
 import { questions } from '@/data/kvalificera-questions';
 import {
   TIME_SLOTS,
@@ -14,17 +15,19 @@ import {
   formatMeetingDate,
 } from '@/lib/meetingSlots';
 
-// Färgerna kommer från loggans palett; korallrött är utfasat.
-const BLUE = '#2a72b5';
-const BLUE_TINT = '#eaf2f8';
+// Samma palett som startsidan (BRAND i Logo.tsx): mörkblått bär första rutan
+// precis som heron, ljusblå knapp på mörk botten, gröna bockar.
+const ACCENT = BRAND.accent;
+const SKY_SURFACE = BRAND.skySurface;
+const MINT = BRAND.mintSurface;
 const ERROR = '#b42318';
-const NAV_BG = '#173b57';
+const NAV_BG = BRAND.navy;
 
 // White body, navy headings, slate body copy — the same language /kvalificera
 // and the brev-popup already use. Navy carries the action that moves you
 // forward each screen; everything else reads like the rest of the site.
 const TRACK = '#e2e8f0';
-const NAV_TINT = `${NAV_BG}14`;
+const NAV_TINT = SKY_SURFACE;
 
 // Every stage fills this on desktop, so the card holds its size regardless of
 // how much text a given stage has — no jumping between a tall "hook" and a
@@ -351,7 +354,7 @@ export default function AdFunnel({ refCode, onClose, source = 'annons', visitId 
 
   return (
     <div
-      className={`relative w-full rounded-3xl shadow-2xl overflow-hidden bg-white border border-slate-200 sm:flex sm:flex-col ${DESKTOP_MIN_H}`}
+      className={`relative w-full rounded-2xl shadow-2xl overflow-hidden bg-white sm:flex sm:flex-col ${DESKTOP_MIN_H}`}
     >
       {/* Top controls float above whatever the stage renders */}
       <div className="absolute top-3 inset-x-3 z-20 flex items-center justify-between pointer-events-none">
@@ -372,20 +375,20 @@ export default function AdFunnel({ refCode, onClose, source = 'annons', visitId 
         )}
       </div>
 
-      {/* ── Kroken: annonsens nästa bildruta, sen vitt precis som resten av sajten ── */}
+      {/* ── Kroken: annonsens nästa bildruta, sen mörkblått som startsidans
+          hero. Fotot slutar i samma svängda kant som heron, här liggande. ── */}
       {stage === 'hook' && (
-        <div className="sm:flex-1 sm:flex sm:flex-col sm:min-h-0">
+        <div className="sm:flex-1 sm:flex sm:flex-col sm:min-h-0" style={{ backgroundColor: NAV_BG }}>
           <div className="relative h-40 sm:h-48 flex-shrink-0">
             <Image src={variant.image} alt="" fill priority className={`object-cover ${variant.imagePosition}`} />
-            <div className="absolute inset-0" style={{ background: 'linear-gradient(0deg, #ffffff 0%, rgba(255,255,255,0) 22%)' }} />
+            <svg className="absolute -bottom-px inset-x-0 w-full h-9 sm:h-11" viewBox="0 0 100 20" preserveAspectRatio="none" aria-hidden="true">
+              <path d="M0 20V3C17 3 30 7 46 13.5C61 19 78 20 100 20Z" fill={NAV_BG} />
+            </svg>
           </div>
 
-          <div className="px-6 sm:px-9 pt-5 pb-7 sm:pb-9 sm:flex-1 sm:flex sm:flex-col sm:justify-center">
-            {source !== 'organic' && !variant.hideSourcePill && (
-              <span
-                className="inline-flex items-center gap-1.5 self-start px-3 py-1 rounded-full text-xs font-semibold mb-4"
-                style={{ backgroundColor: NAV_BG, color: '#fff' }}
-              >
+          <div className="px-6 sm:px-9 pt-3 pb-7 sm:pb-9 sm:flex-1 sm:flex sm:flex-col sm:justify-center">
+            {source !== 'organic' && !variant.hideSourcePill ? (
+              <span className="inline-flex items-center gap-1.5 self-start px-3 py-1 rounded-full text-xs font-semibold mb-4 bg-white/10 text-white">
                 {source === 'brev' ? (
                   <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                     <path strokeLinecap="round" strokeLinejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
@@ -397,22 +400,24 @@ export default function AdFunnel({ refCode, onClose, source = 'annons', visitId 
                 )}
                 {source === 'brev' ? 'Du kom hit via vårt brev' : 'Du kom hit via vår annons'}
               </span>
+            ) : (
+              <div className="w-12 h-[5px] rounded-full mb-5" style={{ backgroundColor: ACCENT }} />
             )}
 
-            <h2 className={`${variant.headlineClass} font-extrabold leading-tight mb-5`} style={{ color: NAV_BG }}>
+            <h2 className={`${variant.headlineClass} font-bold tracking-[-0.01em] leading-tight mb-5 text-white`}>
               {variant.headline}
             </h2>
 
-            <div className="mb-5">
+            <div className="mb-6">
               <div className="flex items-end justify-between gap-3">
                 <div className="flex items-end gap-2">
-                  <span className="text-5xl sm:text-6xl font-extrabold leading-none" style={{ color: NAV_BG }}>{variant.price}</span>
-                  {variant.priceUnit && <span className="text-base sm:text-lg font-bold mb-1 text-slate-500">{variant.priceUnit}</span>}
+                  <span className="text-5xl sm:text-6xl font-extrabold leading-none text-white">{variant.price}</span>
+                  {variant.priceUnit && <span className="text-base sm:text-lg font-semibold mb-1 text-white/60">{variant.priceUnit}</span>}
                 </div>
                 {variant.scarcity && (
                   <span
                     className="inline-flex items-center gap-1.5 flex-shrink-0 px-3 py-1.5 mb-1 rounded-full text-[11px] sm:text-xs font-semibold leading-tight"
-                    style={{ backgroundColor: BLUE_TINT, color: BLUE, border: `1px solid ${BLUE}33` }}
+                    style={{ backgroundColor: `${ACCENT}26`, color: ACCENT, border: `1px solid ${ACCENT}55` }}
                   >
                     <svg className="w-3.5 h-3.5 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
                       <path strokeLinecap="round" strokeLinejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
@@ -421,49 +426,49 @@ export default function AdFunnel({ refCode, onClose, source = 'annons', visitId 
                   </span>
                 )}
               </div>
-              {variant.priceNote && <p className="text-sm mt-1.5 text-slate-500">{variant.priceNote}</p>}
+              {variant.priceNote && <p className="text-sm mt-2 text-white/60">{variant.priceNote}</p>}
             </div>
 
-            <ul className="grid grid-cols-2 gap-x-3 gap-y-2.5 sm:gap-y-3 mb-5">
+            <ul className="grid grid-cols-2 gap-x-3 gap-y-2.5 sm:gap-y-3 mb-6">
               {['Bokföring', 'Moms', 'Bokslut', 'Deklaration'].map((item) => (
                 <li key={item} className="flex items-center gap-2.5">
                   <span
                     className="flex-shrink-0 w-5 h-5 sm:w-6 sm:h-6 rounded-full flex items-center justify-center"
-                    style={{ backgroundColor: NAV_TINT, color: NAV_BG }}
+                    style={{ backgroundColor: `${ACCENT}2e`, color: ACCENT }}
                   >
                     <Check className="w-2.5 h-2.5 sm:w-3 sm:h-3" />
                   </span>
-                  <span className="text-sm sm:text-base font-semibold" style={{ color: NAV_BG }}>{item}</span>
+                  <span className="text-sm sm:text-base font-semibold text-white">{item}</span>
                 </li>
               ))}
             </ul>
 
             {variant.notBinding && (
-              <div className="flex items-start gap-3 rounded-xl px-4 py-3 mb-5 bg-slate-50 border border-slate-200">
+              <div className="flex items-start gap-3 rounded-xl px-4 py-3 mb-6 bg-white/[0.06] border border-white/10">
                 <span
                   className="flex-shrink-0 w-8 h-8 rounded-full flex items-center justify-center"
-                  style={{ backgroundColor: NAV_TINT, color: NAV_BG }}
+                  style={{ backgroundColor: `${ACCENT}2e`, color: ACCENT }}
                 >
                   <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                     <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
                   </svg>
                 </span>
-                <p className="text-sm sm:text-[15px] leading-snug" style={{ color: NAV_BG }}>
+                <p className="text-sm sm:text-[15px] leading-snug text-white">
                   <span className="font-bold">Att reservera är inte bindande.</span>{' '}
-                  <span className="text-slate-500">Du bestämmer dig när vi börjar med dina underlag och betalar när vi lämnat in till Skatteverket — inget nu, inget i förskott.</span>
+                  <span className="text-white/65">Du bestämmer dig när vi börjar med dina underlag och betalar när vi lämnat in till Skatteverket — inget nu, inget i förskott.</span>
                 </p>
               </div>
             )}
 
-            <div className="sticky bottom-0 z-10 pt-3 pb-1 bg-white border-t border-slate-100 sm:static sm:pt-0 sm:pb-0 sm:bg-transparent sm:border-t-0 sm:mt-auto">
+            <div className="sticky bottom-0 z-10 pt-3 pb-1 border-t border-white/10 sm:static sm:pt-0 sm:pb-0 sm:border-t-0 sm:mt-auto" style={{ backgroundColor: NAV_BG }}>
               <button
                 onClick={() => setStage(SHOW_HOW_STAGE ? 'how' : 'questions')}
-                className="w-full py-4 sm:py-5 rounded-xl font-bold text-white text-[15px] sm:text-base transition-all duration-200 hover:opacity-90 hover:scale-[1.01]"
-                style={{ backgroundColor: NAV_BG, boxShadow: `0 10px 24px ${NAV_BG}40` }}
+                className="w-full h-[52px] sm:h-14 rounded-lg font-bold text-[16px] transition-colors duration-200 hover:bg-[#8db6f5]"
+                style={{ backgroundColor: ACCENT, color: NAV_BG }}
               >
-                Ja, kolla om det passar →
+                Ja, kolla om det passar
               </button>
-              <p className="text-center text-xs sm:text-sm mt-3 text-slate-400">
+              <p className="text-center text-xs sm:text-sm mt-3 text-white/50">
                 {variant.footnote}
               </p>
             </div>
@@ -474,7 +479,6 @@ export default function AdFunnel({ refCode, onClose, source = 'annons', visitId 
       {/* ── Genomgången: kort, tre led, mail-in-historien ── */}
       {stage === 'how' && (
         <div className="px-6 sm:px-9 pt-14 sm:pt-16 pb-7 sm:pb-9 sm:flex-1 sm:flex sm:flex-col sm:justify-center">
-          <p className="text-xs sm:text-sm font-bold uppercase tracking-[0.15em] mb-2" style={{ color: BLUE }}>Så funkar det</p>
           <h2 className="text-2xl sm:text-3xl font-extrabold leading-tight mb-6 sm:mb-8" style={{ color: NAV_BG }}>Du mejlar in. Vi gör resten.</h2>
 
           <div className="space-y-4 sm:space-y-5 mb-7 sm:mb-9">
@@ -497,10 +501,10 @@ export default function AdFunnel({ refCode, onClose, source = 'annons', visitId 
           <div className="sticky bottom-0 z-10 pt-3 pb-1 bg-white border-t border-slate-100 sm:static sm:pt-0 sm:pb-0 sm:bg-transparent sm:border-t-0 sm:mt-auto">
             <button
               onClick={() => setStage('questions')}
-              className="w-full py-4 sm:py-5 rounded-xl font-bold text-white text-[15px] sm:text-base transition-all duration-200 hover:opacity-90 hover:scale-[1.01]"
-              style={{ backgroundColor: NAV_BG, boxShadow: `0 10px 24px ${NAV_BG}40` }}
+              className="w-full py-4 sm:py-5 rounded-lg font-bold text-white text-[15px] sm:text-base transition-all duration-200 hover:bg-[#123250]"
+              style={{ backgroundColor: NAV_BG }}
             >
-              Se om det passar min firma →
+              Se om det passar min firma
             </button>
             <p className="text-center text-xs sm:text-sm mt-3 text-slate-400">
               {questions.length} korta ja/nej-frågor
@@ -524,38 +528,15 @@ export default function AdFunnel({ refCode, onClose, source = 'annons', visitId 
               ))}
             </div>
 
-            <p className="text-xs sm:text-sm font-bold uppercase tracking-[0.1em] mb-4" style={{ color: NAV_BG }}>
+            <p className="text-sm font-semibold mb-3 text-slate-500">
               Fråga {step + 1} av {questions.length}
             </p>
 
             <div className="sm:min-h-[120px]">
-              <div className="flex items-start gap-2 mb-2.5 sm:mb-4">
-                <h2 className="text-xl sm:text-3xl font-extrabold leading-snug" style={{ color: NAV_BG }}>{q.text}</h2>
-                {/* Samma förklaring som /kvalificera, men bara från sm och upp:
-                    hover finns inte på touch, så på mobil står den kvar som
-                    synlig text under frågan istället. */}
-                <div className="relative group flex-shrink-0 hidden sm:block mt-1.5">
-                  <button
-                    type="button"
-                    aria-label="Förklaring"
-                    className="w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold border-2 transition-colors hover:bg-slate-100"
-                    style={{ borderColor: NAV_BG, color: NAV_BG }}
-                  >
-                    ?
-                  </button>
-                  {/* Kortet har overflow-hidden, så tooltipen måste hålla sig
-                      innanför det: den växer åt vänster från knappens
-                      högerkant, och nedåt — uppåt kapades de längsta
-                      förklaringarna av kortets överkant. */}
-                  <div
-                    className="pointer-events-none absolute right-0 top-full z-10 mt-2 w-64 scale-95 rounded-xl p-3 text-xs leading-relaxed text-white opacity-0 shadow-xl transition-all duration-150 group-hover:scale-100 group-hover:opacity-100"
-                    style={{ backgroundColor: NAV_BG }}
-                  >
-                    {q.help}
-                  </div>
-                </div>
-              </div>
-              <p className="text-sm leading-relaxed text-slate-500 sm:hidden">{q.help}</p>
+              <h2 className="text-xl sm:text-3xl font-extrabold leading-snug mb-2.5 sm:mb-4" style={{ color: NAV_BG }}>{q.text}</h2>
+              {/* Förklaringen står synlig på alla skärmar; tidigare låg den
+                  bakom ett frågetecken på dator, och hover finns inte på touch. */}
+              <p className="text-[15px] sm:text-base leading-relaxed text-slate-600">{q.help}</p>
             </div>
 
             <div className="sticky bottom-0 z-10 mt-6 pt-3 pb-1 bg-white border-t border-slate-100 sm:static sm:mt-auto sm:pt-8 sm:pb-0 sm:bg-transparent sm:border-t-0">
@@ -564,7 +545,7 @@ export default function AdFunnel({ refCode, onClose, source = 'annons', visitId 
                   <button
                     key={String(value)}
                     onClick={() => answer(value)}
-                    className="flex-1 py-4 sm:py-5 rounded-xl border-[3px] font-bold text-base sm:text-lg transition-all duration-150 border-slate-400 bg-white hover:border-slate-500 hover:bg-slate-50"
+                    className="flex-1 py-4 sm:py-5 rounded-lg border-2 font-bold text-base sm:text-lg transition-colors duration-150 border-slate-300 bg-white hover:border-[#0a233d] hover:bg-[#ecf3fc]"
                     style={{ color: NAV_BG }}
                   >
                     {value ? 'Ja' : 'Nej'}
@@ -574,7 +555,7 @@ export default function AdFunnel({ refCode, onClose, source = 'annons', visitId 
 
               <button
                 onClick={answerUnknown}
-                className="w-full mt-3 py-3 rounded-xl text-sm font-semibold text-slate-500 bg-slate-50 border border-slate-200 hover:bg-slate-100 transition-colors"
+                className="w-full mt-3 py-3 rounded-lg text-sm font-semibold text-slate-500 bg-slate-50 border border-slate-200 hover:bg-slate-100 transition-colors"
               >
                 Vet inte — fortsätt ändå
               </button>
@@ -583,7 +564,7 @@ export default function AdFunnel({ refCode, onClose, source = 'annons', visitId 
                 onClick={back}
                 className="block w-full mt-4 text-sm text-slate-400 hover:text-slate-600 transition-colors text-center"
               >
-                {step === 0 ? '← Tillbaka' : '← Föregående fråga'}
+                {step === 0 ? 'Tillbaka' : 'Föregående fråga'}
               </button>
             </div>
           </div>
@@ -596,9 +577,9 @@ export default function AdFunnel({ refCode, onClose, source = 'annons', visitId 
           <div className="flex items-center gap-3 mb-3 sm:mb-4">
             <span
               className="flex-shrink-0 w-9 h-9 sm:w-12 sm:h-12 rounded-full flex items-center justify-center"
-              style={{ backgroundColor: '#ECFDF5' }}
+              style={{ backgroundColor: MINT }}
             >
-              <Check className="w-4 h-4 sm:w-6 sm:h-6 text-emerald-500" />
+              <Check className="w-4 h-4 sm:w-6 sm:h-6 text-[#1d7a55]" />
             </span>
             <h2 className="text-xl sm:text-3xl font-extrabold leading-tight" style={{ color: NAV_BG }}>Du passar!</h2>
           </div>
@@ -633,7 +614,7 @@ export default function AdFunnel({ refCode, onClose, source = 'annons', visitId 
                 key={o.title}
                 type="button"
                 onClick={o.onClick}
-                className="w-full flex items-center gap-4 text-left rounded-2xl px-4 sm:px-5 py-3.5 sm:py-4 bg-white border-2 border-slate-200 transition-colors hover:border-slate-300 hover:bg-slate-50"
+                className="w-full flex items-center gap-4 text-left rounded-2xl px-4 sm:px-5 py-3.5 sm:py-4 bg-white border-2 border-slate-200 transition-colors hover:border-[#9cc9ec] hover:bg-[#f7faff]"
               >
                 <span
                   className="flex-shrink-0 w-10 h-10 sm:w-11 sm:h-11 rounded-full flex items-center justify-center"
@@ -647,7 +628,9 @@ export default function AdFunnel({ refCode, onClose, source = 'annons', visitId 
                   <span className="block text-[15px] sm:text-base font-bold leading-snug" style={{ color: NAV_BG }}>{o.title}</span>
                   <span className="block text-xs sm:text-sm text-slate-500 leading-snug mt-0.5">{o.desc}</span>
                 </span>
-                <span className="text-lg font-bold flex-shrink-0 text-slate-300">→</span>
+                <svg className="w-5 h-5 flex-shrink-0 text-slate-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2} aria-hidden="true">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+                </svg>
               </button>
             ))}
           </div>
@@ -664,9 +647,9 @@ export default function AdFunnel({ refCode, onClose, source = 'annons', visitId 
           <div className="flex items-center gap-3 mb-3 sm:mb-5">
             <span
               className="flex-shrink-0 w-9 h-9 sm:w-12 sm:h-12 rounded-full flex items-center justify-center"
-              style={{ backgroundColor: '#ECFDF5' }}
+              style={{ backgroundColor: MINT }}
             >
-              <Check className="w-4 h-4 sm:w-6 sm:h-6 text-emerald-500" />
+              <Check className="w-4 h-4 sm:w-6 sm:h-6 text-[#1d7a55]" />
             </span>
             <h2 className="text-xl sm:text-3xl font-extrabold leading-tight" style={{ color: NAV_BG }}>
               {!offerSignup ? 'Du passar!' : mailOnly ? 'Vart ska vi mejla?' : 'Vem ringer vi?'}
@@ -696,7 +679,7 @@ export default function AdFunnel({ refCode, onClose, source = 'annons', visitId 
                   onChange={(e) => f.set(e.target.value)}
                   // Ett tomt fält som lämnas är inget framsteg — bara ifyllt räknas.
                   onBlur={() => { if (f.value.trim()) markProgress(f.progress); }}
-                  className="w-full px-4 py-2.5 sm:py-3.5 rounded-xl text-base outline-none transition-colors bg-white border border-slate-200 focus:border-slate-400 placeholder:text-slate-300"
+                  className="w-full px-4 py-2.5 sm:py-3.5 rounded-lg text-base outline-none transition-colors bg-white border border-slate-300 focus:border-[#2a72b5] focus:ring-2 focus:ring-[#2a72b5]/20 placeholder:text-slate-300"
                   style={{ color: NAV_BG }}
                 />
               </div>
@@ -713,7 +696,7 @@ export default function AdFunnel({ refCode, onClose, source = 'annons', visitId 
                 autoComplete="tel"
                 onChange={(e) => setPhone(e.target.value)}
                 onBlur={() => { if (phone.trim()) markProgress('phone'); }}
-                className="w-full px-4 py-2.5 sm:py-3.5 rounded-xl text-base outline-none transition-colors bg-white border border-slate-200 focus:border-slate-400 placeholder:text-slate-300"
+                className="w-full px-4 py-2.5 sm:py-3.5 rounded-lg text-base outline-none transition-colors bg-white border border-slate-300 focus:border-[#2a72b5] focus:ring-2 focus:ring-[#2a72b5]/20 placeholder:text-slate-300"
                 style={{ color: NAV_BG }}
               />
             </div>
@@ -729,7 +712,7 @@ export default function AdFunnel({ refCode, onClose, source = 'annons', visitId 
                 onBlur={() => { if (notes.trim()) markProgress('notes'); }}
                 rows={2}
                 placeholder="T.ex. något särskilt vi bör veta innan vi hör av oss"
-                className="w-full px-4 py-2.5 sm:py-3.5 rounded-xl text-base outline-none transition-colors bg-white border border-slate-200 focus:border-slate-400 placeholder:text-slate-300 resize-none"
+                className="w-full px-4 py-2.5 sm:py-3.5 rounded-lg text-base outline-none transition-colors bg-white border border-slate-300 focus:border-[#2a72b5] focus:ring-2 focus:ring-[#2a72b5]/20 placeholder:text-slate-300 resize-none"
                 style={{ color: NAV_BG }}
               />
             </div>
@@ -739,8 +722,8 @@ export default function AdFunnel({ refCode, onClose, source = 'annons', visitId 
               <button
                 type="submit"
                 disabled={sending}
-                className="w-full py-3.5 sm:py-5 rounded-xl font-bold text-white text-[15px] sm:text-base transition-all duration-200 hover:opacity-90 disabled:opacity-50"
-                style={{ backgroundColor: NAV_BG, boxShadow: `0 10px 24px ${NAV_BG}40` }}
+                className="w-full py-3.5 sm:py-5 rounded-lg font-bold text-white text-[15px] sm:text-base transition-colors duration-200 hover:bg-[#123250] disabled:opacity-50"
+                style={{ backgroundColor: NAV_BG }}
               >
                 {!mailOnly ? 'Fortsätt — välj en tid' : sending ? 'Skickar…' : 'Skicka — så mejlar vi dig'}
               </button>
@@ -864,8 +847,8 @@ export default function AdFunnel({ refCode, onClose, source = 'annons', visitId 
               type="button"
               onClick={submit}
               disabled={sending || (wantsMeeting && !meetingTime)}
-              className="w-full py-3.5 sm:py-5 rounded-xl font-bold text-white text-[15px] sm:text-base transition-all duration-200 hover:opacity-90 disabled:opacity-50"
-              style={{ backgroundColor: NAV_BG, boxShadow: `0 10px 24px ${NAV_BG}40` }}
+              className="w-full py-3.5 sm:py-5 rounded-lg font-bold text-white text-[15px] sm:text-base transition-colors duration-200 hover:bg-[#123250] disabled:opacity-50"
+              style={{ backgroundColor: NAV_BG }}
             >
               {sending
                 ? 'Skickar…'
@@ -888,9 +871,9 @@ export default function AdFunnel({ refCode, onClose, source = 'annons', visitId 
         <div className="px-6 sm:px-9 pt-14 sm:pt-16 pb-9 text-center sm:flex-1 sm:flex sm:flex-col sm:justify-center">
           <span
             className="inline-flex w-14 h-14 sm:w-16 sm:h-16 rounded-full items-center justify-center mb-5 mx-auto"
-            style={{ backgroundColor: '#ECFDF5' }}
+            style={{ backgroundColor: MINT }}
           >
-            <Check className="w-7 h-7 sm:w-8 sm:h-8 text-emerald-500" />
+            <Check className="w-7 h-7 sm:w-8 sm:h-8 text-[#1d7a55]" />
           </span>
           <h2 className="text-2xl sm:text-3xl font-extrabold mb-2.5" style={{ color: NAV_BG }}>Tack{name ? `, ${name.split(' ')[0]}` : ''}!</h2>
           <p className="text-sm sm:text-base leading-relaxed mb-5 text-slate-500">
@@ -937,14 +920,14 @@ export default function AdFunnel({ refCode, onClose, source = 'annons', visitId 
           {onClose ? (
             <button
               onClick={onClose}
-              className="w-full py-3.5 sm:py-4 rounded-xl font-bold text-[15px] sm:text-base transition-colors border border-slate-200 hover:bg-slate-50"
+              className="w-full py-3.5 sm:py-4 rounded-lg font-bold text-[15px] sm:text-base transition-colors border border-slate-300 hover:bg-slate-50"
               style={{ color: NAV_BG }}
             >
               Stäng och titta runt
             </button>
           ) : (
             <Link href="/" className="text-sm sm:text-base font-semibold text-slate-400 transition-colors hover:text-slate-600">
-              ← Till startsidan
+              Till startsidan
             </Link>
           )}
         </div>
@@ -954,10 +937,10 @@ export default function AdFunnel({ refCode, onClose, source = 'annons', visitId 
       {stage === 'fail' && (
         <div className="px-6 sm:px-9 pt-14 sm:pt-16 pb-9 text-center sm:flex-1 sm:flex sm:flex-col sm:justify-center">
           <span
-            className="inline-flex w-14 h-14 sm:w-16 sm:h-16 rounded-2xl items-center justify-center mb-5 mx-auto"
-            style={{ backgroundColor: '#FEF2F2' }}
+            className="inline-flex w-14 h-14 sm:w-16 sm:h-16 rounded-full items-center justify-center mb-5 mx-auto"
+            style={{ backgroundColor: SKY_SURFACE, color: NAV_BG }}
           >
-            <svg className="w-7 h-7 sm:w-8 sm:h-8 text-red-400" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+            <svg className="w-7 h-7 sm:w-8 sm:h-8" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
             </svg>
           </span>
@@ -967,7 +950,7 @@ export default function AdFunnel({ refCode, onClose, source = 'annons', visitId 
           <Link
             href="/kontakt"
             onClick={onClose}
-            className="block w-full py-3.5 sm:py-4 rounded-xl font-bold text-white text-[15px] sm:text-base transition-opacity hover:opacity-90"
+            className="block w-full py-3.5 sm:py-4 rounded-lg font-bold text-white text-[15px] sm:text-base transition-colors hover:bg-[#123250]"
             style={{ backgroundColor: NAV_BG }}
           >
             Kontakta oss ändå

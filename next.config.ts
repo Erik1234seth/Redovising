@@ -2,6 +2,8 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   images: {
+    // 90 för fotona på startsidan och Om oss, annars standard.
+    qualities: [75, 90],
     remotePatterns: [
       {
         protocol: 'https',

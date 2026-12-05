@@ -38,7 +38,9 @@ export function BildSektion({
   return (
     <section id={id} className="relative overflow-hidden flex flex-col lg:block scroll-mt-16 lg:scroll-mt-[72px]" style={{ backgroundColor: bg }}>
       <div className={`relative h-[240px] sm:h-[360px] lg:absolute lg:inset-y-0 lg:h-auto lg:w-1/2 ${left ? 'lg:left-0' : 'lg:right-0'}`}>
-        <Image src={src} alt={alt} fill sizes="(min-width: 1024px) 50vw, 100vw" className="object-cover" style={{ objectPosition: position }} />
+        {/* Rutan är oftast högre än bildens format, så bilden skalas efter höjden
+            och måste vara bredare än rutan. På dator hämtas hela originalet. */}
+        <Image src={src} alt={alt} fill sizes="(min-width: 1024px) 1672px, (min-width: 640px) 100vw, 120vw" quality={90} className="object-cover" style={{ objectPosition: position }} />
         <Svang color={bg} mirror={left} className="hidden lg:block w-[22%]" />
       </div>
       <div className="relative max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-14 sm:py-16 lg:py-24 lg:min-h-[560px] lg:flex lg:items-center">

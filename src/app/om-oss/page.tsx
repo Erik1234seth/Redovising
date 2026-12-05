@@ -104,11 +104,12 @@ export default function OmOssPage() {
 
         <div className="relative h-[280px] sm:h-[380px] lg:absolute lg:inset-y-0 lg:right-0 lg:h-auto lg:w-[52%]">
           <Image
-            src="/bilder/om-oss-dator.jpg"
+            src="/bilder/om-oss-dator-hd.jpg"
             alt="Företagare som funderar vid datorn"
             fill
             priority
-            sizes="(min-width: 1024px) 52vw, 100vw"
+            sizes="(min-width: 1024px) 1672px, (min-width: 640px) 100vw, 140vw"
+            quality={90}
             className="object-cover object-[70%_30%] lg:object-[80%_30%]"
           />
           <Svang color={NAV_BG} className="hidden lg:block w-[30%]" />
@@ -161,7 +162,7 @@ export default function OmOssPage() {
       <BildSektion
         side="left"
         bg={SKY_SURFACE}
-        src="/bilder/om-oss-cafe.jpg"
+        src="/bilder/om-oss-cafe-hd.jpg"
         alt="Caféägare som skär bröd bakom disken"
         position="22% 30%"
       >
