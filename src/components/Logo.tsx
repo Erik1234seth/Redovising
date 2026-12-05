@@ -1,12 +1,14 @@
 /**
  * På hemsidan är loggan bara ordmärket "Enkla Bokslut" (se Wordmark nedan).
- * E-märket används där ett ord inte får plats: favikonen och appikonerna.
+ * Favikonen och appikonerna är sedan 2026-12-05 EB-loggan (favicon.ico,
+ * favicon-eb.png, apple-touch-icon.png, android-chrome-192x192.png), gjord
+ * från Eriks PNG; E-märket nedan används inte längre där.
  *
  * E-märket: ett E vars tre armar är raderna i en kassabok.
  * Mittenraden har en egen, ljusare färg — den lilla färgdetaljen i märket.
  *
  * Samma form finns som fil i public/ (logga.svg, logga-bla.svg,
- * loggautantext.svg, favicon-e.svg, bimi-logo.svg). Ändras formen här ska
+ * loggautantext.svg, bimi-logo.svg). Ändras formen här ska
  * filerna följa med.
  */
 

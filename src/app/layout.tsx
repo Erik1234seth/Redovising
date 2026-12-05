@@ -66,7 +66,11 @@ export const metadata: Metadata = {
     images: ['/loggautantext.png'],
   },
   icons: {
-    icon: '/favicon-e.svg',
+    // EB-loggan (2026-12-05). favicon.ico har 16, 32 och 48 px för flikarna.
+    icon: [
+      { url: '/favicon.ico', sizes: '16x16 32x32 48x48' },
+      { url: '/favicon-eb.png', type: 'image/png', sizes: '192x192' },
+    ],
     shortcut: '/favicon.ico',
     // iOS tar inte SVG som hemskärmsikon
     apple: '/apple-touch-icon.png',
