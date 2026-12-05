@@ -7,6 +7,7 @@ import { packages } from '@/data/packages';
 import { useAuth } from '@/contexts/AuthContext';
 import AdFunnel from '@/components/AdFunnel';
 import { BRAND } from '@/components/Logo';
+import { BildSektion, Svang } from '@/components/BildSektion';
 
 // Marinblått bär sidan. Färgen kommer från ljusa ytor (himmel, mint), gröna
 // bockar för det som ingår och klarblått för länkar — ingen skrikig accent.
@@ -18,56 +19,6 @@ const GREEN = BRAND.green;
 const SKY_SURFACE = BRAND.skySurface;
 const MINT_SURFACE = BRAND.mintSurface;
 const ERROR = '#b42318';
-
-/**
- * Heronas svängda kant, lagd över ett fotos inre kant i samma färg som ytan
- * bredvid: bred upptill, smal nedtill. `mirror` vänder den för foton som sitter
- * till vänster, så att kanten hamnar på fotots högra sida.
- */
-function Svang({ color, mirror = false, className = '' }: { color: string; mirror?: boolean; className?: string }) {
-  return (
-    <svg
-      className={`absolute inset-y-0 h-full ${mirror ? '-right-px -scale-x-100' : '-left-px'} ${className}`}
-      viewBox="0 0 100 100"
-      preserveAspectRatio="none"
-      aria-hidden="true"
-    >
-      <path d="M0 0H100C88 12 80 25 70.4 37.5L47.2 71C38 84 32 93 20 97C14.4 99 8 100 0 100Z" fill={color} />
-    </svg>
-  );
-}
-
-/**
- * Sektion med text på ena halvan och ett foto som går ut i sidans kant på den
- * andra, med den svängda kanten in mot texten. På mobil ligger fotot överst.
- * `position` är object-position, så att personen hamnar utanför kanten.
- */
-function BildSektion({
-  id, src, alt, side, bg, position = 'center', children,
-}: {
-  id?: string;
-  src: string;
-  alt: string;
-  side: 'left' | 'right';
-  bg: string;
-  position?: string;
-  children: React.ReactNode;
-}) {
-  const left = side === 'left';
-  return (
-    <section id={id} className="relative overflow-hidden flex flex-col lg:block scroll-mt-16 lg:scroll-mt-[72px]" style={{ backgroundColor: bg }}>
-      <div className={`relative h-[240px] sm:h-[360px] lg:absolute lg:inset-y-0 lg:h-auto lg:w-1/2 ${left ? 'lg:left-0' : 'lg:right-0'}`}>
-        <Image src={src} alt={alt} fill sizes="(min-width: 1024px) 50vw, 100vw" className="object-cover" style={{ objectPosition: position }} />
-        <Svang color={bg} mirror={left} className="hidden lg:block w-[22%]" />
-      </div>
-      <div className="relative max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-14 sm:py-16 lg:py-24 lg:min-h-[560px] lg:flex lg:items-center">
-        <div className={`lg:w-1/2 ${left ? 'lg:ml-auto lg:pl-14 xl:pl-20' : 'lg:pr-14 xl:pr-20'}`}>
-          {children}
-        </div>
-      </div>
-    </section>
-  );
-}
 
 const monthlyFeatures = [
   'Samma låga kostnad varje månad',
@@ -114,50 +65,110 @@ function useFakeCountdown(): Countdown | null {
 }
 
 
-const landingFaqItems = [
-  { q: 'Vem passar Enkla Bokslut för?', a: 'Enkla Bokslut är byggt för Sveriges småföretagare. Vi riktar oss till enskilda firmor utan anställd personal och med en årsomsättning på upp till 3 miljoner kronor.\n\nTyvärr passar Enkla Bokslut inte alla verksamheter. I dagsläget kan vi inte hjälpa företag som har anställd personal, bedriver skogs- eller lantbruksverksamhet, driver taxiverksamhet eller har annan verksamhet med särskilt komplexa skatte- och momsregler.' },
-  { q: 'Måste jag kunna bokföring sedan tidigare?', a: 'Nej, det är hela poängen. Du väljer vad som har hänt (köp, betalning, utgift) och resten sköts automatiskt. Rätt konton, rätt moms — du behöver inte förstå hur det fungerar i bakgrunden.' },
-  { q: 'Hur kan Enkla Bokslut vara så billigt?', a: 'Enkla Bokslut är utvecklat specifikt för enskilda firmor med en omsättning på upp till 3 miljoner kronor. Genom att fokusera på denna typ av verksamheter kan vi arbeta utifrån ett förenklat regelverk och undvika många av de komplexa moment som finns i större företag.\n\nSamtidigt har vi automatiserat delar av processen som traditionellt görs manuellt av redovisningskonsulter. Det innebär mindre administration, lägre kostnader och ett lägre pris för dig – utan att tumma på kvaliteten.' },
-  { q: 'Följer Enkla Bokslut reglerna?', a: <>Ja. Enkla Bokslut är utvecklat för att följa K1-regelverket, som är Skatteverkets och Bokföringsnämndens förenklade regler för mindre enskilda firmor (<a href="https://www4.skatteverket.se/rattsligvagledning/edition/2025.3/3213.html" target="_blank" rel="noopener noreferrer" className="underline font-medium" style={{ color: SKY }}>skatteverket</a>).{'\n\n'}Eftersom vi enbart arbetar med enskilda firmor som omfattas av K1 har vi specialiserat oss på just dessa regler. Det innebär att vi inte bara följer regelverket – vi är experter på det.</> },
-  { q: 'Vad händer vid årets slut?', a: 'När året är slut guidar vi dig genom några enkla steg för att samla in de uppgifter som behövs för bokslutet. Därefter sammanställer vi din bokföring, upprättar din NE-bilaga och momsredovisning samt lämnar in uppgifterna till Skatteverket. Enkelt, smidigt och klart.' },
-  { q: 'Kan jag avsluta när jag vill?', a: 'Ja, du binder dig inte. Du kan avsluta din prenumeration när som helst — inga dolda bindningstider.' },
+// Svaren är vanlig text så att de också kan gå ut som FAQPage-data till
+// sökmotorer. Tomrad (\n\n) delar ett svar i stycken.
+const landingFaqItems: { q: string; a: string }[] = [
+  {
+    q: 'Vem passar Enkla Bokslut för?',
+    a: 'Enkla Bokslut är till för dig som driver enskild firma utan anställda och omsätter upp till 3 miljoner kronor om året.\n\nVi kan tyvärr inte hjälpa företag med anställda eller verksamheter med särskilt komplexa skatte- och momsregler, till exempel skogs- och lantbruk eller taxi.',
+  },
+  {
+    q: 'Behöver jag kunna bokföring?',
+    a: 'Nej. Du skickar in dina kvitton och fakturor, så bokför vi dem åt dig. Rätt konton och rätt moms är vårt jobb, och är något oklart frågar vi dig.',
+  },
+  {
+    q: 'Hur skickar jag in mina underlag?',
+    a: 'Du mejlar dem till oss när det passar dig. Ett foto med mobilen eller en PDF räcker.\n\nHar du kassasystem från Zettle eller Shopify kan du koppla det till oss, så kommer försäljningen in av sig själv.',
+  },
+  {
+    q: 'Vad kostar det?',
+    a: '399 kr i månaden exklusive moms, eller 4 788 kr för hela året. Allt ingår: löpande bokföring, moms, årsbokslut, NE-bilaga och deklaration.\n\nBetalar du årsvis faktureras du först när bokslutet och deklarationen är klara.',
+  },
+  {
+    q: 'Hur kan det vara så billigt?',
+    a: 'Vi gör bara en sak: bokföring och bokslut för enskilda firmor som följer de förenklade reglerna. Därför kan vi standardisera arbetet och automatisera moment som annars görs för hand.\n\nAll bokföring och varje deklaration granskas ändå av en redovisningskonsult innan något skickas till Skatteverket.',
+  },
+  {
+    q: 'Följer ni reglerna?',
+    a: 'Ja. Vi följer reglerna för förenklat årsbokslut (K1), som gäller enskilda firmor med en omsättning på högst 3 miljoner kronor. Alla våra kunder omfattas av just de reglerna, så det är dem vi kan bäst.',
+  },
+  {
+    q: 'Vad händer vid årets slut?',
+    a: 'Vi hör av oss och ber om de sista uppgifterna som behövs för bokslutet. Sedan gör vi årsbokslutet, NE-bilagan och din deklaration och lämnar in allt till Skatteverket.',
+  },
+  {
+    q: 'Kan jag avsluta när jag vill?',
+    a: 'Ja. Det finns ingen bindningstid, så du kan avsluta när du vill.',
+  },
 ];
 
 function LandingFaq() {
   const [open, setOpen] = useState<number | null>(null);
   return (
-    <div className="space-y-2">
-      {landingFaqItems.map((item, i) => (
-        <div key={i} className="rounded-2xl overflow-hidden" style={{ backgroundColor: 'rgba(255,255,255,0.06)', border: '1px solid rgba(255,255,255,0.1)' }}>
-          <button
-            onClick={() => setOpen(open === i ? null : i)}
-            className="w-full flex items-center justify-between px-6 py-4 text-left transition-colors"
-            style={{ backgroundColor: open === i ? 'rgba(255,255,255,0.04)' : 'transparent' }}
-          >
-            <span className="text-sm font-semibold text-white pr-4">{item.q}</span>
-            <div
-              className="w-7 h-7 rounded-full flex items-center justify-center flex-shrink-0 transition-all duration-200"
-              style={{ backgroundColor: open === i ? `${SKY}30` : 'rgba(255,255,255,0.1)' }}
-            >
-              <svg
-                className="w-3.5 h-3.5 transition-transform duration-200"
-                style={{ transform: open === i ? 'rotate(180deg)' : 'rotate(0)', color: open === i ? SKY : 'rgba(255,255,255,0.5)' }}
-                fill="none" stroke="currentColor" viewBox="0 0 24 24"
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify({
+            '@context': 'https://schema.org',
+            '@type': 'FAQPage',
+            mainEntity: landingFaqItems.map((item) => ({
+              '@type': 'Question',
+              name: item.q,
+              acceptedAnswer: { '@type': 'Answer', text: item.a.replace(/\n\n/g, ' ') },
+            })),
+          }),
+        }}
+      />
+      <ul className="border-t border-slate-200">
+        {landingFaqItems.map((item, i) => {
+          const isOpen = open === i;
+          return (
+            <li key={item.q} className="border-b border-slate-200">
+              <button
+                type="button"
+                onClick={() => setOpen(isOpen ? null : i)}
+                aria-expanded={isOpen}
+                aria-controls={`faq-svar-${i}`}
+                className="group w-full flex items-center justify-between gap-6 py-5 sm:py-6 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2a72b5] focus-visible:ring-offset-2 rounded-sm"
               >
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M19 9l-7 7-7-7" />
-              </svg>
-            </div>
-          </button>
-          {open === i && (
-            <div className="px-6 pb-5 pt-1">
-              <div className="pl-4 border-l-2 text-sm leading-relaxed whitespace-pre-line" style={{ borderColor: SKY, color: 'rgba(255,255,255,0.72)' }}>
-                {item.a}
+                <span className="text-[17px] sm:text-lg font-semibold leading-snug transition-colors group-hover:text-[#2a72b5]" style={{ color: isOpen ? BLUE : NAV_BG }}>
+                  {item.q}
+                </span>
+                <span
+                  className="flex-shrink-0 w-9 h-9 rounded-full flex items-center justify-center transition-colors duration-200"
+                  style={{ backgroundColor: isOpen ? NAV_BG : SKY_SURFACE, color: isOpen ? '#ffffff' : NAV_BG }}
+                  aria-hidden="true"
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    className={`w-4 h-4 transition-transform duration-200 ${isOpen ? 'rotate-45' : ''}`}
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={2.2}
+                    strokeLinecap="round"
+                  >
+                    <path d="M12 5v14M5 12h14" />
+                  </svg>
+                </span>
+              </button>
+              <div
+                id={`faq-svar-${i}`}
+                className={`grid transition-[grid-template-rows] duration-300 ease-out motion-reduce:transition-none ${isOpen ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}
+              >
+                <div className="overflow-hidden">
+                  <div className="pb-6 pr-12 space-y-3 max-w-[62ch]">
+                    {item.a.split('\n\n').map((stycke) => (
+                      <p key={stycke} className="text-slate-600 text-[15px] sm:text-base leading-relaxed">{stycke}</p>
+                    ))}
+                  </div>
+                </div>
               </div>
-            </div>
-          )}
-        </div>
-      ))}
-    </div>
+            </li>
+          );
+        })}
+      </ul>
+    </>
   );
 }
 
@@ -196,10 +207,10 @@ function HomeContactSection() {
     <BildSektion
       id="kontakta-oss"
       side="right"
-      bg="#ffffff"
-      src="/bilder/kontakt-laptop.jpg"
-      alt="Butiksägare som läser på datorn i sin klädbutik"
-      position="85% 35%"
+      bg={SKY_SURFACE}
+      src="/bilder/kontakt-glasogon.jpg"
+      alt="Kvinna med glasögon som sitter vid datorn och ler"
+      position="62% 30%"
     >
       <div>
         <h2 className="text-3xl sm:text-4xl font-extrabold mb-4 leading-tight" style={{ color: NAV_BG }}>
@@ -209,7 +220,7 @@ function HomeContactSection() {
           Lämna dina uppgifter så hör vi av oss — vi svarar vanligtvis inom en arbetsdag.
         </p>
 
-        <div className="rounded-2xl p-6 sm:p-9" style={{ backgroundColor: SKY_SURFACE }}>
+        <div className="rounded-2xl p-6 sm:p-9 bg-white shadow-[0_8px_30px_rgba(10,35,61,0.08)]">
           {sent ? (
             <div className="text-center py-8">
               <div className="w-14 h-14 rounded-full flex items-center justify-center mx-auto mb-4" style={{ backgroundColor: '#ECFDF5' }}>
@@ -544,12 +555,12 @@ export default function Home() {
             >
               Kom igång
             </button>
-            <Link
+            <a
               href="#tjansten"
               className="flex-1 sm:flex-none flex items-center justify-center h-12 lg:h-[52px] sm:px-7 rounded-lg border-2 border-white/80 text-white text-[16px] font-semibold transition-colors duration-200 hover:bg-white/10"
             >
               Se vad som ingår
-            </Link>
+            </a>
           </div>
         </div>
 
@@ -628,42 +639,85 @@ export default function Home() {
       </section>
 
       {/* ══════════════════════════════════════════
-          BRANSCHER
-          Bilder på olika sorters enskilda firmor så att besökaren känner igen
-          sig. Det är illustrationsbilder, inte kunder: texten påstår inget om
-          vilka som är kunder.
+          DET HÄR INGÅR
+          Hit pekar "Se vad som ingår" i heron och "Tjänsten" i menyn. Till
+          vänster priset, som följer med när man skrollar på dator; till höger
+          det abonnemanget täcker.
       ══════════════════════════════════════════ */}
-      <section className="pt-16 pb-16 sm:pt-20 sm:pb-20 bg-white">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="mb-9 sm:mb-10">
+      <section id="tjansten" className="py-20 sm:py-24 bg-white scroll-mt-16 lg:scroll-mt-[72px]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] gap-12 lg:gap-20">
+          <div className="lg:sticky lg:top-28 self-start">
             <h2 className="text-3xl sm:text-4xl font-extrabold leading-tight" style={{ color: NAV_BG }}>
-              Du sköter jobbet. Vi sköter bokföringen.
+              Det här ingår
             </h2>
-            <p className="mt-4 max-w-2xl text-slate-600 text-base sm:text-lg leading-relaxed">
-              Snickare, florister, caféägare och städfirmor – vi tar hand om bokföringen åt enskilda firmor i de flesta branscher, så att du kan lägga tiden på det du är bra på.
+            <p className="mt-4 text-slate-600 text-base sm:text-lg leading-relaxed">
+              Ett abonnemang som täcker allt en enskild firma behöver under året – utan paket, tillval eller timarvoden.
             </p>
+
+            <div className="mt-8 rounded-2xl p-7" style={{ backgroundColor: SKY_SURFACE }}>
+              <p className="flex items-baseline gap-2" style={{ color: NAV_BG }}>
+                <span className="text-5xl font-extrabold tracking-tight">{packages[0].price}</span>
+                <span className="text-base font-semibold">kr/mån</span>
+              </p>
+              <p className="mt-2 text-sm text-slate-500">
+                Exkl. moms. Eller {packages[0].yearlyPrice.toLocaleString('sv')} kr per år. Ingen bindningstid.
+              </p>
+              <a
+                href="#packages"
+                className="mt-6 inline-flex items-center justify-center h-12 px-7 rounded-lg font-bold text-white transition-colors duration-200 hover:bg-[#123250]"
+                style={{ backgroundColor: NAV_BG }}
+              >
+                Se pris och kom igång
+              </a>
+            </div>
           </div>
 
-          <ul className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-x-4 gap-y-6 lg:gap-x-5">
+          <ul className="grid sm:grid-cols-2 gap-x-10 gap-y-10">
             {[
-              { slug: 'snickare', label: 'Snickare', alt: 'Snickare som mäter upp en bräda i verkstaden' },
-              { slug: 'cafe', label: 'Café', alt: 'Caféägare som skummar mjölk vid espressomaskinen' },
-              { slug: 'florist', label: 'Florist', alt: 'Florist som binder en bukett i butiken' },
-              { slug: 'elektriker', label: 'Elektriker', alt: 'Elektriker som kopplar i ett elskåp' },
-              { slug: 'stadfirma', label: 'Städfirma', alt: 'Städare som moppar golvet i ett kontor' },
-              { slug: 'bilverkstad', label: 'Bilverkstad', alt: 'Bilmekaniker som arbetar under motorhuven' },
-            ].map((b) => (
-              <li key={b.slug}>
-                <div className="relative aspect-square sm:aspect-[4/5] rounded-xl overflow-hidden bg-slate-100">
-                  <Image
-                    src={`/bilder/bransch-${b.slug}.jpg`}
-                    alt={b.alt}
-                    fill
-                    sizes="(min-width: 1024px) 200px, (min-width: 640px) 33vw, 50vw"
-                    className="object-cover object-top"
-                  />
+              {
+                title: 'Löpande bokföring',
+                desc: 'Vi bokför dina kvitton och fakturor löpande under året, så att bokföringen alltid är uppdaterad.',
+                icon: <><path d="M4 19V5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z" /><path d="M8 9h8M8 13h8M8 17h5" /></>,
+              },
+              {
+                title: 'Momsdeklaration',
+                desc: 'Vi räknar ut momsen och gör momsdeklarationen åt dig, i tid till varje deadline.',
+                icon: <><path d="M19 5L5 19" /><circle cx="7" cy="7" r="2.5" /><circle cx="17" cy="17" r="2.5" /></>,
+              },
+              {
+                title: 'Årsbokslut',
+                desc: 'Ett förenklat årsbokslut enligt reglerna för enskilda firmor när året är slut.',
+                icon: <><rect x="4" y="5" width="16" height="15" rx="1.5" /><path d="M4 10h16M9 3v4M15 3v4" /></>,
+              },
+              {
+                title: 'NE-bilaga och deklaration',
+                desc: 'Vi fyller i NE-bilagan och gör din inkomstdeklaration klar.',
+                icon: <><path d="M14 3H7a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V7z" /><path d="M14 3v4h4M9 13h6M9 17h4" /></>,
+              },
+              {
+                title: 'Inlämning till Skatteverket',
+                desc: 'Vi skickar in alla dokument till Skatteverket. Du behöver inte göra något själv.',
+                icon: <><path d="M3 10l9-6 9 6" /><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18" /></>,
+              },
+              {
+                title: 'Granskat av redovisningskonsult',
+                desc: 'All bokföring och varje deklaration kontrolleras innan något skickas in.',
+                icon: <><path d="M12 3l7.5 3v5.5c0 4.6-3.2 8-7.5 9.5-4.3-1.5-7.5-4.9-7.5-9.5V6z" /><path d="M8.8 12.2l2.2 2.2 4.3-4.5" /></>,
+              },
+            ].map((item) => (
+              <li key={item.title} className="flex gap-4">
+                <span
+                  className="flex-shrink-0 w-12 h-12 rounded-xl flex items-center justify-center"
+                  style={{ backgroundColor: SKY_SURFACE, color: NAV_BG }}
+                >
+                  <svg viewBox="0 0 24 24" className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    {item.icon}
+                  </svg>
+                </span>
+                <div>
+                  <h3 className="text-[17px] font-bold" style={{ color: NAV_BG }}>{item.title}</h3>
+                  <p className="mt-1.5 text-slate-600 text-[15px] leading-relaxed">{item.desc}</p>
                 </div>
-                <p className="mt-3 text-[15px] font-semibold" style={{ color: NAV_BG }}>{b.label}</p>
               </li>
             ))}
           </ul>
@@ -679,9 +733,9 @@ export default function Home() {
         id="hur-det-fungerar"
         side="right"
         bg={SKY_SURFACE}
-        src="/bilder/sa-fungerar.jpg"
-        alt="Företagare som går igenom ett papper vid datorn i sin butik"
-        position="68% 35%"
+        src="/bilder/sa-fungerar-papper.jpg"
+        alt="Företagare som går igenom papper och kvitton vid skrivbordet"
+        position="72% 30%"
       >
         <h2 className="text-3xl sm:text-4xl font-extrabold leading-tight" style={{ color: NAV_BG }}>
           Så går det till
@@ -713,9 +767,52 @@ export default function Home() {
       </BildSektion>
 
       {/* ══════════════════════════════════════════
+          BRANSCHER
+          Bilder på olika sorters enskilda firmor så att besökaren känner igen
+          sig. Det är illustrationsbilder, inte kunder: texten påstår inget om
+          vilka som är kunder.
+      ══════════════════════════════════════════ */}
+      <section className="pt-16 pb-16 sm:pt-20 sm:pb-20 bg-white">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="mb-9 sm:mb-10">
+            <h2 className="text-3xl sm:text-4xl font-extrabold leading-tight" style={{ color: NAV_BG }}>
+              Du sköter jobbet. Vi sköter bokföringen.
+            </h2>
+            <p className="mt-4 max-w-2xl text-slate-600 text-base sm:text-lg leading-relaxed">
+              Snickare, caféägare, elektriker och butiksägare – vi tar hand om bokföringen åt enskilda firmor i de flesta branscher, så att du kan lägga tiden på det du är bra på.
+            </p>
+          </div>
+
+          <ul className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-x-4 gap-y-6 lg:gap-x-5">
+            {[
+              { slug: 'snickare-rutig', label: 'Snickare', alt: 'Snickare i rutig skjorta som sågar en bräda på ett bygge' },
+              { slug: 'cafe', label: 'Café', alt: 'Caféägare som skummar mjölk vid espressomaskinen' },
+              { slug: 'elektriker-gul', label: 'Elektriker', alt: 'Elektriker som kopplar i ett elskåp' },
+              { slug: 'florist-gron', label: 'Florist', alt: 'Florist som binder en bukett med rosa blommor' },
+              { slug: 'butik', label: 'Butik', alt: 'Butiksägare i förkläde vid datorn i sin klädbutik' },
+              { slug: 'bilverkstad', label: 'Bilverkstad', alt: 'Bilmekaniker som arbetar under motorhuven' },
+            ].map((b) => (
+              <li key={b.slug}>
+                <div className="relative aspect-square sm:aspect-[4/5] rounded-xl overflow-hidden bg-slate-100">
+                  <Image
+                    src={`/bilder/bransch-${b.slug}.jpg`}
+                    alt={b.alt}
+                    fill
+                    sizes="(min-width: 1024px) 200px, (min-width: 640px) 33vw, 50vw"
+                    className="object-cover object-top"
+                  />
+                </div>
+                <p className="mt-3 text-[15px] font-semibold" style={{ color: NAV_BG }}>{b.label}</p>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </section>
+
+      {/* ══════════════════════════════════════════
           PACKAGES
       ══════════════════════════════════════════ */}
-      <section id="tjansten" className="py-20 sm:py-24 bg-white scroll-mt-16 lg:scroll-mt-[72px]">
+      <section className="py-20 sm:py-24" style={{ backgroundColor: SKY_SURFACE }}>
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid lg:grid-cols-2 gap-12 lg:gap-16 items-start">
 
@@ -889,10 +986,10 @@ export default function Home() {
       <BildSektion
         id="billigt"
         side="left"
-        bg={SKY_SURFACE}
-        src="/bilder/billigt-bud.jpg"
-        alt="Bud som lastar ett paket ur skåpbilen"
-        position="22% 35%"
+        bg="#ffffff"
+        src="/bilder/billigt-snickare.jpg"
+        alt="Snickare med hörselskydd som märker upp en bräda"
+        position="18% 30%"
       >
         <h2 className="text-3xl sm:text-4xl font-extrabold leading-tight" style={{ color: NAV_BG }}>
           Hur kan EnklaBokslut vara så billiga?
@@ -927,14 +1024,43 @@ export default function Home() {
 
       {/* ══════════════════════════════════════════
           FAQ
+          Ljus, i två kolumner: rubrik och "hittar du inte svaret?" till
+          vänster (följer med när man skrollar på dator), frågorna till höger.
       ══════════════════════════════════════════ */}
-      <section id="faq" className="py-20 sm:py-24 scroll-mt-16 lg:scroll-mt-20" style={{ backgroundColor: NAV_BG }}>
-        <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center mb-12">
-            <h2 className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight">Vanliga frågor</h2>
-            <p className="text-white/70 mt-3 text-base">Om bokföring, bokslut och deklaration för enskild firma.</p>
+      <section id="faq" className="py-20 sm:py-28 bg-white scroll-mt-16 lg:scroll-mt-[72px]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid lg:grid-cols-[minmax(0,4fr)_minmax(0,8fr)] gap-10 lg:gap-20">
+          <div className="lg:sticky lg:top-28 self-start">
+            <h2 className="text-3xl sm:text-4xl font-extrabold leading-tight" style={{ color: NAV_BG }}>
+              Vanliga frågor
+            </h2>
+            <p className="mt-4 text-slate-600 text-base sm:text-lg leading-relaxed">
+              Om tjänsten, priset och hur det går till.
+            </p>
+
+            <div className="hidden lg:block mt-10 rounded-2xl p-7" style={{ backgroundColor: SKY_SURFACE }}>
+              <p className="font-bold text-[17px]" style={{ color: NAV_BG }}>Hittar du inte svaret?</p>
+              <p className="mt-2 text-slate-600 text-[15px] leading-relaxed">
+                Skriv till oss, så svarar vi oftast inom en arbetsdag.
+              </p>
+              <a
+                href="#kontakta-oss"
+                className="mt-5 inline-flex items-center justify-center h-11 px-6 rounded-lg font-bold text-white text-[15px] transition-colors duration-200 hover:bg-[#123250]"
+                style={{ backgroundColor: NAV_BG }}
+              >
+                Ställ en fråga
+              </a>
+            </div>
           </div>
-          <LandingFaq />
+
+          <div>
+            <LandingFaq />
+            <p className="lg:hidden mt-8 text-slate-600 text-[15px]">
+              Hittar du inte svaret?{' '}
+              <a href="#kontakta-oss" className="font-semibold underline underline-offset-4" style={{ color: BLUE }}>
+                Ställ en fråga
+              </a>
+            </p>
+          </div>
         </div>
       </section>
 
