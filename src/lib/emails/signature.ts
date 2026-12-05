@@ -21,17 +21,20 @@
  */
 const FONT_STACK = "'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif";
 
+// Färgerna följer hemsidan efter ombrandningen 2026-12-05 (BRAND i
+// src/components/Logo.tsx): marinblå text, mörkblått streck (#1b4f8a) i stället för det
+// gamla korallröda, och "Enkla Bokslut" i fet stil som textloggan på webben.
 export const SIGNATURE_HTML =
   `<div style="font-family:${FONT_STACK}; font-size:14px; color:#374151; margin-top:22px;">` +
-    '<p style="margin:0 0 14px 0; font-style:italic; font-size:14px; color:#173b57;">Med vänliga hälsningar,</p>' +
+    '<p style="margin:0 0 14px 0; font-size:14px; color:#0a233d;">Med vänliga hälsningar,</p>' +
     '<table cellpadding="0" cellspacing="0" border="0"><tr>' +
-      '<td style="border-left:3px solid #E95C63; padding-left:18px;">' +
-        '<p style="margin:0; font-size:16px; font-weight:600; color:#173b57; letter-spacing:-0.2px;">Erik Seth</p>' +
-        '<p style="margin:1px 0 5px 0; font-size:13px; font-weight:400; color:#173b57;">Ekonomiavdelningen</p>' +
-        '<p style="margin:0; font-size:13px; line-height:1.5; color:#173b57;">' +
-          'Enkla Bokslut<br>' +
-          '<a href="tel:+46725191616" style="color:#173b57; text-decoration:none;">072-519 16 16</a><br>' +
-          '<a href="https://www.enklabokslut.se" style="color:#173b57; text-decoration:none;">www.enklabokslut.se</a>' +
+      '<td style="border-left:3px solid #1b4f8a; padding-left:16px;">' +
+        '<p style="margin:0; font-size:16px; font-weight:600; color:#0a233d; letter-spacing:-0.2px;">Erik Seth</p>' +
+        '<p style="margin:1px 0 8px 0; font-size:13px; color:#33475c;">Ekonomiavdelningen</p>' +
+        '<p style="margin:0 0 2px 0; font-size:15px; font-weight:800; color:#0a233d; letter-spacing:-0.5px;">Enkla Bokslut</p>' +
+        '<p style="margin:0; font-size:13px; line-height:1.5; color:#0a233d;">' +
+          '<a href="tel:+46725191616" style="color:#0a233d; text-decoration:none;">072-519 16 16</a><br>' +
+          '<a href="https://www.enklabokslut.se" style="color:#1b4f8a; text-decoration:none;">www.enklabokslut.se</a>' +
         '</p>' +
       '</td>' +
     '</tr></table>' +

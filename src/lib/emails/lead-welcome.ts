@@ -67,8 +67,38 @@ export const WELCOME_PARAGRAPHS = [
 ];
 const PARAGRAPHS = WELCOME_PARAGRAPHS;
 
+/**
+ * Första mejlet till Facebook-leads, Eriks egen text (2026-12-05). Bara det här
+ * mejlet — hemsidans formulär och ringlistan bygger fortfarande på
+ * WELCOME_PARAGRAPHS ovan.
+ */
+const FACEBOOK_PARAGRAPHS = [
+  'Hej,',
+
+  'Jag såg precis att du svarat på vår annons, kul att du är intresserad:)',
+
+  'Vi startade enklabokslut efter att min kollega jobbat med redovisning för '
+    + 'enskilda firmor vid sidan av hans vanliga jobb och inte riktigt förstod '
+    + 'varför små firmor skulle betala lika mycket som stora…',
+
+  'Vår tjänst fungerar så att ni skickar in alla underlag (kvitton, fakturor, '
+    + 'med mera) via mail eller direkt på vår uppladdningssida. Sedan bokför vi, '
+    + 'sammanställer moms och NE-bilaga och skickar in till skatteverket. Vi har '
+    + 'också flera funktioner som du kan använda för att underlätta din '
+    + 'administration, till exempel bankkoppling och fakturering. Alla delar ingår '
+    + 'i priset och vi har inga "tillval" som kostar extra.',
+
+  'För att vara tydlig så följer vi exakt samma regler och gör samma sak men '
+    + 'inte på samma sätt!',
+
+  'Kolla gärna in hemsidan för mer info eller svara på mailet och ställ dina '
+    + 'frågor här.',
+
+  'Bekräfta gärna att du fått mailet eftersom det ibland hamnar i skräpposten.',
+];
+
 export function leadWelcomeEmail(): { subject: string; html: string } {
-  const html = PARAGRAPHS.map((p) => `<p>${p}</p>`).join('\n') + '\n' + SIGNATURE_HTML;
+  const html = FACEBOOK_PARAGRAPHS.map((p) => `<p>${p}</p>`).join('\n') + '\n' + SIGNATURE_HTML;
 
   return { subject: 'Lite kort om hur EnklaBokslut funkar', html };
 }
