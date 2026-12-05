@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 
-const CORAL = '#E95C63';
+const SKY = '#9cc9ec';
 const NAV_BG = '#173b57';
 
 const GA_ID = 'G-8XZDRG1PSH';
@@ -87,7 +87,7 @@ export default function CookieConsent() {
           <p className="text-white/60 text-[13px] leading-relaxed">
             Nödvändiga cookies krävs för att sajten ska fungera. Vi vill även gärna använda
             analyscookies för att förbättra tjänsten – men bara om du säger ja. Läs mer i vår{' '}
-            <Link href="/cookiepolicy" className="underline hover:text-white transition-colors" style={{ color: CORAL }}>
+            <Link href="/cookiepolicy" className="underline hover:text-white transition-colors" style={{ color: SKY }}>
               cookiepolicy
             </Link>
             .
@@ -104,8 +104,7 @@ export default function CookieConsent() {
           </button>
           <button
             onClick={accept}
-            className="px-5 py-2.5 rounded-xl text-[13px] font-bold text-white transition-transform hover:scale-[1.03]"
-            style={{ backgroundColor: CORAL, boxShadow: `0 6px 16px ${CORAL}55` }}
+            className="px-5 py-2.5 rounded-xl text-[13px] font-bold bg-white text-[#173b57] transition-colors hover:bg-[#eaf2f8]"
           >
             Acceptera alla
           </button>

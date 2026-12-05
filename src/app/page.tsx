@@ -6,9 +6,68 @@ import Image from 'next/image';
 import { packages } from '@/data/packages';
 import { useAuth } from '@/contexts/AuthContext';
 import AdFunnel from '@/components/AdFunnel';
+import { BRAND } from '@/components/Logo';
 
-const CORAL = '#E95C63';
-const NAV_BG = '#173b57';
+// Marinblått bär sidan. Färgen kommer från ljusa ytor (himmel, mint), gröna
+// bockar för det som ingår och klarblått för länkar — ingen skrikig accent.
+const NAV_BG = BRAND.navy;
+const ACCENT = BRAND.accent;
+const BLUE = BRAND.blue;
+const SKY = BRAND.sky;
+const GREEN = BRAND.green;
+const SKY_SURFACE = BRAND.skySurface;
+const MINT_SURFACE = BRAND.mintSurface;
+const ERROR = '#b42318';
+
+/**
+ * Heronas svängda kant, lagd över ett fotos inre kant i samma färg som ytan
+ * bredvid: bred upptill, smal nedtill. `mirror` vänder den för foton som sitter
+ * till vänster, så att kanten hamnar på fotots högra sida.
+ */
+function Svang({ color, mirror = false, className = '' }: { color: string; mirror?: boolean; className?: string }) {
+  return (
+    <svg
+      className={`absolute inset-y-0 h-full ${mirror ? '-right-px -scale-x-100' : '-left-px'} ${className}`}
+      viewBox="0 0 100 100"
+      preserveAspectRatio="none"
+      aria-hidden="true"
+    >
+      <path d="M0 0H100C88 12 80 25 70.4 37.5L47.2 71C38 84 32 93 20 97C14.4 99 8 100 0 100Z" fill={color} />
+    </svg>
+  );
+}
+
+/**
+ * Sektion med text på ena halvan och ett foto som går ut i sidans kant på den
+ * andra, med den svängda kanten in mot texten. På mobil ligger fotot överst.
+ * `position` är object-position, så att personen hamnar utanför kanten.
+ */
+function BildSektion({
+  id, src, alt, side, bg, position = 'center', children,
+}: {
+  id?: string;
+  src: string;
+  alt: string;
+  side: 'left' | 'right';
+  bg: string;
+  position?: string;
+  children: React.ReactNode;
+}) {
+  const left = side === 'left';
+  return (
+    <section id={id} className="relative overflow-hidden flex flex-col lg:block scroll-mt-16 lg:scroll-mt-[72px]" style={{ backgroundColor: bg }}>
+      <div className={`relative h-[240px] sm:h-[360px] lg:absolute lg:inset-y-0 lg:h-auto lg:w-1/2 ${left ? 'lg:left-0' : 'lg:right-0'}`}>
+        <Image src={src} alt={alt} fill sizes="(min-width: 1024px) 50vw, 100vw" className="object-cover" style={{ objectPosition: position }} />
+        <Svang color={bg} mirror={left} className="hidden lg:block w-[22%]" />
+      </div>
+      <div className="relative max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-14 sm:py-16 lg:py-24 lg:min-h-[560px] lg:flex lg:items-center">
+        <div className={`lg:w-1/2 ${left ? 'lg:ml-auto lg:pl-14 xl:pl-20' : 'lg:pr-14 xl:pr-20'}`}>
+          {children}
+        </div>
+      </div>
+    </section>
+  );
+}
 
 const monthlyFeatures = [
   'Samma låga kostnad varje månad',
@@ -59,29 +118,10 @@ const landingFaqItems = [
   { q: 'Vem passar Enkla Bokslut för?', a: 'Enkla Bokslut är byggt för Sveriges småföretagare. Vi riktar oss till enskilda firmor utan anställd personal och med en årsomsättning på upp till 3 miljoner kronor.\n\nTyvärr passar Enkla Bokslut inte alla verksamheter. I dagsläget kan vi inte hjälpa företag som har anställd personal, bedriver skogs- eller lantbruksverksamhet, driver taxiverksamhet eller har annan verksamhet med särskilt komplexa skatte- och momsregler.' },
   { q: 'Måste jag kunna bokföring sedan tidigare?', a: 'Nej, det är hela poängen. Du väljer vad som har hänt (köp, betalning, utgift) och resten sköts automatiskt. Rätt konton, rätt moms — du behöver inte förstå hur det fungerar i bakgrunden.' },
   { q: 'Hur kan Enkla Bokslut vara så billigt?', a: 'Enkla Bokslut är utvecklat specifikt för enskilda firmor med en omsättning på upp till 3 miljoner kronor. Genom att fokusera på denna typ av verksamheter kan vi arbeta utifrån ett förenklat regelverk och undvika många av de komplexa moment som finns i större företag.\n\nSamtidigt har vi automatiserat delar av processen som traditionellt görs manuellt av redovisningskonsulter. Det innebär mindre administration, lägre kostnader och ett lägre pris för dig – utan att tumma på kvaliteten.' },
-  { q: 'Följer Enkla Bokslut reglerna?', a: <>Ja. Enkla Bokslut är utvecklat för att följa K1-regelverket, som är Skatteverkets och Bokföringsnämndens förenklade regler för mindre enskilda firmor (<a href="https://www4.skatteverket.se/rattsligvagledning/edition/2025.3/3213.html" target="_blank" rel="noopener noreferrer" className="underline font-medium" style={{ color: CORAL }}>skatteverket</a>).{'\n\n'}Eftersom vi enbart arbetar med enskilda firmor som omfattas av K1 har vi specialiserat oss på just dessa regler. Det innebär att vi inte bara följer regelverket – vi är experter på det.</> },
+  { q: 'Följer Enkla Bokslut reglerna?', a: <>Ja. Enkla Bokslut är utvecklat för att följa K1-regelverket, som är Skatteverkets och Bokföringsnämndens förenklade regler för mindre enskilda firmor (<a href="https://www4.skatteverket.se/rattsligvagledning/edition/2025.3/3213.html" target="_blank" rel="noopener noreferrer" className="underline font-medium" style={{ color: SKY }}>skatteverket</a>).{'\n\n'}Eftersom vi enbart arbetar med enskilda firmor som omfattas av K1 har vi specialiserat oss på just dessa regler. Det innebär att vi inte bara följer regelverket – vi är experter på det.</> },
   { q: 'Vad händer vid årets slut?', a: 'När året är slut guidar vi dig genom några enkla steg för att samla in de uppgifter som behövs för bokslutet. Därefter sammanställer vi din bokföring, upprättar din NE-bilaga och momsredovisning samt lämnar in uppgifterna till Skatteverket. Enkelt, smidigt och klart.' },
   { q: 'Kan jag avsluta när jag vill?', a: 'Ja, du binder dig inte. Du kan avsluta din prenumeration när som helst — inga dolda bindningstider.' },
 ];
-
-function SectionDivider({ dark }: { dark?: boolean }) {
-  const lineColor = dark ? 'rgba(255,255,255,0.12)' : '#e2e8f0';
-  const dotColor = dark ? 'rgba(255,255,255,0.2)' : '#cbd5e1';
-  const bg = dark ? NAV_BG : '#f8fafc';
-  return (
-    <div className="flex items-center justify-center py-5" style={{ backgroundColor: bg }}>
-      <div className="flex items-center gap-4">
-        <div className="h-px w-24" style={{ background: `linear-gradient(90deg, transparent, ${lineColor})` }} />
-        <div className="flex items-center gap-2">
-          <div className="w-2 h-2 rounded-full" style={{ backgroundColor: dotColor }} />
-          <div className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: CORAL, opacity: dark ? 0.8 : 0.7 }} />
-          <div className="w-2 h-2 rounded-full" style={{ backgroundColor: dotColor }} />
-        </div>
-        <div className="h-px w-24" style={{ background: `linear-gradient(90deg, ${lineColor}, transparent)` }} />
-      </div>
-    </div>
-  );
-}
 
 function LandingFaq() {
   const [open, setOpen] = useState<number | null>(null);
@@ -97,11 +137,11 @@ function LandingFaq() {
             <span className="text-sm font-semibold text-white pr-4">{item.q}</span>
             <div
               className="w-7 h-7 rounded-full flex items-center justify-center flex-shrink-0 transition-all duration-200"
-              style={{ backgroundColor: open === i ? `${CORAL}30` : 'rgba(255,255,255,0.1)' }}
+              style={{ backgroundColor: open === i ? `${SKY}30` : 'rgba(255,255,255,0.1)' }}
             >
               <svg
                 className="w-3.5 h-3.5 transition-transform duration-200"
-                style={{ transform: open === i ? 'rotate(180deg)' : 'rotate(0)', color: open === i ? CORAL : 'rgba(255,255,255,0.4)' }}
+                style={{ transform: open === i ? 'rotate(180deg)' : 'rotate(0)', color: open === i ? SKY : 'rgba(255,255,255,0.5)' }}
                 fill="none" stroke="currentColor" viewBox="0 0 24 24"
               >
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M19 9l-7 7-7-7" />
@@ -110,7 +150,7 @@ function LandingFaq() {
           </button>
           {open === i && (
             <div className="px-6 pb-5 pt-1">
-              <div className="pl-4 border-l-2 text-sm leading-relaxed whitespace-pre-line" style={{ borderColor: CORAL, color: 'rgba(255,255,255,0.55)' }}>
+              <div className="pl-4 border-l-2 text-sm leading-relaxed whitespace-pre-line" style={{ borderColor: SKY, color: 'rgba(255,255,255,0.72)' }}>
                 {item.a}
               </div>
             </div>
@@ -153,17 +193,23 @@ function HomeContactSection() {
   };
 
   return (
-    <section id="kontakta-oss" className="py-20 sm:py-24 bg-slate-50">
-      <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
-        <p className="text-sm font-semibold uppercase tracking-widest mb-3 text-center" style={{ color: CORAL }}>Kontakta oss</p>
-        <h2 className="text-3xl sm:text-4xl font-extrabold mb-4 leading-tight text-center" style={{ color: NAV_BG }}>
+    <BildSektion
+      id="kontakta-oss"
+      side="right"
+      bg="#ffffff"
+      src="/bilder/kontakt-laptop.jpg"
+      alt="Butiksägare som läser på datorn i sin klädbutik"
+      position="85% 35%"
+    >
+      <div>
+        <h2 className="text-3xl sm:text-4xl font-extrabold mb-4 leading-tight" style={{ color: NAV_BG }}>
           Har du frågor eller är intresserad?
         </h2>
-        <p className="text-slate-500 text-base leading-relaxed text-center mb-10 max-w-xl mx-auto">
+        <p className="text-slate-600 text-base leading-relaxed mb-8 max-w-xl">
           Lämna dina uppgifter så hör vi av oss — vi svarar vanligtvis inom en arbetsdag.
         </p>
 
-        <div className="bg-white border border-slate-200 rounded-2xl shadow-sm p-6 sm:p-9">
+        <div className="rounded-2xl p-6 sm:p-9" style={{ backgroundColor: SKY_SURFACE }}>
           {sent ? (
             <div className="text-center py-8">
               <div className="w-14 h-14 rounded-full flex items-center justify-center mx-auto mb-4" style={{ backgroundColor: '#ECFDF5' }}>
@@ -176,7 +222,7 @@ function HomeContactSection() {
                 Vi har tagit emot din förfrågan.
               </p>
 
-              <div className="flex items-start gap-3 text-left rounded-xl px-4 py-3.5 mb-6 bg-slate-50 border border-slate-200">
+              <div className="flex items-start gap-3 text-left rounded-xl px-4 py-3.5 mb-6 bg-white border border-slate-200">
                 <span
                   className="flex-shrink-0 w-9 h-9 rounded-full flex items-center justify-center"
                   style={{ backgroundColor: `${NAV_BG}14`, color: NAV_BG }}
@@ -196,7 +242,7 @@ function HomeContactSection() {
               <button
                 onClick={() => { setSent(false); setName(''); setEmail(''); setPhone(''); setNotes(''); }}
                 className="text-sm font-semibold hover:underline"
-                style={{ color: CORAL }}
+                style={{ color: BLUE }}
               >
                 Skicka ett nytt meddelande
               </button>
@@ -215,7 +261,7 @@ function HomeContactSection() {
                     required
                     autoComplete={f.autoComplete}
                     onChange={(e) => f.set(e.target.value)}
-                    className="w-full px-4 py-3 rounded-xl text-base outline-none transition-colors bg-slate-50 border border-slate-200 focus:border-slate-400 placeholder:text-slate-300"
+                    className="w-full px-4 py-3 rounded-xl text-base outline-none transition-colors bg-white border border-slate-300 focus:border-[#2a72b5] focus:ring-2 focus:ring-[#2a72b5]/20 placeholder:text-slate-300"
                     style={{ color: NAV_BG }}
                   />
                 </div>
@@ -231,7 +277,7 @@ function HomeContactSection() {
                   value={phone}
                   autoComplete="tel"
                   onChange={(e) => setPhone(e.target.value)}
-                  className="w-full px-4 py-3 rounded-xl text-base outline-none transition-colors bg-slate-50 border border-slate-200 focus:border-slate-400 placeholder:text-slate-300"
+                  className="w-full px-4 py-3 rounded-xl text-base outline-none transition-colors bg-white border border-slate-300 focus:border-[#2a72b5] focus:ring-2 focus:ring-[#2a72b5]/20 placeholder:text-slate-300"
                   style={{ color: NAV_BG }}
                 />
               </div>
@@ -246,12 +292,12 @@ function HomeContactSection() {
                   onChange={(e) => setNotes(e.target.value)}
                   rows={3}
                   placeholder="T.ex. något särskilt vi bör veta innan vi hör av oss"
-                  className="w-full px-4 py-3 rounded-xl text-base outline-none transition-colors bg-slate-50 border border-slate-200 focus:border-slate-400 placeholder:text-slate-300 resize-none"
+                  className="w-full px-4 py-3 rounded-xl text-base outline-none transition-colors bg-white border border-slate-300 focus:border-[#2a72b5] focus:ring-2 focus:ring-[#2a72b5]/20 placeholder:text-slate-300 resize-none"
                   style={{ color: NAV_BG }}
                 />
               </div>
 
-              {sendError && <p className="text-sm text-center pt-1" style={{ color: CORAL }}>{sendError}</p>}
+              {sendError && <p className="text-sm text-center pt-1" style={{ color: ERROR }}>{sendError}</p>}
 
               <button
                 type="submit"
@@ -269,7 +315,7 @@ function HomeContactSection() {
           )}
         </div>
       </div>
-    </section>
+    </BildSektion>
   );
 }
 
@@ -472,117 +518,204 @@ export default function Home() {
 
       {/* ══════════════════════════════════════════
           HERO
+          Fotot fyller hela heron och den mörkblå ytan ligger över dess
+          vänstra del, med en svängd kant in mot fotot. Bilden är tagen med
+          tom vägg till vänster just för det. På mobil hamnar fotot under
+          texten och kanten försvinner.
       ══════════════════════════════════════════ */}
-      <section className="bg-white overflow-hidden">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex flex-col lg:flex-row items-center gap-0 lg:gap-16 min-h-[580px] py-16 lg:py-10">
+      <section className="relative overflow-hidden flex flex-col lg:block lg:h-[500px] xl:h-[540px]" style={{ backgroundColor: NAV_BG }}>
+        <div className="relative z-10 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-11 pb-10 sm:pt-14 sm:pb-12 lg:pt-[72px] xl:pt-20 lg:pb-0">
+          <div className="w-14 lg:w-16 h-[5px] lg:h-1.5 rounded-full mb-6 lg:mb-7" style={{ backgroundColor: ACCENT }} />
 
-            {/* Left – text */}
-            <div className="flex-1 lg:max-w-[520px] text-center lg:text-left">
-              <div className="flex flex-wrap gap-2 justify-center lg:justify-start mb-6">
-              </div>
+          <h1 className="text-[34px] sm:text-[44px] lg:text-[46px] xl:text-[54px] font-bold leading-[1.1] tracking-[-0.02em] text-white">
+            Bokföring och bokslut<br className="hidden sm:block" /> för enskild firma.
+          </h1>
 
-              <h1 className="text-4xl sm:text-5xl md:text-6xl font-extrabold leading-[1.1] mb-6" style={{ color: NAV_BG }}>
-                Enkelt,{' '}
-                <span className="relative inline-block">
-                  rätt
-                  <svg className="absolute -bottom-1 left-0 w-full" viewBox="0 0 120 8" fill="none" preserveAspectRatio="none">
-                    <path d="M2 6 Q60 2 118 6" stroke={CORAL} strokeWidth="3" strokeLinecap="round" fill="none" />
-                  </svg>
-                </span>
-                {' '}och till lågt fast pris!
-              </h1>
+          <p className="mt-4 lg:mt-5 text-[17px] lg:text-[18px] xl:text-[20px] leading-relaxed text-white/85 max-w-[30rem] xl:max-w-[34rem]">
+            Vi sköter din löpande bokföring, ditt årsbokslut och din deklaration – enkelt, tryggt och till fast pris.
+          </p>
 
-              <p className="text-slate-500 text-base sm:text-lg leading-relaxed mb-8 max-w-md mx-auto lg:mx-0">
-                Mejla in dina underlag. Vi sköter bokföring, årsbokslut och deklaration. Allt ingår!
-              </p>
-
-              {/* Knapparna delar raden på mobil (flex-1) och krymper till sitt
-                  eget innehåll från sm: och uppåt. items-stretch håller dem
-                  lika höga oavsett innehåll. */}
-              <div className="flex flex-row gap-2.5 sm:gap-3 justify-center lg:justify-start items-stretch">
-                <Link
-                  href="#kontakta-oss"
-                  className="flex-1 sm:flex-none flex items-center justify-center text-center px-4 sm:px-7 py-3.5 font-bold text-white rounded-xl shadow-lg transition-all duration-200 hover:opacity-90 hover:scale-[1.02] text-sm sm:text-base"
-                  style={{ backgroundColor: NAV_BG, boxShadow: `0 8px 24px ${NAV_BG}30` }}
-                >
-                  Kontakta oss
-                </Link>
-                <button
-                  type="button"
-                  onClick={() => setShowHeroPopup(true)}
-                  className="flex-1 sm:flex-none px-4 sm:px-7 py-2.5 font-semibold text-slate-600 rounded-xl border border-gray-200 hover:border-gray-300 hover:bg-gray-50 transition-all duration-200 text-sm sm:text-base flex items-center justify-center text-center leading-tight"
-                >
-                  Kom igång
-                </button>
-              </div>
-
-              {/* Mini trust signals */}
-              <div className="flex items-center gap-5 lg:gap-7 mt-8 justify-center lg:justify-start">
-                {[
-                  { value: '399 kr/mån', label: 'allt inkluderat' },
-                  { value: 'Trygg och säker', label: 'bokföring' },
-                  { value: '100%', label: 'fokus på enskilda firmor' },
-                ].map(({ value, label }) => (
-                  <div key={label} className="text-center lg:text-left">
-                    <p className="text-sm lg:text-base font-extrabold" style={{ color: NAV_BG }}>{value}</p>
-                    <p className="text-xs lg:text-sm text-slate-400">{label}</p>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* Right – photo with floating badge */}
-            <div className="flex-1 w-full lg:w-auto flex justify-center lg:justify-end relative mt-10 lg:mt-0 lg:self-stretch">
-              <div className="relative w-full max-w-lg lg:max-w-none lg:h-full lg:min-h-[580px]">
-                {/* Photo */}
-                <div className="relative w-full h-[340px] sm:h-[420px] lg:h-full lg:min-h-[580px] rounded-2xl lg:rounded-[32px] overflow-hidden">
-                  <Image
-                    src="/landning1.png"
-                    alt="Glada småföretagare som fått hjälp med bokslut"
-                    fill
-                    className="object-cover object-center"
-                    priority
-                  />
-                  {/* Subtle gradient overlay at bottom */}
-                  <div className="absolute inset-0 bg-gradient-to-t from-black/20 to-transparent" />
-                </div>
-
-                {/* Floating badge – bottom right. Nedskalad på mobil: i full
-                    storlek klev de in över ansiktet på bilden. */}
-                <div className="absolute -bottom-3 -right-2 sm:-bottom-4 sm:-right-4 lg:bottom-8 lg:-right-8 rounded-xl sm:rounded-2xl shadow-xl flex items-center gap-2 sm:gap-3 lg:gap-4 p-2.5 sm:p-4 lg:p-5" style={{ backgroundColor: NAV_BG, fontFamily: 'var(--font-inter)' }}>
-                  <svg className="w-4 h-4 sm:w-6 sm:h-6 lg:w-7 lg:h-7 text-white flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
-                  </svg>
-                  <div>
-                    <p className="text-[11px] sm:text-xs lg:text-sm font-bold text-white leading-tight">Maila dina kvitton</p>
-                    <p className="text-[10px] sm:text-[11px] lg:text-xs leading-tight" style={{ color: 'rgba(255,255,255,0.6)' }}>Vi hjälper dig med resten.</p>
-                  </div>
-                </div>
-
-                {/* Floating badge – top left */}
-                <div className="absolute -top-3 -left-2 sm:-top-4 sm:-left-4 lg:top-8 lg:-left-8 rounded-xl sm:rounded-2xl shadow-xl whitespace-nowrap flex items-center gap-2 sm:gap-3 lg:gap-4 p-2.5 sm:p-4 lg:p-5" style={{ backgroundColor: NAV_BG, fontFamily: 'var(--font-inter)' }}>
-                  <svg className="w-4 h-4 sm:w-6 sm:h-6 lg:w-7 lg:h-7 text-white flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-                  </svg>
-                  <div>
-                    <p className="text-[11px] sm:text-xs lg:text-sm font-bold text-white leading-tight">Bokföring utan krångel</p>
-                    <p className="text-[10px] sm:text-[11px] lg:text-xs leading-tight" style={{ color: 'rgba(255,255,255,0.75)' }}>Vi guidar dig hela vägen.</p>
-                  </div>
-                </div>
-              </div>
-            </div>
+          <div className="flex flex-row gap-3 mt-8 lg:mt-9">
+            <button
+              type="button"
+              onClick={() => setShowHeroPopup(true)}
+              className="flex-1 sm:flex-none flex items-center justify-center h-12 lg:h-[52px] sm:px-8 rounded-lg text-[16px] font-bold transition-colors duration-200 hover:bg-[#8db6f5]"
+              style={{ backgroundColor: ACCENT, color: NAV_BG }}
+            >
+              Kom igång
+            </button>
+            <Link
+              href="#tjansten"
+              className="flex-1 sm:flex-none flex items-center justify-center h-12 lg:h-[52px] sm:px-7 rounded-lg border-2 border-white/80 text-white text-[16px] font-semibold transition-colors duration-200 hover:bg-white/10"
+            >
+              Se vad som ingår
+            </Link>
           </div>
+        </div>
+
+        {/* Fotot: under texten på mobil, högra delen av heron från lg, med
+            den mörkblå svängda kanten över sin vänstra sida. Fotot sitter
+            bara i högra delen så att personen aldrig hamnar under kanten. */}
+        <div className="relative h-[280px] sm:h-[380px] lg:absolute lg:inset-y-0 lg:right-0 lg:h-auto lg:w-[56%]">
+          <Image
+            src="/bilder/hero-laptop.jpg"
+            alt="Företagare som arbetar vid datorn"
+            fill
+            priority
+            sizes="(min-width: 1024px) 56vw, 100vw"
+            className="object-cover object-[78%_30%] lg:object-[85%_30%]"
+          />
+          <Svang color={NAV_BG} className="hidden lg:block w-[30%]" />
         </div>
       </section>
 
+      {/* ══════════════════════════════════════════
+          FÖRTROENDERAD
+      ══════════════════════════════════════════ */}
+      <section style={{ backgroundColor: SKY_SURFACE }}>
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 lg:py-10 flex flex-col lg:flex-row lg:items-center gap-6 lg:gap-0">
+          {[
+            {
+              title: 'Fast pris',
+              desc: 'Allt ingår för 399 kr/mån.',
+              icon: (
+                <svg viewBox="0 0 24 24" className="w-10 h-10" fill="none" stroke="currentColor" strokeWidth={1.3} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <ellipse cx="12" cy="5" rx="8" ry="3" />
+                  <path d="M4 5v3.5c0 1.66 3.58 3 8 3s8-1.34 8-3V5" />
+                  <path d="M4 8.5V12c0 1.66 3.58 3 8 3s8-1.34 8-3V8.5" />
+                  <path d="M4 12v3.5c0 1.66 3.58 3 8 3s8-1.34 8-3V12" />
+                  <path d="M4 15.5V19c0 1.66 3.58 3 8 3s8-1.34 8-3v-3.5" />
+                </svg>
+              ),
+            },
+            {
+              title: 'Trygg och säker',
+              desc: 'Redovisning med mänsklig kontroll.',
+              icon: (
+                <svg viewBox="0 0 22 24" className="w-9 h-10" fill="none" stroke="currentColor" strokeWidth={1.3} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M11 1.5l8.5 3.2v6.6c0 5.3-3.6 9.2-8.5 10.9-4.9-1.7-8.5-5.6-8.5-10.9V4.7z" />
+                  <path d="M7.2 12.1l2.6 2.6 5-5.2" />
+                </svg>
+              ),
+            },
+            {
+              title: 'För enskild firma',
+              desc: 'Specialister på just din företagsform.',
+              icon: (
+                <svg viewBox="0 0 26 24" className="w-11 h-10" fill="none" stroke="currentColor" strokeWidth={1.3} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M2.5 9L4.5 2.5h17l2 6.5" />
+                  <path d="M2.5 9a3.5 3.5 0 0 0 7 0a3.5 3.5 0 0 0 7 0a3.5 3.5 0 0 0 7 0" />
+                  <path d="M9.5 9l.8-6.5M16.5 9l-.8-6.5" />
+                  <path d="M4.5 12v9.5h17V12" />
+                  <path d="M10.5 21.5v-6h5v6" />
+                </svg>
+              ),
+            },
+          ].map((item, i) => (
+            <div
+              key={item.title}
+              className={`flex items-center gap-4 lg:flex-1 ${i > 0 ? 'lg:border-l lg:pl-8 xl:pl-12' : ''}`}
+              style={{ borderColor: '#c6cfdc' }}
+            >
+              <span className="flex-shrink-0 flex justify-center w-11" style={{ color: '#0c2340' }}>{item.icon}</span>
+              <div>
+                <p className="text-[17px] xl:text-[18px] leading-tight font-bold" style={{ color: '#10273f' }}>{item.title}</p>
+                <p className="text-[14px] xl:text-[15px] leading-snug mt-1" style={{ color: '#1b2f45' }}>{item.desc}</p>
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
 
-      <div className="w-full h-px" style={{ backgroundColor: '#94a3b8' }} />
+      {/* ══════════════════════════════════════════
+          BRANSCHER
+          Bilder på olika sorters enskilda firmor så att besökaren känner igen
+          sig. Det är illustrationsbilder, inte kunder: texten påstår inget om
+          vilka som är kunder.
+      ══════════════════════════════════════════ */}
+      <section className="pt-16 pb-16 sm:pt-20 sm:pb-20 bg-white">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="mb-9 sm:mb-10">
+            <h2 className="text-3xl sm:text-4xl font-extrabold leading-tight" style={{ color: NAV_BG }}>
+              Du sköter jobbet. Vi sköter bokföringen.
+            </h2>
+            <p className="mt-4 max-w-2xl text-slate-600 text-base sm:text-lg leading-relaxed">
+              Snickare, florister, caféägare och städfirmor – vi tar hand om bokföringen åt enskilda firmor i de flesta branscher, så att du kan lägga tiden på det du är bra på.
+            </p>
+          </div>
+
+          <ul className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-x-4 gap-y-6 lg:gap-x-5">
+            {[
+              { slug: 'snickare', label: 'Snickare', alt: 'Snickare som mäter upp en bräda i verkstaden' },
+              { slug: 'cafe', label: 'Café', alt: 'Caféägare som skummar mjölk vid espressomaskinen' },
+              { slug: 'florist', label: 'Florist', alt: 'Florist som binder en bukett i butiken' },
+              { slug: 'elektriker', label: 'Elektriker', alt: 'Elektriker som kopplar i ett elskåp' },
+              { slug: 'stadfirma', label: 'Städfirma', alt: 'Städare som moppar golvet i ett kontor' },
+              { slug: 'bilverkstad', label: 'Bilverkstad', alt: 'Bilmekaniker som arbetar under motorhuven' },
+            ].map((b) => (
+              <li key={b.slug}>
+                <div className="relative aspect-square sm:aspect-[4/5] rounded-xl overflow-hidden bg-slate-100">
+                  <Image
+                    src={`/bilder/bransch-${b.slug}.jpg`}
+                    alt={b.alt}
+                    fill
+                    sizes="(min-width: 1024px) 200px, (min-width: 640px) 33vw, 50vw"
+                    className="object-cover object-top"
+                  />
+                </div>
+                <p className="mt-3 text-[15px] font-semibold" style={{ color: NAV_BG }}>{b.label}</p>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </section>
+
+      {/* ══════════════════════════════════════════
+          SÅ GÅR DET TILL
+          Ersätter den gamla processbilden (Processbild2.png) med samma steg
+          som text, hopslagna från sex till fyra.
+      ══════════════════════════════════════════ */}
+      <BildSektion
+        id="hur-det-fungerar"
+        side="right"
+        bg={SKY_SURFACE}
+        src="/bilder/sa-fungerar.jpg"
+        alt="Företagare som går igenom ett papper vid datorn i sin butik"
+        position="68% 35%"
+      >
+        <h2 className="text-3xl sm:text-4xl font-extrabold leading-tight" style={{ color: NAV_BG }}>
+          Så går det till
+        </h2>
+        <p className="mt-4 text-slate-600 text-base sm:text-lg leading-relaxed">
+          Du skickar in underlagen. Resten sköter vi – från första kvittot till deklarationen hos Skatteverket.
+        </p>
+        <ol className="mt-9 space-y-6">
+          {[
+            { title: 'Skicka in dina underlag', desc: 'Mejla kvitton, fakturor och andra underlag till oss när det passar dig.' },
+            { title: 'Vi går igenom och bokför', desc: 'Vi kontrollerar och bokför underlagen löpande och frågar dig om något är oklart.' },
+            { title: 'Moms, bokslut och NE-bilaga', desc: 'Vi gör din momsdeklaration och, när året är slut, ditt årsbokslut och din NE-bilaga.' },
+            { title: 'Vi lämnar in till Skatteverket', desc: 'Inkomstdeklarationen skickar vi också. Du behöver inte göra något mer.' },
+          ].map((step, i) => (
+            <li key={step.title} className="flex gap-4">
+              <span
+                className="flex-shrink-0 w-9 h-9 rounded-full flex items-center justify-center text-[15px] font-bold text-white"
+                style={{ backgroundColor: NAV_BG }}
+              >
+                {i + 1}
+              </span>
+              <div className="pt-1">
+                <p className="font-bold text-[17px]" style={{ color: NAV_BG }}>{step.title}</p>
+                <p className="text-slate-600 text-[15px] leading-relaxed mt-1">{step.desc}</p>
+              </div>
+            </li>
+          ))}
+        </ol>
+      </BildSektion>
 
       {/* ══════════════════════════════════════════
           PACKAGES
       ══════════════════════════════════════════ */}
-      <section className="py-20 sm:py-24 bg-white">
+      <section id="tjansten" className="py-20 sm:py-24 bg-white scroll-mt-16 lg:scroll-mt-[72px]">
         <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid lg:grid-cols-2 gap-12 lg:gap-16 items-start">
 
@@ -591,7 +724,7 @@ export default function Home() {
               <h2 className="text-3xl sm:text-4xl font-extrabold mb-5 leading-tight" style={{ color: NAV_BG }}>
                 Ett abonnemang. Allt ingår.
               </h2>
-              <p className="text-slate-500 text-base leading-relaxed mb-8">
+              <p className="text-slate-600 text-base leading-relaxed mb-8">
                 Vi tror att bokföring ska vara enkelt. Därför har vi bara ett abonnemang – utan paket, tillval eller dolda kostnader.<br />Du mejlar in dina underlag, vi sköter resten.
               </p>
 
@@ -604,14 +737,14 @@ export default function Home() {
                   { title: 'Lågt pris av en anledning', desc: 'Enkel process, automatisering och bara det som behövs!' },
                 ].map((item) => (
                   <div key={item.title} className="flex gap-4">
-                    <div className="w-6 h-6 rounded-full flex-shrink-0 mt-0.5 flex items-center justify-center" style={{ backgroundColor: `${NAV_BG}12` }}>
-                      <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" style={{ color: NAV_BG }}>
+                    <div className="w-6 h-6 rounded-full flex-shrink-0 mt-0.5 flex items-center justify-center" style={{ backgroundColor: MINT_SURFACE }}>
+                      <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" style={{ color: GREEN }}>
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
                       </svg>
                     </div>
                     <div>
-                      <p className="font-semibold text-sm" style={{ color: NAV_BG }}>{item.title}</p>
-                      <p className="text-slate-500 text-sm">{item.desc}</p>
+                      <p className="font-semibold text-[15px]" style={{ color: NAV_BG }}>{item.title}</p>
+                      <p className="text-slate-600 text-sm">{item.desc}</p>
                     </div>
                   </div>
                 ))}
@@ -619,10 +752,10 @@ export default function Home() {
 
               <Link
                 href="/boka-mote"
-                className="inline-flex items-center gap-2 text-sm font-semibold transition-colors"
-                style={{ color: NAV_BG }}
+                className="inline-flex items-center gap-2 text-sm font-semibold underline underline-offset-4 decoration-1 hover:decoration-2"
+                style={{ color: BLUE }}
               >
-                Har du frågor? Boka ett gratis möte →
+                Har du frågor? Boka ett gratis möte
               </Link>
             </div>
 
@@ -631,15 +764,15 @@ export default function Home() {
                 staplas kolumnerna, så ett ankare på sektionen landade ovanför
                 säljtexten och besökaren såg aldrig prislappen. scroll-mt gör
                 plats för den sticky navigeringen (72px). */}
-            <div id="packages" className="w-full scroll-mt-24">
+            <div id="packages" className="w-full scroll-mt-24 lg:scroll-mt-28">
             {packages.map((pkg) => (
               <div key={pkg.id} className="w-full">
 
                 {/* Card */}
-                <div className="relative rounded-3xl overflow-hidden" style={{ backgroundColor: NAV_BG, boxShadow: `0 24px 64px ${NAV_BG}40` }}>
+                <div className="relative rounded-3xl overflow-hidden" style={{ backgroundColor: NAV_BG, boxShadow: `0 20px 48px ${NAV_BG}33` }}>
                   <div className="px-8 pt-6 pb-0">
-                    <span className="px-3 py-1 text-xs font-bold rounded-full" style={{ backgroundColor: CORAL, color: 'white' }}>
-                      ALLT INKLUDERAT
+                    <span className="px-3 py-1 text-xs font-bold rounded-full" style={{ backgroundColor: MINT_SURFACE, color: GREEN }}>
+                      Allt ingår
                     </span>
                   </div>
 
@@ -683,7 +816,7 @@ export default function Home() {
                           {(billing === 'yearly' ? pkg.yearlyPrice : pkg.price).toLocaleString('sv')}
                         </span>
                         <div className="mb-1">
-                          <p className="text-sm font-semibold" style={{ color: CORAL }}>
+                          <p className="text-sm font-semibold" style={{ color: SKY }}>
                             {billing === 'yearly' ? 'kr/år' : 'kr/månad'}
                           </p>
                           <p className="text-xs text-white/40">(exkl. moms)</p>
@@ -719,8 +852,8 @@ export default function Home() {
                     <ul className="space-y-3 mb-8">
                       {(billing === 'monthly' ? monthlyFeatures : yearlyFeatures).map((feature) => (
                         <li key={feature} className="flex items-start gap-3">
-                          <div className="w-5 h-5 rounded-full flex items-center justify-center flex-shrink-0 mt-0.5" style={{ backgroundColor: 'rgba(255,255,255,0.12)' }}>
-                            <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" style={{ color: 'rgba(255,255,255,0.9)' }}>
+                          <div className="w-5 h-5 rounded-full flex items-center justify-center flex-shrink-0 mt-0.5" style={{ backgroundColor: GREEN }}>
+                            <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" style={{ color: '#ffffff' }}>
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
                             </svg>
                           </div>
@@ -731,10 +864,10 @@ export default function Home() {
 
                     <Link
                       href={`/kvalificera?plan=${billing}`}
-                      className="block w-full text-center font-bold py-4 rounded-xl transition-all duration-200 text-sm hover:opacity-90 hover:scale-[1.01]"
-                      style={{ backgroundColor: CORAL, color: 'white', boxShadow: `0 8px 20px ${CORAL}40` }}
+                      className="block w-full text-center font-bold py-4 rounded-xl transition-colors duration-200 text-[15px] bg-white hover:bg-[#eaf2f8]"
+                      style={{ color: NAV_BG }}
                     >
-                      Kom igång →
+                      Kom igång
                     </Link>
 
                     <p className="text-center text-xs text-white/40 mt-4">
@@ -750,201 +883,58 @@ export default function Home() {
         </div>
       </section>
 
-      <div className="w-full h-px" style={{ backgroundColor: '#94a3b8' }} />
-
       {/* ══════════════════════════════════════════
           VARFÖR SÅ BILLIGT
       ══════════════════════════════════════════ */}
-      <section id="billigt" className="py-20 sm:py-24 bg-white">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-          <p className="text-sm font-semibold uppercase tracking-widest mb-3 text-center" style={{ color: CORAL }}>Prisvärt av en anledning</p>
-          <div className="mb-14 sm:ml-16 lg:ml-32 lg:pl-[38px]">
-            <h2 className="text-3xl sm:text-4xl font-extrabold mb-4 leading-tight" style={{ color: NAV_BG }}>
-              Hur kan EnklaBokslut vara så billiga?
-            </h2>
-            <p className="text-slate-500 text-base max-w-2xl leading-relaxed">
-              Lägre pris betyder inte lägre kvalitet. Hos EnklaBokslut granskas all bokföring och varje deklaration av en redovisningskonsult innan något skickas till Skatteverket. Det lägre priset beror inte på att vi gör mindre eller inte följer regler – utan på att vi arbetar smartare. Genom modern teknik, standardiserade processer och ett tydligt fokus på en specifik målgrupp kan vi erbjuda professionell redovisning till ett betydligt lägre pris.
-            </p>
-          </div>
-
-          <div className="space-y-5">
-            {[
-              {
-                title: 'Förenklade regler ger lägre pris',
-                paragraphs: [
-                  <>Enskilda firmor med en omsättning på högst 3 miljoner kronor har rätt att upprätta ett förenklat årsbokslut (<a href="https://www4.skatteverket.se/rattsligvagledning/edition/2025.3/3213.html" target="_blank" rel="noopener noreferrer" className="underline font-medium" style={{ color: CORAL }}>skatteverket</a>). Det innebär att de får använda enklare redovisningsregler och flera praktiska förenklingar jämfört med företag som måste upprätta ett vanligt årsbokslut eller en årsredovisning.</>,
-                  'EnklaBokslut är utvecklat specifikt för dessa företag. Genom att anpassa våra arbetssätt efter de förenklade reglerna kan vi arbeta mer effektivt och erbjuda professionell redovisning till ett betydligt lägre pris.',
-                ],
-              },
-              {
-                title: 'Smart teknik och standardiserade arbetssätt',
-                paragraphs: [
-                  'Vi använder modern teknik och standardiserade arbetssätt där det är möjligt. Genom att automatisera återkommande moment och arbeta enligt väl genomtänkta processer kan vi lägga mindre tid på administration och mer tid på att säkerställa att din redovisning blir korrekt. Det gör att vi kan erbjuda ett lägre pris utan att kompromissa med kvaliteten.',
-                ],
-              },
-              {
-                title: 'Specialiserade på en tydlig målgrupp',
-                paragraphs: [
-                  'EnklaBokslut är utvecklat för enskilda firmor med ett redovisningsflöde som går att standardisera. Vi hjälper därför inte verksamheter med mer komplex redovisning, till exempel företag med anställda, omfattande lagerhantering eller andra behov som kräver mer individuell hantering.',
-                  'Genom att fokusera på företag med liknande förutsättningar kan vi arbeta enligt tydliga och effektiva processer. Det gör att vi kan erbjuda professionell redovisning till ett lägre pris.',
-                ],
-              },
-            ].map((item) => (
-              <div key={item.title} className="rounded-2xl p-7 sm:p-8 border border-slate-200 bg-slate-50 flex gap-5">
-                <div className="w-11 h-11 rounded-xl flex items-center justify-center flex-shrink-0" style={{ backgroundColor: `${CORAL}18` }}>
-                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" style={{ color: CORAL }}>
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
-                  </svg>
-                </div>
-                <div>
-                  <h3 className="text-lg font-bold mb-2" style={{ color: NAV_BG }}>{item.title}</h3>
-                  <div className="space-y-3">
-                    {item.paragraphs.map((p, i) => (
-                      <p key={i} className="text-slate-500 text-sm leading-relaxed">{p}</p>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
+      <BildSektion
+        id="billigt"
+        side="left"
+        bg={SKY_SURFACE}
+        src="/bilder/billigt-bud.jpg"
+        alt="Bud som lastar ett paket ur skåpbilen"
+        position="22% 35%"
+      >
+        <h2 className="text-3xl sm:text-4xl font-extrabold leading-tight" style={{ color: NAV_BG }}>
+          Hur kan EnklaBokslut vara så billiga?
+        </h2>
+        <p className="mt-4 text-slate-600 text-base sm:text-lg leading-relaxed">
+          Lägre pris betyder inte lägre kvalitet. All bokföring och varje deklaration granskas av en redovisningskonsult innan något skickas till Skatteverket. Priset är lågt för att vi arbetar smartare.
+        </p>
+        <div className="mt-8 divide-y divide-[#c6cfdc] border-y border-[#c6cfdc]">
+          {[
+            {
+              title: 'Förenklade regler ger lägre pris',
+              desc: <>Enskilda firmor med en omsättning på högst 3 miljoner kronor får upprätta ett förenklat årsbokslut (<a href="https://www4.skatteverket.se/rattsligvagledning/edition/2025.3/3213.html" target="_blank" rel="noopener noreferrer" className="underline font-medium" style={{ color: BLUE }}>Skatteverket</a>). Vi har byggt hela arbetssättet kring de reglerna.</>,
+            },
+            {
+              title: 'Smart teknik och standardiserade arbetssätt',
+              desc: 'Vi automatiserar återkommande moment och arbetar efter genomtänkta processer, så att tiden går till att kontrollera att din redovisning blir rätt.',
+            },
+            {
+              title: 'Specialiserade på en tydlig målgrupp',
+              desc: 'Vi hjälper enskilda firmor vars redovisning går att standardisera – inte företag med anställda, omfattande lagerhantering eller annat som kräver mer individuell hantering.',
+            },
+          ].map((item) => (
+            <div key={item.title} className="py-5">
+              <h3 className="text-[17px] font-bold" style={{ color: NAV_BG }}>{item.title}</h3>
+              <p className="mt-1.5 text-slate-600 text-[15px] leading-relaxed">{item.desc}</p>
+            </div>
+          ))}
         </div>
-      </section>
-
-      <div className="w-full h-px" style={{ backgroundColor: '#94a3b8' }} />
+      </BildSektion>
 
       <HomeContactSection />
-
-      <div className="w-full h-px" style={{ backgroundColor: '#94a3b8' }} />
-
-      {/* ══════════════════════════════════════════
-          TRE ALTERNATIV
-          Dold på mobil: bilden är en bred processgrafik som blir oläslig
-          nedskalad till telefonbredd. Avdelaren under följer med, annars
-          hade två avdelare hamnat direkt på varandra.
-      ══════════════════════════════════════════ */}
-      <section id="hur-det-fungerar" className="hidden sm:block py-20 sm:py-28 bg-gray-50">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-          <img
-            src="/Processbild2.png"
-            alt="Så här fungerar det"
-            className="w-full rounded-3xl shadow-2xl border border-slate-200"
-          />
-        </div>
-      </section>
-
-      <div className="hidden sm:block">
-        <SectionDivider />
-      </div>
 
       {/* ══════════════════════════════════════════
           FAQ
       ══════════════════════════════════════════ */}
-      <section id="faq" className="py-20 sm:py-24" style={{ backgroundColor: NAV_BG }}>
+      <section id="faq" className="py-20 sm:py-24 scroll-mt-16 lg:scroll-mt-20" style={{ backgroundColor: NAV_BG }}>
         <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center mb-14">
-            <p className="text-sm font-semibold uppercase tracking-widest mb-3" style={{ color: CORAL }}>Vanliga frågor</p>
-            <h2 className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight">Enklare bokföring börjar här</h2>
-            <p className="text-white/50 mt-3 text-base">Få svar på de vanligaste frågorna om bokföring, bokslut och deklaration för enskild firma.</p>
+          <div className="text-center mb-12">
+            <h2 className="text-3xl sm:text-4xl font-extrabold text-white tracking-tight">Vanliga frågor</h2>
+            <p className="text-white/70 mt-3 text-base">Om bokföring, bokslut och deklaration för enskild firma.</p>
           </div>
           <LandingFaq />
-        </div>
-      </section>
-
-      <SectionDivider dark />
-
-
-
-      {/* ══════════════════════════════════════════
-          TRUST BELT
-      ══════════════════════════════════════════ */}
-      <section className="py-12 sm:py-16" style={{ backgroundColor: NAV_BG }}>
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-            {[
-              {
-                icon: (
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8}
-                    d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                ),
-                title: 'Enkelt & digitalt',
-                desc: 'Hela processen online – inga papper.',
-              },
-              {
-                icon: (
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8}
-                    d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
-                ),
-                title: 'Bara enskilda firmor',
-                desc: 'En sak – gjord bättre än alla andra.',
-              },
-              {
-                icon: (
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8}
-                    d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" />
-                ),
-                title: 'Support hela vägen',
-                desc: 'Vi svarar snabbt om du har frågor.',
-              },
-              {
-                icon: (
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8}
-                    d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                ),
-                title: 'Fast pris alltid',
-                desc: 'Inga timarvoden. Du vet vad det kostar.',
-              },
-            ].map((item) => (
-              <div
-                key={item.title}
-                className="flex flex-col items-center text-center p-5 sm:p-6 lg:p-8 rounded-2xl"
-                style={{ backgroundColor: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.07)' }}
-              >
-                <div
-                  className="w-11 h-11 sm:w-12 sm:h-12 lg:w-14 lg:h-14 rounded-xl flex items-center justify-center mb-4"
-                  style={{ backgroundColor: CORAL }}
-                >
-                  <svg className="w-5 h-5 sm:w-6 sm:h-6 lg:w-7 lg:h-7 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    {item.icon}
-                  </svg>
-                </div>
-                <p className="text-sm sm:text-base lg:text-lg font-bold text-white mb-1.5 lg:mb-2">{item.title}</p>
-                <p className="text-xs sm:text-sm leading-relaxed" style={{ color: 'rgba(255,255,255,0.5)' }}>{item.desc}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* ══════════════════════════════════════════
-          CTA
-      ══════════════════════════════════════════ */}
-      <section className="py-20 relative overflow-hidden" style={{ backgroundColor: NAV_BG }}>
-        {/* Subtle background pattern */}
-        <div className="absolute inset-0 opacity-5">
-          <div className="absolute top-0 right-0 w-96 h-96 rounded-full bg-white -translate-y-1/2 translate-x-1/3" />
-          <div className="absolute bottom-0 left-0 w-64 h-64 rounded-full bg-white translate-y-1/2 -translate-x-1/3" />
-        </div>
-        <div className="relative max-w-3xl mx-auto px-4 text-center">
-          <h2 className="text-2xl sm:text-3xl md:text-4xl font-extrabold text-white mb-4">
-            Redo att komma igång?
-          </h2>
-          <p className="text-white/60 text-base sm:text-lg mb-8 max-w-xl mx-auto">
-            Välj ditt paket och kom igång direkt. Snabbt, enkelt och till ett fast pris.
-          </p>
-          <div className="flex flex-col sm:flex-row gap-3 justify-center">
-            <a
-              href="#packages"
-              className="px-8 py-3.5 font-bold text-navy-900 bg-white hover:bg-gray-100 rounded-full shadow-lg transition-all duration-200 hover:scale-[1.02]"
-            >
-              Se våra paket
-            </a>
-            <Link
-              href="/kontakt"
-              className="px-8 py-3.5 font-semibold text-white rounded-full border border-white/20 hover:bg-white/10 transition-all duration-200"
-            >
-              Kontakta oss
-            </Link>
-          </div>
         </div>
       </section>
 

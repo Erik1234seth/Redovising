@@ -14,12 +14,15 @@ import {
   formatMeetingDate,
 } from '@/lib/meetingSlots';
 
-const CORAL = '#E95C63';
+// Färgerna kommer från loggans palett; korallrött är utfasat.
+const BLUE = '#2a72b5';
+const BLUE_TINT = '#eaf2f8';
+const ERROR = '#b42318';
 const NAV_BG = '#173b57';
 
 // White body, navy headings, slate body copy — the same language /kvalificera
-// and the brev-popup already use. Coral is spent only on the one action that
-// moves you forward each screen; everything else reads like the rest of the site.
+// and the brev-popup already use. Navy carries the action that moves you
+// forward each screen; everything else reads like the rest of the site.
 const TRACK = '#e2e8f0';
 const NAV_TINT = `${NAV_BG}14`;
 
@@ -403,13 +406,13 @@ export default function AdFunnel({ refCode, onClose, source = 'annons', visitId 
             <div className="mb-5">
               <div className="flex items-end justify-between gap-3">
                 <div className="flex items-end gap-2">
-                  <span className="text-5xl sm:text-6xl font-extrabold leading-none" style={{ color: CORAL }}>{variant.price}</span>
+                  <span className="text-5xl sm:text-6xl font-extrabold leading-none" style={{ color: NAV_BG }}>{variant.price}</span>
                   {variant.priceUnit && <span className="text-base sm:text-lg font-bold mb-1 text-slate-500">{variant.priceUnit}</span>}
                 </div>
                 {variant.scarcity && (
                   <span
                     className="inline-flex items-center gap-1.5 flex-shrink-0 px-3 py-1.5 mb-1 rounded-full text-[11px] sm:text-xs font-semibold leading-tight"
-                    style={{ backgroundColor: `${CORAL}1a`, color: CORAL, border: `1px solid ${CORAL}40` }}
+                    style={{ backgroundColor: BLUE_TINT, color: BLUE, border: `1px solid ${BLUE}33` }}
                   >
                     <svg className="w-3.5 h-3.5 flex-shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
                       <path strokeLinecap="round" strokeLinejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
@@ -471,7 +474,7 @@ export default function AdFunnel({ refCode, onClose, source = 'annons', visitId 
       {/* ── Genomgången: kort, tre led, mail-in-historien ── */}
       {stage === 'how' && (
         <div className="px-6 sm:px-9 pt-14 sm:pt-16 pb-7 sm:pb-9 sm:flex-1 sm:flex sm:flex-col sm:justify-center">
-          <p className="text-xs sm:text-sm font-bold uppercase tracking-[0.15em] mb-2" style={{ color: CORAL }}>Så funkar det</p>
+          <p className="text-xs sm:text-sm font-bold uppercase tracking-[0.15em] mb-2" style={{ color: BLUE }}>Så funkar det</p>
           <h2 className="text-2xl sm:text-3xl font-extrabold leading-tight mb-6 sm:mb-8" style={{ color: NAV_BG }}>Du mejlar in. Vi gör resten.</h2>
 
           <div className="space-y-4 sm:space-y-5 mb-7 sm:mb-9">
@@ -732,7 +735,7 @@ export default function AdFunnel({ refCode, onClose, source = 'annons', visitId 
             </div>
 
             <div className="sticky bottom-0 z-10 pt-2 pb-1 space-y-2 bg-white border-t border-slate-100 sm:static sm:pt-0 sm:pb-0 sm:space-y-0 sm:bg-transparent sm:border-t-0">
-              {mailOnly && sendError && <p className="text-sm text-center sm:mb-2" style={{ color: CORAL }}>{sendError}</p>}
+              {mailOnly && sendError && <p className="text-sm text-center sm:mb-2" style={{ color: ERROR }}>{sendError}</p>}
               <button
                 type="submit"
                 disabled={sending}
@@ -855,7 +858,7 @@ export default function AdFunnel({ refCode, onClose, source = 'annons', visitId 
           )}
 
           <div className="sticky bottom-0 z-10 mt-4 sm:mt-6 pt-2 pb-1 space-y-2 bg-white border-t border-slate-100 sm:static sm:pt-0 sm:pb-0 sm:space-y-0 sm:bg-transparent sm:border-t-0">
-            {sendError && <p className="text-sm text-center" style={{ color: CORAL }}>{sendError}</p>}
+            {sendError && <p className="text-sm text-center" style={{ color: ERROR }}>{sendError}</p>}
 
             <button
               type="button"

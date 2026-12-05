@@ -66,9 +66,10 @@ export const metadata: Metadata = {
     images: ['/loggautantext.png'],
   },
   icons: {
-    icon: '/favicon-check.svg',
-    shortcut: '/favicon-check.svg',
-    apple: '/favicon-check.svg',
+    icon: '/favicon-e.svg',
+    shortcut: '/favicon.ico',
+    // iOS tar inte SVG som hemskärmsikon
+    apple: '/apple-touch-icon.png',
   },
   alternates: {
     canonical: 'https://enklabokslut.se',

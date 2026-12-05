@@ -5,16 +5,16 @@ import { usePathname } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import { useState, useEffect } from 'react';
 import { trackEvent, slugify } from '@/lib/track';
+import { Wordmark, BRAND } from '@/components/Logo';
 
 const navLinks = [
-  { href: '/', label: 'Hem' },
+  { href: '/#tjansten', label: 'Tjänsten' },
   { href: '/#packages', label: 'Priser' },
+  { href: '/#faq', label: 'Vanliga frågor' },
   { href: '/om-oss', label: 'Om oss' },
 ];
 
-
-const CORAL = '#E95C63';
-const NAV_BG = '#173b57';
+const NAV_BG = BRAND.navy;
 
 export default function Navigation() {
   const pathname = usePathname();
@@ -52,82 +52,68 @@ export default function Navigation() {
   const trackNavClick = (label: string, source: 'mobil' | 'desktop') =>
     trackEvent(`nav_klick_${source}_${slugify(label)}`);
 
-  return (
-    <nav className="sticky top-0 z-50 shadow-lg" style={{ backgroundColor: NAV_BG }}>
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-[72px]">
+  const loginHref = user ? 'https://app.enklabokslut.se' : 'https://app.enklabokslut.se/auth/login';
+  const loginLabel = user ? 'Mitt konto' : 'Logga in';
 
-          {/* ── Logo ── */}
-          <Link href="/" className="flex items-center gap-2.5 flex-shrink-0 group">
-            <div
-              className="w-10 h-10 rounded-lg flex items-center justify-center flex-shrink-0 transition-transform duration-200 group-hover:scale-105"
-              style={{ backgroundColor: CORAL }}
-            >
-              <svg className="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.5}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-              </svg>
-            </div>
-            <span className="text-[23px] leading-none tracking-tight select-none">
-              <span className="text-white/60 font-medium">Enkla </span>
-              <span className="text-white font-extrabold">Bokslut</span>
-            </span>
+  return (
+    <nav className="sticky top-0 z-50 border-b-2" style={{ backgroundColor: NAV_BG, borderColor: BRAND.navyLine }}>
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="flex items-center justify-between h-16 lg:h-[72px]">
+
+          {/* ── Logo: bara ordmärket ── */}
+          <Link href="/" className="flex-shrink-0" aria-label="Enkla Bokslut, till startsidan">
+            <Wordmark className="text-[22px] lg:text-[24px]" />
           </Link>
 
           {/* ── Center nav (desktop) ── */}
-          <div className="hidden md:flex items-center gap-6">
+          <div className="hidden lg:flex items-center gap-7 xl:gap-10">
             {navLinks.map(({ href, label }) => (
               <Link
                 key={href}
                 href={href}
                 onClick={() => { trackNavClick(label, 'desktop'); setActiveHref(href); }}
-                className="relative text-[15px] font-medium transition-colors duration-150"
-                style={{ color: isActive(href) ? '#fff' : 'rgba(255,255,255,0.72)' }}
+                className="relative text-[15px] xl:text-[16px] font-medium text-white transition-opacity duration-150 hover:opacity-80"
               >
                 {label}
                 <span
-                  className="absolute -bottom-0.5 left-0 h-[2px] rounded-full transition-all duration-200"
-                  style={{ backgroundColor: CORAL, width: isActive(href) ? '100%' : '0%' }}
+                  className="absolute -bottom-1 left-0 h-[2px] rounded-full transition-all duration-200"
+                  style={{ backgroundColor: BRAND.accent, width: isActive(href) ? '100%' : '0%' }}
                 />
               </Link>
             ))}
-
           </div>
 
-          {/* ── Right: utility + CTA (desktop) ── */}
-          <div className="hidden md:flex items-center gap-3">
+          {/* ── Right: logga in + Kom igång (desktop) ── */}
+          <div className="hidden lg:flex items-center gap-6 xl:gap-10">
             {!loading && (
               <Link
-                href={user ? 'https://app.enklabokslut.se' : 'https://app.enklabokslut.se/auth/login'}
-                onClick={() => trackNavClick(user ? 'Mitt konto' : 'Logga in', 'desktop')}
-                className="px-5 py-[9px] text-[14px] font-semibold rounded-full border-2 transition-all duration-200 hover:scale-[1.03]"
-                style={{ borderColor: 'rgba(255,255,255,0.35)', color: 'rgba(255,255,255,0.85)' }}
-                onMouseEnter={e => { e.currentTarget.style.borderColor = '#fff'; e.currentTarget.style.color = '#fff'; }}
-                onMouseLeave={e => { e.currentTarget.style.borderColor = 'rgba(255,255,255,0.35)'; e.currentTarget.style.color = 'rgba(255,255,255,0.85)'; }}
+                href={loginHref}
+                onClick={() => trackNavClick(loginLabel, 'desktop')}
+                className="text-[15px] xl:text-[16px] font-medium text-white transition-opacity duration-150 hover:opacity-80"
               >
-                {user ? 'Mitt konto' : 'Logga in'}
+                {loginLabel}
               </Link>
             )}
             <Link
-              href="/kontakt"
-              onClick={() => trackNavClick('Kontakta oss', 'desktop')}
-              className="px-5 py-[9px] text-[14px] font-semibold text-white rounded-full transition-all duration-200 shadow-md hover:shadow-lg hover:scale-[1.03]"
-              style={{ backgroundColor: CORAL }}
-              onMouseEnter={e => (e.currentTarget.style.backgroundColor = '#d04a52')}
-              onMouseLeave={e => (e.currentTarget.style.backgroundColor = CORAL)}
+              href="/kvalificera"
+              onClick={() => trackNavClick('Kom igång', 'desktop')}
+              className="flex items-center justify-center h-10 px-5 rounded-full text-[15px] font-bold transition-colors duration-200 hover:bg-[#8db6f5]"
+              style={{ backgroundColor: BRAND.accent, color: NAV_BG }}
             >
-              Kontakta oss
+              Kom igång
             </Link>
           </div>
 
           {/* ── Hamburger (mobile) ── */}
           <button
-            className="md:hidden p-2 rounded-lg transition-colors"
-            style={{ color: 'rgba(255,255,255,0.8)' }}
+            className="lg:hidden p-2 rounded-lg transition-colors"
+            style={{ color: 'rgba(255,255,255,0.85)' }}
             onClick={() => {
               if (!mobileOpen) trackMenuOpen();
               setMobileOpen(!mobileOpen);
             }}
             aria-label="Öppna meny"
+            aria-expanded={mobileOpen}
           >
             <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               {mobileOpen
@@ -141,15 +127,15 @@ export default function Navigation() {
 
       {/* ── Mobile menu ── */}
       {mobileOpen && (
-        <div className="md:hidden border-t border-white/10 px-4 py-4 space-y-1" style={{ backgroundColor: NAV_BG }}>
+        <div className="lg:hidden border-t border-white/10 px-4 py-4 space-y-1" style={{ backgroundColor: NAV_BG }}>
           {navLinks.map(({ href, label }) => (
             <Link
               key={href}
               href={href}
               onClick={() => { trackNavClick(label, 'mobil'); setActiveHref(href); setMobileOpen(false); }}
-              className="block px-4 py-3 rounded-xl text-[15px] font-medium transition-colors"
+              className="block px-4 py-3 rounded-xl text-[16px] font-medium transition-colors"
               style={{
-                color: isActive(href) ? '#fff' : 'rgba(255,255,255,0.75)',
+                color: isActive(href) ? '#fff' : 'rgba(255,255,255,0.8)',
                 backgroundColor: isActive(href) ? 'rgba(255,255,255,0.08)' : 'transparent',
               }}
             >
@@ -160,21 +146,20 @@ export default function Navigation() {
           <div className="pt-3 border-t border-white/10 space-y-2">
             {!loading && (
               <Link
-                href={user ? 'https://app.enklabokslut.se' : 'https://app.enklabokslut.se/auth/login'}
-                onClick={() => { trackNavClick(user ? 'Mitt konto' : 'Logga in', 'mobil'); setMobileOpen(false); }}
-                className="block px-4 py-3 text-[15px] font-semibold rounded-full text-center border-2"
-                style={{ borderColor: 'rgba(255,255,255,0.35)', color: 'rgba(255,255,255,0.85)' }}
+                href={loginHref}
+                onClick={() => { trackNavClick(loginLabel, 'mobil'); setMobileOpen(false); }}
+                className="block px-4 py-3 text-[16px] font-semibold rounded-full text-center border-2 border-white/40 text-white"
               >
-                {user ? 'Mitt konto' : 'Logga in'}
+                {loginLabel}
               </Link>
             )}
             <Link
-              href="/kontakt"
-              onClick={() => { trackNavClick('Kontakta oss', 'mobil'); setMobileOpen(false); }}
-              className="block px-4 py-3 text-[15px] font-semibold text-white rounded-full text-center"
-              style={{ backgroundColor: CORAL }}
+              href="/kvalificera"
+              onClick={() => { trackNavClick('Kom igång', 'mobil'); setMobileOpen(false); }}
+              className="block px-4 py-3 text-[16px] font-bold rounded-full text-center"
+              style={{ backgroundColor: BRAND.accent, color: NAV_BG }}
             >
-              Kontakta oss
+              Kom igång
             </Link>
           </div>
         </div>

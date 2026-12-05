@@ -1,7 +1,8 @@
 import Link from 'next/link';
+import { Wordmark, BRAND } from '@/components/Logo';
 
-const CORAL = '#E95C63';
-const NAV_BG = '#173b57';
+// En nyans mörkare än menyraden, så att sidfoten läses som sidans botten.
+const NAV_BG = BRAND.navyDeep;
 
 export default function Footer() {
   return (
@@ -13,15 +14,7 @@ export default function Footer() {
           {/* Brand */}
           <div>
             <div className="flex items-center gap-2.5 mb-4">
-              <div className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0" style={{ backgroundColor: CORAL }}>
-                <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.5}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                </svg>
-              </div>
-              <span className="text-[18px] leading-none tracking-tight">
-                <span className="text-white/55 font-medium">Enkla </span>
-                <span className="text-white font-extrabold">Bokslut</span>
-              </span>
+              <Wordmark className="text-[24px]" />
             </div>
             <p className="text-white/50 text-sm leading-relaxed mb-4">
               Specialister på redovisning för enskilda firmor.
@@ -57,18 +50,16 @@ export default function Footer() {
 
           {/* Kom igång */}
           <div>
-            <h3 className="text-sm font-bold text-white uppercase tracking-wider mb-5">Kom igång</h3>
+            <h3 className="text-[15px] font-bold text-white mb-5">Kom igång</h3>
             <ul className="space-y-3">
               {[
                 { href: '/skaffa', label: 'Priser' },
-                // Sektionen den pekar på är dold på mobil, så länken skulle
-                // inte scrolla någonstans där.
-                { href: '/#hur-det-fungerar', label: 'Så fungerar det', desktopOnly: true },
+                { href: '/#hur-det-fungerar', label: 'Så fungerar det' },
                 { href: '/kvalificera', label: 'Skapa konto' },
                 { href: '/kontakt', label: 'Kontakt' },
-              ].map(({ href, label, desktopOnly }) => (
-                <li key={href} className={desktopOnly ? 'hidden sm:block' : undefined}>
-                  <Link href={href} className="group flex items-center gap-2 text-sm text-white/55 hover:text-white transition-colors">
+              ].map(({ href, label }) => (
+                <li key={href}>
+                  <Link href={href} className="group flex items-center gap-2 text-sm text-white/70 hover:text-white transition-colors">
                     <span className="w-1 h-1 rounded-full bg-white/30 group-hover:bg-white transition-colors" />
                     {label}
                   </Link>
@@ -79,14 +70,14 @@ export default function Footer() {
 
           {/* Kunskap */}
           <div>
-            <h3 className="text-sm font-bold text-white uppercase tracking-wider mb-5">Kunskap</h3>
+            <h3 className="text-[15px] font-bold text-white mb-5">Kunskap</h3>
             <ul className="space-y-3">
               {[
                 { href: '/#faq', label: 'Vanliga frågor' },
                 { href: '/ordlista', label: 'Ordlista' },
               ].map(({ href, label }) => (
                 <li key={href}>
-                  <Link href={href} className="group flex items-center gap-2 text-sm text-white/55 hover:text-white transition-colors">
+                  <Link href={href} className="group flex items-center gap-2 text-sm text-white/70 hover:text-white transition-colors">
                     <span className="w-1 h-1 rounded-full bg-white/30 group-hover:bg-white transition-colors" />
                     {label}
                   </Link>
@@ -97,7 +88,7 @@ export default function Footer() {
 
           {/* Juridiskt */}
           <div>
-            <h3 className="text-sm font-bold text-white uppercase tracking-wider mb-5">Juridiskt</h3>
+            <h3 className="text-[15px] font-bold text-white mb-5">Juridiskt</h3>
             <ul className="space-y-3">
               {[
                 { href: '/integritetspolicy', label: 'Integritetspolicy' },
@@ -106,7 +97,7 @@ export default function Footer() {
                 { href: '/pub', label: 'Personuppgiftsbiträdesavtal' },
               ].map(({ href, label }) => (
                 <li key={href}>
-                  <Link href={href} className="group flex items-center gap-2 text-sm text-white/55 hover:text-white transition-colors">
+                  <Link href={href} className="group flex items-center gap-2 text-sm text-white/70 hover:text-white transition-colors">
                     <span className="w-1 h-1 rounded-full bg-white/30 group-hover:bg-white transition-colors" />
                     {label}
                   </Link>
