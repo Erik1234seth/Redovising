@@ -8,6 +8,7 @@ import FlowCheckpoints from '@/components/FlowCheckpoints';
 import { useMainSiteUrl } from '@/lib/useMainSiteUrl';
 import { parsePlan } from '@/lib/signupUrl';
 import { TIDIGARE_PRIS, TIDIGARE_PRIS_KOD, TIDIGARE_PRIS_STORAGE } from '@/lib/tidigare-pris';
+import { baraArsbetalning } from '@/lib/arsbetalning';
 
 const CORAL = '#E95C63';
 const NAV_BG = '#173b57';
@@ -85,8 +86,14 @@ function SignupForm() {
     <form onSubmit={handleSubmit} className="flex flex-col gap-4">
       {tidigarePris && (
         <div className="bg-green-50 border border-green-200 text-green-800 px-4 py-3 rounded-xl text-sm">
-          Ditt pris: <strong>{TIDIGARE_PRIS.price} kr/mån</strong> eller{' '}
-          <strong>{TIDIGARE_PRIS.yearlyPrice.toLocaleString('sv-SE')} kr/år</strong> exkl. moms.
+          {baraArsbetalning() ? (
+            <>Ditt pris: <strong>{TIDIGARE_PRIS.yearlyPrice.toLocaleString('sv-SE')} kr för hela året</strong> exkl. moms, betalas årsvis.</>
+          ) : (
+            <>
+              Ditt pris: <strong>{TIDIGARE_PRIS.price} kr/mån</strong> eller{' '}
+              <strong>{TIDIGARE_PRIS.yearlyPrice.toLocaleString('sv-SE')} kr/år</strong> exkl. moms.
+            </>
+          )}
           Du hade kontakt med oss innan vi höjde priset, så det tidigare priset gäller för dig.
         </div>
       )}
@@ -230,7 +237,7 @@ export default function AppSignupPage() {
           {/* Trust line */}
           <div className="flex flex-wrap items-center justify-center gap-4 sm:gap-6 mt-8">
             {[
-              'Ingen bindningstid',
+              baraArsbetalning() ? 'Betala efter bokslutet' : 'Ingen bindningstid',
               'Trygg & säker',
               'Fokus på enskilda firmor',
             ].map((item) => (

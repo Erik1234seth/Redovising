@@ -6,6 +6,8 @@ import { useSearchParams } from 'next/navigation';
 import { packages } from '@/data/packages';
 import { PAYMENTS_ENABLED } from '@/lib/config';
 import { parsePlan, signupUrl } from '@/lib/signupUrl';
+import { baraArsbetalning } from '@/lib/arsbetalning';
+import { Arspris } from '@/components/Arspris';
 
 const CORAL = '#E95C63';
 const NAV_BG = '#173b57';
@@ -29,9 +31,12 @@ const yearlyFeatures = [
 function SkaffaContent() {
   const pkg = packages[0];
   // Sidan är också en fristående landningssida (footern och mail-AI:n länkar hit),
-  // så utan ?plan= i URL:en börjar den på månadsvis som förut.
+  // så utan ?plan= i URL:en börjar den på månadsvis som förut. Fram till och
+  // med april finns bara årsbetalning, och då visas ingen växel alls.
+  const endastAr = baraArsbetalning();
+  const valdPlan = parsePlan(useSearchParams().get('plan'));
   const [billing, setBilling] = useState<'monthly' | 'yearly'>(
-    parsePlan(useSearchParams().get('plan')) ?? 'monthly'
+    endastAr ? 'yearly' : valdPlan ?? 'monthly'
   );
   const isYearly = billing === 'yearly';
 
@@ -79,7 +84,7 @@ function SkaffaContent() {
 
           {/* Trust points */}
           <div className="flex flex-wrap gap-x-5 gap-y-2 mb-8">
-            {['Ingen bindningstid', 'Byggt för enskilda firmor', 'Personlig kontakt', 'Kvalitetsgranskad redovisning'].map((t) => (
+            {[endastAr ? 'Betala efter bokslutet' : 'Ingen bindningstid', 'Byggt för enskilda firmor', 'Personlig kontakt', 'Kvalitetsgranskad redovisning'].map((t) => (
               <div key={t} className="flex items-center gap-1.5">
                 <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke={CORAL} strokeWidth={2.5} viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
@@ -93,7 +98,8 @@ function SkaffaContent() {
         {/* ── RIGHT: toggle + pricing card ── */}
         <div className="order-1 lg:order-2 w-full max-w-md mx-auto lg:mx-0">
 
-        {/* Toggle */}
+        {/* Toggle — borta så länge bara årsbetalning gäller */}
+        {!endastAr && (
         <div className="flex justify-center mb-6">
           <div className="relative inline-flex p-1 rounded-full bg-white shadow-sm border border-slate-200">
             {/* Sliding indicator */}
@@ -130,6 +136,7 @@ function SkaffaContent() {
             </button>
           </div>
         </div>
+        )}
 
         {/* Card */}
         <div className="relative rounded-3xl overflow-hidden" style={{ backgroundColor: NAV_BG, boxShadow: `0 24px 64px ${NAV_BG}40` }}>
@@ -142,6 +149,16 @@ function SkaffaContent() {
           <div className="p-8">
             {/* Price */}
             <div className="mb-6 pb-6" style={{ borderBottom: '1px solid rgba(255,255,255,0.12)' }}>
+              {endastAr ? (
+                <>
+                  <h3 className="text-xl font-bold mb-1 text-white">Årsabonnemang</h3>
+                  <p className="text-sm mb-5 text-white/55">
+                    Allt för hela året – bokföring, moms, bokslut och deklaration.
+                  </p>
+                  <Arspris manad={pkg.price} ar={pkg.yearlyPrice} accent={CORAL} />
+                </>
+              ) : (
+              <>
               <h3 className="text-xl font-bold mb-1 text-white">
                 {isYearly ? 'Årsvis' : 'Månadsvis'}
               </h3>
@@ -161,6 +178,8 @@ function SkaffaContent() {
                   <p className="text-xs text-white/40">(exkl. moms)</p>
                 </div>
               </div>
+              </>
+              )}
             </div>
 
             {/* Billing-timing callout */}
@@ -190,7 +209,9 @@ function SkaffaContent() {
                 </p>
                 <p className="text-xs text-white/60 leading-snug mt-0.5">
                   {isYearly
-                    ? 'Faktureras först när bokslut och deklaration är färdigställda.'
+                    ? (endastAr
+                      ? `Hela årets ${pkg.yearlyPrice.toLocaleString('sv')} kr faktureras när bokslut och deklaration är färdigställda.`
+                      : 'Faktureras först när bokslut och deklaration är färdigställda.')
                     : 'Dras automatiskt varje månad. Ingen bindningstid.'}
                 </p>
               </div>

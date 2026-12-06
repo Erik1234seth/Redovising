@@ -8,6 +8,8 @@ import FlowCheckpoints from '@/components/FlowCheckpoints';
 import { useMainSiteUrl } from '@/lib/useMainSiteUrl';
 import { createClient } from '@/lib/supabase';
 import { TIDIGARE_PRIS, TIDIGARE_PRIS_STORAGE } from '@/lib/tidigare-pris';
+import { baraArsbetalning } from '@/lib/arsbetalning';
+import { Arspris } from '@/components/Arspris';
 
 const CORAL = '#E95C63';
 const NAV_BG = '#173b57';
@@ -46,7 +48,10 @@ export default function BetalningPage() {
     if (!res?.ok) throw new Error('Kunde inte spara det tidigare priset');
   };
 
-  const [billing, setBilling] = useState<'monthly' | 'yearly'>('monthly');
+  // Fram till och med april finns bara årsbetalning: ingen växel, inget
+  // månadsval att förvälja.
+  const endastAr = baraArsbetalning();
+  const [billing, setBilling] = useState<'monthly' | 'yearly'>(endastAr ? 'yearly' : 'monthly');
   const [preselected, setPreselected] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
@@ -54,6 +59,7 @@ export default function BetalningPage() {
   // Valde kunden upplägg redan på webbplatsen följde det med hit via ?plan= på
   // signup-sidan. Förvälj det i stället för att ställa samma fråga en gång till.
   useEffect(() => {
+    if (endastAr) return;
     try {
       const saved = sessionStorage.getItem('billingPeriod');
       if (saved === 'monthly' || saved === 'yearly') {
@@ -61,7 +67,7 @@ export default function BetalningPage() {
         setPreselected(true);
       }
     } catch {}
-  }, []);
+  }, [endastAr]);
 
   // Byter kunden här är det det valet som gäller, även efter en omladdning.
   const chooseBilling = (next: 'monthly' | 'yearly') => {
@@ -213,7 +219,11 @@ export default function BetalningPage() {
 
           <div className="text-center mb-8">
             <h1 className="text-3xl font-extrabold mb-2" style={{ color: NAV_BG }}>Starta din prenumeration</h1>
-            <p className="text-slate-500 text-sm">Allt inkluderat, ingen bindningstid. Avsluta när du vill.</p>
+            <p className="text-slate-500 text-sm">
+              {endastAr
+                ? 'Allt inkluderat. Du betalar inget nu – fakturan kommer när bokslutet är klart.'
+                : 'Allt inkluderat, ingen bindningstid. Avsluta när du vill.'}
+            </p>
           </div>
 
           {/* På smala skärmar står förklaringen före kortet. Den som scrollar
@@ -231,7 +241,8 @@ export default function BetalningPage() {
             <div className="rounded-2xl overflow-hidden" style={{ backgroundColor: NAV_BG, boxShadow: `0 24px 64px ${NAV_BG}30` }}>
               <div className="p-7 sm:p-8">
 
-                {/* Billing toggle */}
+                {/* Billing toggle — borta så länge bara årsbetalning gäller */}
+                {!endastAr && (
                 <div className="flex items-center gap-1 p-1 rounded-xl mb-6" style={{ backgroundColor: 'rgba(255,255,255,0.07)' }}>
                   <button
                     onClick={() => chooseBilling('monthly')}
@@ -251,6 +262,7 @@ export default function BetalningPage() {
                     </span>
                   </button>
                 </div>
+                )}
 
                 {preselected && (
                   <p className="text-xs text-white/45 -mt-3 mb-5 text-center">
@@ -259,6 +271,14 @@ export default function BetalningPage() {
                 )}
 
                 <div className="mb-6 pb-6" style={{ borderBottom: '1px solid rgba(255,255,255,0.1)' }}>
+                  {endastAr ? (
+                    <>
+                      <p className="text-sm font-bold text-white mb-3">Årsabonnemang</p>
+                      <Arspris manad={pkg.price} ar={pkg.yearlyPrice} accent={CORAL} />
+                      <p className="text-xs mt-3 text-white/35">Betala inget nu — vi fakturerar dig först när vi lämnat in ditt årsbokslut</p>
+                    </>
+                  ) : (
+                  <>
                   <div className="flex items-end gap-1.5">
                     <span className="text-5xl font-extrabold tracking-tight text-white">
                       {(billing === 'monthly' ? pkg.price : pkg.yearlyPrice).toLocaleString('sv')}
@@ -273,10 +293,12 @@ export default function BetalningPage() {
                   {billing === 'yearly'
                     ? <p className="text-xs mt-2 text-white/35">Betala inget nu — vi fakturerar dig först när vi lämnat in ditt årsbokslut</p>
                     : <p className="text-xs mt-1 text-white/40">Ingen bindningstid — avsluta när du vill</p>}
+                  </>
+                  )}
                 </div>
 
                 <ul className="space-y-3 mb-8">
-                  {features.map((feature) => (
+                  {features.filter((f) => !(endastAr && f === 'Ingen bindningstid')).map((feature) => (
                     <li key={feature} className="flex items-start gap-3">
                       <div className="w-5 h-5 rounded-full flex items-center justify-center flex-shrink-0 mt-0.5" style={{ backgroundColor: `${CORAL}35` }}>
                         <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" style={{ color: CORAL }}>
@@ -316,12 +338,14 @@ export default function BetalningPage() {
             )}
           </div>
 
+          {billing === 'monthly' && (
           <div className="flex items-center justify-center gap-2 mt-6 text-xs text-slate-400">
             <svg className="w-3.5 h-3.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
             </svg>
             Säker betalning via Stripe
           </div>
+          )}
 
           <button
             type="button"

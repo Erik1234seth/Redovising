@@ -7,6 +7,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { createClient } from '@/lib/supabase';
 import { PAYMENTS_ENABLED } from '@/lib/config';
 import { formateraPris, kundensPris } from '@/lib/kundpris';
+import { baraArsbetalning } from '@/lib/arsbetalning';
 
 const NAV_BG = '#173b57';
 const CORAL = '#E95C63';
@@ -519,7 +520,10 @@ export default function KontoPage() {
             </div>
           ) : (
             <div className="flex flex-col gap-3">
-              <p className="text-sm text-slate-400 mb-1">Välj ett abonnemang för att komma igång.</p>
+              <p className="text-sm text-slate-400 mb-1">
+                {baraArsbetalning() ? 'Starta ditt abonnemang för att komma igång.' : 'Välj ett abonnemang för att komma igång.'}
+              </p>
+              {!baraArsbetalning() && (
               <button
                 type="button"
                 onClick={() => handleStartCheckout('monthly')}
@@ -534,6 +538,7 @@ export default function KontoPage() {
                   {checkoutLoading === 'monthly' ? '...' : '399 kr/mån'}
                 </span>
               </button>
+              )}
               <button
                 type="button"
                 onClick={handleYearlySignup}
@@ -543,10 +548,14 @@ export default function KontoPage() {
               >
                 <div className="text-left">
                   <p className="text-sm font-bold text-slate-700">Årsvis <span className="ml-1.5 px-1.5 py-0.5 text-[10px] font-bold rounded" style={{ backgroundColor: CORAL, color: 'white' }}>BETALA EFTER BOKSLUT</span></p>
-                  <p className="text-xs text-slate-400">Betala inget nu — faktureras efter inlämnat bokslut</p>
+                  <p className="text-xs text-slate-400">
+                    {baraArsbetalning()
+                      ? 'Betalas årsvis: 4 788 kr för hela året, faktureras efter inlämnat bokslut'
+                      : 'Betala inget nu — faktureras efter inlämnat bokslut'}
+                  </p>
                 </div>
                 <span className="text-sm font-extrabold" style={{ color: NAV_BG }}>
-                  {checkoutLoading === 'yearly' ? '...' : '4 788 kr/år'}
+                  {checkoutLoading === 'yearly' ? '...' : baraArsbetalning() ? '399 kr/mån' : '4 788 kr/år'}
                 </span>
               </button>
             </div>

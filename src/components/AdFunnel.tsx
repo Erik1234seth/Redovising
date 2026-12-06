@@ -4,6 +4,16 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { BRAND } from '@/components/Logo';
+import { baraArsbetalning } from '@/lib/arsbetalning';
+import { Arspris } from '@/components/Arspris';
+import { packages } from '@/data/packages';
+
+// Annonsen säger 399 kr/mån. Fram till och med april betalas det årsvis, och det
+// ska stå direkt under siffran — inte först när kunden kommer till betalningen.
+const ENDAST_AR = baraArsbetalning();
+const FOTRAD_BETALNING = ENDAST_AR
+  ? 'Ingen betalning nu · Betalas årsvis efter bokslutet'
+  : 'Ingen betalning nu · Ingen bindningstid';
 import { questions } from '@/data/kvalificera-questions';
 import {
   TIME_SLOTS,
@@ -62,6 +72,11 @@ type Variant = {
    * kapacitet — den måste stämma med hur många firmor vi faktiskt tar emot.
    */
   scarcity: string | null;
+  /**
+   * Visa 399 kr/mån med årsrutan (Betalas årsvis + hela årets summa) i stället
+   * för pris och priceNote. Gäller så länge bara årsbetalning finns.
+   */
+  arsruta: boolean;
   footnote: string;
 };
 
@@ -76,6 +91,7 @@ const DEFAULT_VARIANT: Variant = {
   hideSourcePill: false,
   notBinding: false,
   scarcity: null,
+  arsruta: ENDAST_AR,
   footnote: `${questions.length} snabba frågor · Tar under en minut · Ingen betalning`,
 };
 
@@ -88,6 +104,7 @@ const RESERVATION: Partial<Variant> = {
   headlineClass: 'text-[22px] sm:text-[28px]',
   price: '4788',
   priceUnit: 'kr',
+  arsruta: false,
   hideSourcePill: true,
   notBinding: true,
   footnote: `${questions.length} snabba frågor · Tar under en minut · Inte bindande`,
@@ -408,6 +425,11 @@ export default function AdFunnel({ refCode, onClose, source = 'annons', visitId 
               {variant.headline}
             </h2>
 
+            {variant.arsruta ? (
+              <div className="mb-6">
+                <Arspris manad={packages[0].price} ar={packages[0].yearlyPrice} accent={BRAND.sky} kompakt />
+              </div>
+            ) : (
             <div className="mb-6">
               <div className="flex items-end justify-between gap-3">
                 <div className="flex items-end gap-2">
@@ -428,6 +450,7 @@ export default function AdFunnel({ refCode, onClose, source = 'annons', visitId 
               </div>
               {variant.priceNote && <p className="text-sm mt-2 text-white/60">{variant.priceNote}</p>}
             </div>
+            )}
 
             <ul className="grid grid-cols-2 gap-x-3 gap-y-2.5 sm:gap-y-3 mb-6">
               {['Bokföring', 'Moms', 'Bokslut', 'Deklaration'].map((item) => (
@@ -636,7 +659,7 @@ export default function AdFunnel({ refCode, onClose, source = 'annons', visitId 
           </div>
 
           <p className="text-center text-xs sm:text-sm mt-5 sm:mt-6 text-slate-400">
-            Ingen betalning nu · Ingen bindningstid
+            {FOTRAD_BETALNING}
           </p>
         </div>
       )}
@@ -731,7 +754,7 @@ export default function AdFunnel({ refCode, onClose, source = 'annons', visitId 
           </form>
 
           <p className="text-center text-xs sm:text-sm mt-1.5 sm:mt-2 text-slate-400">
-            Ingen betalning nu · Ingen bindningstid
+            {FOTRAD_BETALNING}
           </p>
         </div>
       )}
@@ -861,7 +884,7 @@ export default function AdFunnel({ refCode, onClose, source = 'annons', visitId 
           </div>
 
           <p className="text-center text-xs sm:text-sm mt-2 sm:mt-3 text-slate-400">
-            Ingen betalning nu · Ingen bindningstid
+            {FOTRAD_BETALNING}
           </p>
         </div>
       )}

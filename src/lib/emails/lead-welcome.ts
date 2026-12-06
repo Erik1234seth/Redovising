@@ -33,6 +33,7 @@
  */
 
 import { SIGNATURE_HTML } from './signature';
+import { baraArsbetalning } from '@/lib/arsbetalning';
 
 export const WELCOME_PARAGRAPHS = [
   'Hej,',
@@ -60,7 +61,9 @@ export const WELCOME_PARAGRAPHS = [
 
   'När året är slut gör vi klart bokslutet, momsdeklarationen och '
     + 'inkomstdeklarationen och lämnar in det som ska lämnas in till Skatteverket. '
-    + 'Alla delar ingår i priset (399 per månad eller 4788 per år) och vi har inga '
+    + (baraArsbetalning()
+      ? 'Alla delar ingår i priset (399 kr per månad, som betalas årsvis: 4 788 kr för hela året) och vi har inga '
+      : 'Alla delar ingår i priset (399 per månad eller 4788 per år) och vi har inga ')
     + '"tillval" som kostar extra.',
 
   'Har du någon annan fundering?',

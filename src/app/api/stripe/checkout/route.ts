@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { stripe } from '@/lib/stripe';
 import { createClient } from '@supabase/supabase-js';
+import { baraArsbetalning } from '@/lib/arsbetalning';
 
 const PRICE_IDS = {
   monthly: process.env.STRIPE_MONTHLY_PRICE_ID!,
@@ -17,6 +18,14 @@ const supabase = createClient(
 
 export async function POST(req: NextRequest) {
   const { billingPeriod, email, metadata } = await req.json();
+
+  // Fram till och med april tecknas inga nya månadsabonnemang (se arsbetalning.ts).
+  if (billingPeriod === 'monthly' && baraArsbetalning()) {
+    return NextResponse.json(
+      { error: 'Just nu erbjuder vi bara årsbetalning: 399 kr/mån som betalas årsvis, 4 788 kr för hela året.' },
+      { status: 400 }
+    );
+  }
 
   let priceId = PRICE_IDS[billingPeriod as 'monthly' | 'yearly'];
   if (billingPeriod === 'monthly' && metadata?.userId && TIDIGARE_MONTHLY_PRICE_ID) {

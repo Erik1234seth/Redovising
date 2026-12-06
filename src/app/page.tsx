@@ -8,6 +8,8 @@ import { useAuth } from '@/contexts/AuthContext';
 import AdFunnel from '@/components/AdFunnel';
 import { BRAND } from '@/components/Logo';
 import { BildSektion, Svang } from '@/components/BildSektion';
+import { baraArsbetalning } from '@/lib/arsbetalning';
+import { Arspris } from '@/components/Arspris';
 
 // Marinblått bär sidan. Färgen kommer från ljusa ytor (himmel, mint), gröna
 // bockar för det som ingår och klarblått för länkar — ingen skrikig accent.
@@ -82,7 +84,9 @@ const landingFaqItems: { q: string; a: string }[] = [
   },
   {
     q: 'Vad kostar det?',
-    a: '399 kr i månaden exklusive moms, eller 4 788 kr för hela året. Allt ingår: löpande bokföring, moms, årsbokslut, NE-bilaga och deklaration.\n\nBetalar du årsvis faktureras du först när bokslutet och deklarationen är klara.',
+    a: baraArsbetalning()
+      ? '399 kr i månaden exklusive moms. Fram till och med april betalas det årsvis, alltså för årets alla tolv månader: 4 788 kr för hela året. Allt ingår: löpande bokföring, moms, årsbokslut, NE-bilaga och deklaration.\n\nDu betalar inget i förskott. Fakturan kommer först när bokslutet och deklarationen är klara.'
+      : '399 kr i månaden exklusive moms, eller 4 788 kr för hela året. Allt ingår: löpande bokföring, moms, årsbokslut, NE-bilaga och deklaration.\n\nBetalar du årsvis faktureras du först när bokslutet och deklarationen är klara.',
   },
   {
     q: 'Hur kan det vara så billigt?',
@@ -332,7 +336,9 @@ function HomeContactSection() {
 
 export default function Home() {
   const { user, loading } = useAuth();
-  const [billing, setBilling] = useState<'monthly' | 'yearly'>('monthly');
+  // Fram till och med april finns bara årsbetalning — då visas ingen växel.
+  const endastAr = baraArsbetalning();
+  const [billing, setBilling] = useState<'monthly' | 'yearly'>(endastAr ? 'yearly' : 'monthly');
   const [showBrevPopup, setShowBrevPopup] = useState(false);
   const [showFbPopup, setShowFbPopup] = useState(false);
   const [showOrganicPopup, setShowOrganicPopup] = useState(false);
@@ -591,7 +597,7 @@ export default function Home() {
           {[
             {
               title: 'Fast pris',
-              desc: 'Allt ingår för 399 kr/mån.',
+              desc: endastAr ? 'Allt ingår för 399 kr/mån, betalas årsvis.' : 'Allt ingår för 399 kr/mån.',
               icon: (
                 <svg viewBox="0 0 24 24" className="w-10 h-10" fill="none" stroke="currentColor" strokeWidth={1.3} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <ellipse cx="12" cy="5" rx="8" ry="3" />
@@ -663,7 +669,9 @@ export default function Home() {
                 <span className="text-base font-semibold">kr/mån</span>
               </p>
               <p className="mt-2 text-sm text-slate-500">
-                Exkl. moms. Eller {packages[0].yearlyPrice.toLocaleString('sv')} kr per år. Ingen bindningstid.
+                {endastAr
+                  ? <>Exkl. moms. Betalas årsvis: {packages[0].yearlyPrice.toLocaleString('sv')} kr för hela året.</>
+                  : <>Exkl. moms. Eller {packages[0].yearlyPrice.toLocaleString('sv')} kr per år. Ingen bindningstid.</>}
               </p>
               <a
                 href="#packages"
@@ -878,7 +886,8 @@ export default function Home() {
                   </div>
 
                   <div className="p-8">
-                    {/* Toggle (inuti kortet) */}
+                    {/* Toggle (inuti kortet) — borta så länge bara årsbetalning gäller */}
+                    {!endastAr && (
                     <div className="relative flex p-1 rounded-full mb-7" style={{ backgroundColor: 'rgba(255,255,255,0.08)' }}>
                       <span
                         className="absolute top-1 bottom-1 rounded-full transition-all duration-300 ease-out"
@@ -903,9 +912,20 @@ export default function Home() {
                         Årsvis
                       </button>
                     </div>
+                    )}
 
                     {/* Price */}
                     <div className="mb-6 pb-6" style={{ borderBottom: '1px solid rgba(255,255,255,0.12)' }}>
+                      {endastAr ? (
+                        <>
+                          <h3 className="text-xl font-bold mb-1 text-white">Årsabonnemang</h3>
+                          <p className="text-sm mb-5 text-white/55">
+                            Allt för hela året – bokföring, moms, bokslut och deklaration.
+                          </p>
+                          <Arspris manad={pkg.price} ar={pkg.yearlyPrice} accent={SKY} />
+                        </>
+                      ) : (
+                      <>
                       <h3 className="text-xl font-bold mb-1 text-white">{billing === 'yearly' ? 'Årsvis' : 'Månadsvis'}</h3>
                       <p className="text-sm mb-5 text-white/55 min-h-[2.5rem]">
                         {billing === 'yearly'
@@ -923,6 +943,8 @@ export default function Home() {
                           <p className="text-xs text-white/40">(exkl. moms)</p>
                         </div>
                       </div>
+                      </>
+                      )}
                     </div>
 
                     {/* Billing-timing callout */}
@@ -943,7 +965,9 @@ export default function Home() {
                         </p>
                         <p className="text-xs text-white/60 leading-snug mt-0.5">
                           {billing === 'yearly'
-                            ? 'Faktureras först när bokslut och deklaration är färdigställda.'
+                            ? (endastAr
+                              ? `Hela årets ${pkg.yearlyPrice.toLocaleString('sv')} kr faktureras när bokslut och deklaration är färdigställda.`
+                              : 'Faktureras först när bokslut och deklaration är färdigställda.')
                             : 'Dras automatiskt varje månad. Ingen bindningstid.'}
                         </p>
                       </div>

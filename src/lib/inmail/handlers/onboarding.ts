@@ -1,6 +1,7 @@
 import { SupabaseClient } from '@supabase/supabase-js';
 import { callOpenAI, parseJSON } from '../openai-client';
 import { REPLY_RULES } from '../reply-rules';
+import { baraArsbetalning } from '@/lib/arsbetalning';
 
 interface OnboardingExtraction {
   collectedName: string | null;
@@ -24,7 +25,9 @@ export async function handleOnboarding(params: {
 Du behöver samla in tre saker för att kunna ta hand om deras bokföring:
 1. Fullständigt namn, behövs för att upprätta NE-bilagan i deras namn
 2. Organisationsnummer, behövs för kontakten med Skatteverket
-3. Betalning, månadsvis (399 kr/mån, betalas löpande) eller årsvis (4 788 kr/år, faktureras först när vi lämnat in årsbokslutet)
+${baraArsbetalning()
+  ? '3. Bekräftelse på betalningen: just nu finns bara årsbetalning, 399 kr/mån som betalas årsvis (4 788 kr för hela året, exkl. moms), faktureras först när vi lämnat in årsbokslutet. Erbjud inte månadsvis. Sätt collectedPackage till yearly när kunden har godkänt det.'
+  : '3. Betalning, månadsvis (399 kr/mån, betalas löpande) eller årsvis (4 788 kr/år, faktureras först när vi lämnat in årsbokslutet)'}
 
 Läs igenom mejl-historiken och ta reda på vad som redan samlats in.
 
@@ -68,7 +71,7 @@ Returnera JSON:
     user_metadata: {
       full_name: state.collectedName,
       org_number: state.collectedOrgNumber,
-      package: state.collectedPackage,
+      package: baraArsbetalning() ? 'yearly' : state.collectedPackage,
     },
   });
 
@@ -95,8 +98,8 @@ Returnera JSON:
     .eq('gmail_thread_id', gmailThreadId);
 
   const firstName = state.collectedName?.split(' ')[0] ?? '';
-  const packageText = state.collectedPackage === 'yearly'
-    ? 'årsvis (4 788 kr/år)'
+  const packageText = state.collectedPackage === 'yearly' || baraArsbetalning()
+    ? 'på årsbetalning (399 kr/mån, 4 788 kr för hela året)'
     : 'månadsvis (399 kr/mån)';
 
   return {
