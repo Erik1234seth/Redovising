@@ -221,7 +221,7 @@ export default function KampanjPage() {
         <h2 className="text-sm font-semibold text-slate-900 mb-1">Mejlet</h2>
         <p className="text-xs text-slate-500 mb-3">
           Skriv <code className="bg-slate-100 px-1 rounded">{'{fornamn}'}</code> där förnamnet ska stå, till exempel ”Hej {'{fornamn}'},”. Saknas förnamnet blir det ”Hej,”.
-          Skriv hälsningen och ditt namn sist i texten, som i ett vanligt mejl. Bara en liten avregistreringslänk läggs till under.
+          Skriv hälsningen och ditt namn sist i texten, som i ett vanligt mejl. Inget läggs till. Skriv gärna en rad om att de kan svara ”nej tack” om de inte vill höra mer.
         </p>
         <div className="grid lg:grid-cols-2 gap-4">
           <div className="space-y-2">
