@@ -107,6 +107,8 @@ export default async function RootLayout({
               gtag('js', new Date());
 
               gtag('config', 'G-8XZDRG1PSH');
+              // Google Ads (konverteringsspårning) delar samma gtag.js
+              gtag('config', 'AW-18617966515');
 
               // Taggen laddas nu statiskt här. Markera GA som laddad så att
               // CookieConsent-komponentens egen injektion inte lägger till en
