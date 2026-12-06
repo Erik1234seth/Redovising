@@ -85,7 +85,7 @@ const landingFaqItems: { q: string; a: string }[] = [
   {
     q: 'Vad kostar det?',
     a: baraArsbetalning()
-      ? '399 kr i månaden exklusive moms. Fram till och med april betalas det årsvis, alltså för årets alla tolv månader: 4 788 kr för hela året. Allt ingår: löpande bokföring, moms, årsbokslut, NE-bilaga och deklaration.\n\nDu betalar inget i förskott. Fakturan kommer först när bokslutet och deklarationen är klara.'
+      ? '399 kr i månaden exklusive moms. För 2026 finns bara årsbetalning, så du betalar för årets alla tolv månader på en gång: 4 788 kr för hela året. Allt ingår: löpande bokföring, moms, årsbokslut, NE-bilaga och deklaration.\n\nDu betalar inget i förskott. Fakturan kommer först när bokslutet och deklarationen är klara.'
       : '399 kr i månaden exklusive moms, eller 4 788 kr för hela året. Allt ingår: löpande bokföring, moms, årsbokslut, NE-bilaga och deklaration.\n\nBetalar du årsvis faktureras du först när bokslutet och deklarationen är klara.',
   },
   {
@@ -597,7 +597,7 @@ export default function Home() {
           {[
             {
               title: 'Fast pris',
-              desc: endastAr ? 'Allt ingår för 399 kr/mån, betalas årsvis.' : 'Allt ingår för 399 kr/mån.',
+              desc: endastAr ? 'Allt ingår för 399 kr/mån. För 2026 betalas det årsvis.' : 'Allt ingår för 399 kr/mån.',
               icon: (
                 <svg viewBox="0 0 24 24" className="w-10 h-10" fill="none" stroke="currentColor" strokeWidth={1.3} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <ellipse cx="12" cy="5" rx="8" ry="3" />
@@ -670,7 +670,7 @@ export default function Home() {
               </p>
               <p className="mt-2 text-sm text-slate-500">
                 {endastAr
-                  ? <>Exkl. moms. Betalas årsvis: {packages[0].yearlyPrice.toLocaleString('sv')} kr för hela året.</>
+                  ? <>Exkl. moms. För 2026 finns bara årsbetalning: {packages[0].yearlyPrice.toLocaleString('sv')} kr för hela året.</>
                   : <>Exkl. moms. Eller {packages[0].yearlyPrice.toLocaleString('sv')} kr per år. Ingen bindningstid.</>}
               </p>
               <a

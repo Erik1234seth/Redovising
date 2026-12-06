@@ -22,7 +22,7 @@ export async function POST(req: NextRequest) {
   // Fram till och med april tecknas inga nya månadsabonnemang (se arsbetalning.ts).
   if (billingPeriod === 'monthly' && baraArsbetalning()) {
     return NextResponse.json(
-      { error: 'Just nu erbjuder vi bara årsbetalning: 399 kr/mån som betalas årsvis, 4 788 kr för hela året.' },
+      { error: 'För 2026 finns bara årsbetalning: 399 kr/mån som betalas årsvis, 4 788 kr för hela året.' },
       { status: 400 }
     );
   }

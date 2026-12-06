@@ -12,7 +12,7 @@ import { packages } from '@/data/packages';
 // ska stå direkt under siffran — inte först när kunden kommer till betalningen.
 const ENDAST_AR = baraArsbetalning();
 const FOTRAD_BETALNING = ENDAST_AR
-  ? 'Ingen betalning nu · Betalas årsvis efter bokslutet'
+  ? 'Ingen betalning nu · 2026 betalas årsvis efter bokslutet'
   : 'Ingen betalning nu · Ingen bindningstid';
 import { questions } from '@/data/kvalificera-questions';
 import {

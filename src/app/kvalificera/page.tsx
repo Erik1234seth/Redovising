@@ -101,7 +101,7 @@ function KvalificeraFlow() {
                   ]
                 : [
                     endastAr
-                      ? { t: 'Betala efter bokslutet', d: '399 kr/mån, betalas årsvis när bokslutet är klart.' }
+                      ? { t: 'Betala efter bokslutet', d: 'För 2026 finns bara årsbetalning: 399 kr/mån, 4 788 kr för hela året när bokslutet är klart.' }
                       : { t: 'Välj hur du vill betala', d: 'Månadsvis eller årsvis — du bestämmer.' },
                     { t: 'Skapa ditt konto', d: 'Tar under en minut.' },
                     { t: 'Mejla in dina underlag', d: 'Vi sköter resten och lämnar in till Skatteverket.' },
@@ -125,7 +125,7 @@ function KvalificeraFlow() {
                 <p className="text-[11px] font-semibold uppercase tracking-widest text-slate-400">Ditt val</p>
                 <p className="text-sm font-bold" style={{ color: NAV_BG }}>
                   {endastAr
-                    ? `${pkg.price} kr/mån · betalas årsvis, ${pkg.yearlyPrice.toLocaleString('sv')} kr`
+                    ? `Årsbetalning 2026 · ${pkg.price} kr/mån, ${pkg.yearlyPrice.toLocaleString('sv')} kr för hela året`
                     : plan === 'yearly'
                     ? `Årsvis · ${pkg.yearlyPrice.toLocaleString('sv')} kr/år`
                     : `Månadsvis · ${pkg.price.toLocaleString('sv')} kr/mån`}

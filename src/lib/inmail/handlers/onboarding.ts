@@ -26,7 +26,7 @@ Du behöver samla in tre saker för att kunna ta hand om deras bokföring:
 1. Fullständigt namn, behövs för att upprätta NE-bilagan i deras namn
 2. Organisationsnummer, behövs för kontakten med Skatteverket
 ${baraArsbetalning()
-  ? '3. Bekräftelse på betalningen: just nu finns bara årsbetalning, 399 kr/mån som betalas årsvis (4 788 kr för hela året, exkl. moms), faktureras först när vi lämnat in årsbokslutet. Erbjud inte månadsvis. Sätt collectedPackage till yearly när kunden har godkänt det.'
+  ? '3. Bekräftelse på betalningen: för 2026 finns bara årsbetalning, 399 kr/mån som betalas årsvis (4 788 kr för hela året, exkl. moms), faktureras först när vi lämnat in årsbokslutet. Erbjud inte månadsvis. Sätt collectedPackage till yearly när kunden har godkänt det.'
   : '3. Betalning, månadsvis (399 kr/mån, betalas löpande) eller årsvis (4 788 kr/år, faktureras först när vi lämnat in årsbokslutet)'}
 
 Läs igenom mejl-historiken och ta reda på vad som redan samlats in.

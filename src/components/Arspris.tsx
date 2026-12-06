@@ -5,6 +5,8 @@
 //
 // Används på mörk bakgrund (korten på startsidan, /skaffa, betalsidan, popupen).
 
+import { ARSBETALNING_TEXT } from '@/lib/arsbetalning';
+
 export function Arspris({
   manad,
   ar,
@@ -54,6 +56,16 @@ export function Arspris({
           {tolvGanger ? `12 månader × ${manad} kr, ` : ''}en faktura per år – inte per månad
         </p>
       </div>
+
+      <p className={`flex items-start gap-2 text-sm font-semibold text-white ${kompakt ? 'mt-2.5' : 'mt-3'}`}>
+        <svg className="w-4 h-4 flex-shrink-0 mt-0.5" fill="none" viewBox="0 0 24 24" stroke={accent} strokeWidth={2.5} aria-hidden="true">
+          <path strokeLinecap="round" strokeLinejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+        </svg>
+        <span>
+          {ARSBETALNING_TEXT}{' '}
+          <span className="font-normal text-white/60">Det går inte att betala månadsvis.</span>
+        </span>
+      </p>
     </div>
   );
 }

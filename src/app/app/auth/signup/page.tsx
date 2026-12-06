@@ -87,7 +87,7 @@ function SignupForm() {
       {tidigarePris && (
         <div className="bg-green-50 border border-green-200 text-green-800 px-4 py-3 rounded-xl text-sm">
           {baraArsbetalning() ? (
-            <>Ditt pris: <strong>{TIDIGARE_PRIS.yearlyPrice.toLocaleString('sv-SE')} kr för hela året</strong> exkl. moms, betalas årsvis.</>
+            <>Ditt pris: <strong>{TIDIGARE_PRIS.yearlyPrice.toLocaleString('sv-SE')} kr för hela året</strong> exkl. moms. För 2026 finns bara årsbetalning.</>
           ) : (
             <>
               Ditt pris: <strong>{TIDIGARE_PRIS.price} kr/mån</strong> eller{' '}

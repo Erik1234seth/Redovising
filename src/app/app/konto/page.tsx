@@ -550,7 +550,7 @@ export default function KontoPage() {
                   <p className="text-sm font-bold text-slate-700">Årsvis <span className="ml-1.5 px-1.5 py-0.5 text-[10px] font-bold rounded" style={{ backgroundColor: CORAL, color: 'white' }}>BETALA EFTER BOKSLUT</span></p>
                   <p className="text-xs text-slate-400">
                     {baraArsbetalning()
-                      ? 'Betalas årsvis: 4 788 kr för hela året, faktureras efter inlämnat bokslut'
+                      ? 'För 2026 finns bara årsbetalning: 4 788 kr för hela året, faktureras efter inlämnat bokslut'
                       : 'Betala inget nu — faktureras efter inlämnat bokslut'}
                   </p>
                 </div>
