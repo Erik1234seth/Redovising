@@ -72,8 +72,8 @@ const PARAGRAPHS = WELCOME_PARAGRAPHS;
 
 /**
  * Första mejlet till Facebook-leads, Eriks egen text (2026-12-05). Bara det här
- * mejlet — hemsidans formulär och ringlistan bygger fortfarande på
- * WELCOME_PARAGRAPHS ovan.
+ * mejlet — hemsidans formulär bygger fortfarande på
+ * WELCOME_PARAGRAPHS ovan, och ringlistan har en egen text längre ner.
  */
 const FACEBOOK_PARAGRAPHS = [
   'Hej,',
@@ -147,15 +147,29 @@ export function websiteWelcomeEmail(params: {
 }
 
 /**
- * Samma mejl till dem på ringlistan som sagt ja i telefon. De har pratat med
- * oss men inte sett sajten, så här får hemsidan vara med som länk.
+ * Mejlet till dem på ringlistan som sagt ja i telefon, Eriks egen text
+ * (2026-12-06). Samma som Facebook-mejlet men inlett med samtalet. De har
+ * pratat med oss men inte sett sajten, så "hemsidan" är en länk.
  */
+const RINGLISTA_PARAGRAPHS = [
+  'Hej,',
+
+  'Tack för ett trevligt samtal!',
+
+  'Bara lite kort om oss. Vi startade enklabokslut efter att min kollega jobbat '
+    + 'med redovisning för enskilda firmor vid sidan av hans vanliga jobb och inte '
+    + 'riktigt förstod varför små firmor skulle betala lika mycket som stora…',
+
+  ...FACEBOOK_PARAGRAPHS.slice(3, 5),
+
+  'Kolla gärna in <a href="https://www.enklabokslut.se/">hemsidan</a> för mer info '
+    + 'eller svara på mailet och ställ dina frågor här.',
+
+  'Bekräfta gärna att du fått mailet eftersom det ibland hamnar i skräpposten.',
+];
+
 export function ringlistaInfoEmail(): { subject: string; html: string } {
-  const html = [
-    ...PARAGRAPHS.slice(0, -1),
-    'Kolla gärna in hemsidan <a href="https://www.enklabokslut.se/">www.enklabokslut.se</a> '
-      + 'och har du någon annan fundering så är det bara att maila.',
-  ].map((p) => `<p>${p}</p>`).join('\n') + '\n' + SIGNATURE_HTML;
+  const html = RINGLISTA_PARAGRAPHS.map((p) => `<p>${p}</p>`).join('\n') + '\n' + SIGNATURE_HTML;
 
   return { subject: 'Lite kort om hur EnklaBokslut funkar', html };
 }
