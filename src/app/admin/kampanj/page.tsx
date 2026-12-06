@@ -202,11 +202,11 @@ export default function KampanjPage() {
             mellan
             <input type="time" defaultValue={inst.start_tid.slice(0, 5)} key={`s${inst.start_tid}`}
               onBlur={(e) => e.target.value && e.target.value !== inst.start_tid.slice(0, 5) && spara({ start_tid: e.target.value })}
-              className="border border-slate-300 rounded-lg px-2 py-1 text-sm" />
+              className="bg-white text-slate-900 border border-slate-300 rounded-lg px-2 py-1 text-sm" />
             och
             <input type="time" defaultValue={inst.slut_tid.slice(0, 5)} key={`e${inst.slut_tid}`}
               onBlur={(e) => e.target.value && e.target.value !== inst.slut_tid.slice(0, 5) && spara({ slut_tid: e.target.value })}
-              className="border border-slate-300 rounded-lg px-2 py-1 text-sm" />
+              className="bg-white text-slate-900 border border-slate-300 rounded-lg px-2 py-1 text-sm" />
           </label>
           <label className="flex items-center gap-2">
             <input type="checkbox" checked={inst.bara_vardagar} onChange={(e) => spara({ bara_vardagar: e.target.checked })} />
@@ -221,14 +221,14 @@ export default function KampanjPage() {
         <h2 className="text-sm font-semibold text-slate-900 mb-1">Mejlet</h2>
         <p className="text-xs text-slate-500 mb-3">
           Skriv <code className="bg-slate-100 px-1 rounded">{'{fornamn}'}</code> där förnamnet ska stå, till exempel ”Hej {'{fornamn}'},”. Saknas förnamnet blir det ”Hej,”.
-          Signaturen och en avregistreringslänk läggs till automatiskt.
+          Skriv hälsningen och ditt namn sist i texten, som i ett vanligt mejl. Bara en liten avregistreringslänk läggs till under.
         </p>
         <div className="grid lg:grid-cols-2 gap-4">
           <div className="space-y-2">
             <input value={amne} onChange={(e) => setAmne(e.target.value)} placeholder="Ämne"
-              className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-blue-500" />
-            <textarea value={text} onChange={(e) => setText(e.target.value)} rows={14} placeholder={'Hej {fornamn},\n\n…'}
-              className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm leading-6 focus:outline-none focus:border-blue-500" />
+              className="w-full bg-white text-slate-900 placeholder:text-slate-400 border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-blue-500" />
+            <textarea value={text} onChange={(e) => setText(e.target.value)} rows={14} placeholder={'Hej {fornamn},\n\n…\n\nMed vänliga hälsningar,\nErik'}
+              className="w-full bg-white text-slate-900 placeholder:text-slate-400 border border-slate-300 rounded-lg px-3 py-2 text-sm leading-6 focus:outline-none focus:border-blue-500" />
             <div className="flex flex-wrap items-center gap-2">
               <button onClick={() => spara({ amne, text }, 'Texten är sparad.')} disabled={!textAndrad || !!upptagen}
                 className="px-3 py-1.5 text-sm font-semibold rounded-lg bg-slate-900 text-white hover:bg-slate-800 disabled:opacity-40">
@@ -237,7 +237,7 @@ export default function KampanjPage() {
               {textAndrad && <span className="text-xs text-amber-700">Ändringarna är inte sparade</span>}
               <span className="flex-1" />
               <input value={testTill} onChange={(e) => setTestTill(e.target.value)}
-                className="w-56 border border-slate-300 rounded-lg px-2 py-1.5 text-sm" />
+                className="w-56 bg-white text-slate-900 border border-slate-300 rounded-lg px-2 py-1.5 text-sm" />
               <button onClick={() => gor('test', async () => { await post({ action: 'test', till: testTill, amne, text }); return `Testmejlet är skickat till ${testTill}.`; })}
                 disabled={!!upptagen || !amne.trim() || !text.trim()}
                 className="px-3 py-1.5 text-sm rounded-lg border border-slate-300 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-40">

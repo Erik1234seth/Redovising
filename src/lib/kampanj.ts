@@ -1,6 +1,5 @@
 import { Resend } from 'resend';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { SIGNATURE_HTML } from '@/lib/emails/signature';
 
 /**
  * Mejlutskicket till potentiella kunder (2026-12-06).
@@ -106,17 +105,21 @@ const lankar = (s: string) => s.replace(/https?:\/\/[^\s<]+[^\s<.,;:!?)]/g, (u) 
 
 export const avregistreringslank = (token: string) => `${BAS_URL}/api/kampanj/avregistrera?t=${token}`;
 
+/**
+ * Mejlet som ett vanligt, handskrivet mejl: bara texten, utan formgiven
+ * signatur (Eriks val 2026-12-06). Hälsningen och namnet skrivs sist i
+ * texten. Under den står bara en liten avregistreringslänk.
+ */
 export function byggMejl(inst: Pick<KampanjInstallningar, 'amne' | 'text'>, m: Pick<KampanjMottagare, 'namn' | 'token'>) {
   const text = personlig(inst.text, m).trim();
   const avreg = avregistreringslank(m.token);
   const stycken = text.split(/\n\s*\n/).map((s) => `<p style="margin:0 0 14px 0;">${lankar(esc(s.trim())).replace(/\n/g, '<br>')}</p>`);
   const html =
-    '<div style="font-family:-apple-system, BlinkMacSystemFont, \'Segoe UI\', Arial, sans-serif; font-size:14px; line-height:1.6; color:#0a233d;">' +
-      stycken.join('') + SIGNATURE_HTML +
+    '<div style="font-family:Arial, sans-serif; font-size:14px; line-height:1.5; color:#222222;">' +
+      stycken.join('') +
       `<p style="margin:28px 0 0 0; font-size:11px; color:#9ca3af;">Vill du inte få mejl från oss? <a href="${avreg}" style="color:#9ca3af;">Avregistrera dig här</a>.</p>` +
     '</div>';
-  const textversion = `${text}\n\nMed vänliga hälsningar,\nErik Seth\nEnkla Bokslut\n072-519 16 16\nwww.enklabokslut.se\n\n`
-    + `Vill du inte få mejl från oss? Avregistrera dig här: ${avreg}`;
+  const textversion = `${text}\n\nVill du inte få mejl från oss? Avregistrera dig här: ${avreg}`;
   return { subject: personlig(inst.amne, m).trim(), html, text: textversion };
 }
 
