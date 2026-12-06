@@ -210,11 +210,26 @@ function collectMailMessages(threads, owners, uploads) {
         body: (m.getPlainBody() || '').substring(0, MAIL_SYNC_MAX_BODY),
         attachmentNames: names,
         sentAt: m.getDate().toISOString(),
+        autosvar: !outgoing && isAutoReply(m),
       });
     }
   }
 
   return out;
+}
+
+// Frånvaromeddelanden och andra automatiska svar. Utskicket ger hundratals,
+// och de ska varken bli leads eller fylla Inkorgens mapp Kampanj. Servern
+// känner också igen dem på ämnet, för de som saknar rubrikerna.
+function isAutoReply(m) {
+  try {
+    var auto = String(m.getHeader('Auto-Submitted') || '').toLowerCase();
+    if (auto && auto !== 'no') return true;
+    if (m.getHeader('X-Autoreply') || m.getHeader('X-Autorespond')) return true;
+  } catch (err) {
+    console.warn('isAutoReply: kunde inte läsa rubrikerna i ' + m.getId() + ': ' + err.message);
+  }
+  return false;
 }
 
 // "Anna <a@b.se>, c@d.se" → ['a@b.se', 'c@d.se']

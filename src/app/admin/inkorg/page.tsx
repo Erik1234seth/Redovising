@@ -17,7 +17,10 @@ import type {
  * konversationerna och u (eller Esc) går tillbaka till listan.
  */
 
-type Mapp = InkorgKategori | 'utkast' | 'skickat';
+type Mapp = InkorgKategori | 'kampanj' | 'utkast' | 'skickat';
+
+/** Leads som svarat på mejlutskicket har en egen mapp. Blir de kunder flyttar de till den vanliga. */
+const mappFor = (k: InkorgKonversation): InkorgKategori | 'kampanj' => (k.kampanj && k.kategori === 'lead' ? 'kampanj' : k.kategori);
 
 const IKONER = {
   meny: ['M4 6h16', 'M4 12h16', 'M4 18h16'],
@@ -27,6 +30,7 @@ const IKONER = {
   kund: ['M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2', 'M9 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8Z', 'M22 21v-2a4 4 0 0 0-3-3.87', 'M16 3.13a4 4 0 0 1 0 7.75'],
   utkast: ['M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z', 'M14 2v6h6', 'M16 13H8', 'M16 17H8', 'M10 9H8'],
   skickat: ['M22 2 11 13', 'M22 2 15 22 11 13 2 9Z'],
+  kampanj: ['m3 11 18-5v12L3 14v-3Z', 'M11.6 16.8a3 3 0 1 1-5.8-1.6'],
   tillbaka: ['M19 12H5', 'M12 19l-7-7 7-7'],
   arkiv: ['M21 8v13H3V8', 'M1 3h22v5H1Z', 'M10 12h4'],
   olast: ['M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z', 'm22 6-10 7L2 6'],
@@ -183,7 +187,7 @@ export default function InkorgPage() {
   useEffect(() => {
     try {
       const m = localStorage.getItem('inkorg.mapp');
-      if (m && ['lead', 'saknar', 'kund', 'utkast', 'skickat'].includes(m)) setMapp(m as Mapp);
+      if (m && ['lead', 'kampanj', 'saknar', 'kund', 'utkast', 'skickat'].includes(m)) setMapp(m as Mapp);
       if (localStorage.getItem('inkorg.smal') === '1') setSmal(true);
     } catch { /* inget sparat */ }
   }, []);
@@ -208,7 +212,7 @@ export default function InkorgPage() {
   const q = sok.trim().toLowerCase();
   /** Söker man letar man i alla mappar, som i Gmail. */
   const synliga = useMemo(() => (lista ?? []).filter((k) =>
-    (q ? true : mapp === 'utkast' ? k.utkast > 0 : k.kategori === mapp)
+    (q ? true : mapp === 'utkast' ? k.utkast > 0 : mappFor(k) === mapp)
     && (bara === 'alla' || (bara === 'olasta' ? k.olast : k.utkast > 0))
     && (!q || [k.namn, k.email, k.phone, k.senaste.text, k.senaste.amne].some((f) => f?.toLowerCase().includes(q)))),
   [lista, mapp, bara, q]);
@@ -218,7 +222,7 @@ export default function InkorgPage() {
     !q || [m.namn, m.till, m.amne, m.text].some((f) => f?.toLowerCase().includes(q))), [skickade, q]);
   const skickat = skickade?.find((m) => m.id === valtSkickat) ?? null;
 
-  const olasta = (id: InkorgKategori) => (lista ?? []).filter((k) => k.kategori === id && k.olast).length;
+  const olasta = (id: InkorgKategori | 'kampanj') => (lista ?? []).filter((k) => mappFor(k) === id && k.olast).length;
   const antalUtkast = (lista ?? []).filter((k) => k.utkast > 0).length;
 
   // Markeringen gäller det man ser — byts mapp, filter eller sökning börjar den om
@@ -292,7 +296,7 @@ export default function InkorgPage() {
     franLank.current = true;
     const k = new URLSearchParams(window.location.search).get('key');
     const traff = k && lista.find((x) => x.key === k || x.email === k || x.phone === k);
-    if (traff) { setMapp(traff.kategori); oppna(traff.key, 'replace'); }
+    if (traff) { setMapp(mappFor(traff)); oppna(traff.key, 'replace'); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lista]);
 
@@ -300,7 +304,7 @@ export default function InkorgPage() {
   const nyttSkickat = async (nyckel: string) => {
     setNytt(false);
     const traff = (await ladda()).find((k) => k.email?.toLowerCase() === nyckel || k.phone === nyckel);
-    if (traff) { valjMapp(traff.kategori); oppna(traff.key); }
+    if (traff) { valjMapp(mappFor(traff)); oppna(traff.key); }
   };
 
   const skriv = () => { setNytt(true); setNyttMin(false); setMeny(false); };
@@ -378,6 +382,7 @@ export default function InkorgPage() {
 
         <div className="space-y-0.5">
           {mappKnapp('lead', 'Leads', 'lead', olasta('lead'))}
+          {mappKnapp('kampanj', 'Kampanj', 'kampanj', olasta('kampanj'), 'Svar på mejlutskicket')}
           {mappKnapp('saknar', 'Saknar uppgifter', 'saknar', olasta('saknar'))}
           {mappKnapp('kund', 'Kunder', 'kund', olasta('kund'))}
         </div>
@@ -414,7 +419,12 @@ export default function InkorgPage() {
 
           {mapp === 'skickat' && skickat ? (
             <SkickatMejl m={skickat} onTillbaka={tillbaka}
-              onOppna={() => { if (skickat.personKey && skickat.kategori) { valjMapp(skickat.kategori); oppna(skickat.personKey); } }} />
+              onOppna={() => {
+                if (!skickat.personKey || !skickat.kategori) return;
+                const k = lista?.find((x) => x.key === skickat.personKey);
+                valjMapp(k ? mappFor(k) : skickat.kategori);
+                oppna(skickat.personKey);
+              }} />
           ) : vald ? (
             <Trad key={vald} personKey={vald} verktyg={tradVerktyg} onAndrat={andrat} />
           ) : (
@@ -440,7 +450,7 @@ export default function InkorgPage() {
                 {/* Menyn syns inte på mobil, så där står mappens namn här */}
                 {markerade.size === 0 && (
                   <span className="md:hidden ml-1 text-sm font-medium text-slate-800 truncate">
-                    {q ? 'Sökträffar' : { lead: 'Leads', saknar: 'Saknar uppgifter', kund: 'Kunder', utkast: 'Utkast', skickat: 'Skickat' }[mapp]}
+                    {q ? 'Sökträffar' : { lead: 'Leads', kampanj: 'Kampanj', saknar: 'Saknar uppgifter', kund: 'Kunder', utkast: 'Utkast', skickat: 'Skickat' }[mapp]}
                   </span>
                 )}
                 <span className="flex-1" />

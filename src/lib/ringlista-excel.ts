@@ -67,6 +67,8 @@ const RUBRIK_ALIAS: Record<string, Falt> = {
   email: 'email', epost: 'email', mejladress: 'email', mail: 'email',
   mobil: 'telefon', mobilnummer: 'telefon', telefonnummer: 'telefon',
   postnummer: 'postnr', anteckningar: 'anteckning', kommentar: 'anteckning', foretag: 'namn', företag: 'namn',
+  // Segmenteringsfilen till mejlutskicket (2026-12-06): "Företagsnamn" är personens namn, "Efternamn, Förnamn"
+  företagsnamn: 'namn', foretagsnamn: 'namn', peorgnr: 'personnummer', orgnr: 'personnummer', startdatum: 'registrerad',
 };
 
 function cellTillText(v: unknown, falt: Falt): string {
@@ -123,7 +125,9 @@ export function lasImport(fil: ArrayBuffer): { rader: ImportRad[]; kanTaBort: bo
   if (!ark) throw new Error('Filen har ingen flik');
   const alla = XLSX.utils.sheet_to_json<unknown[]>(ark, { header: 1, defval: '', raw: true });
 
-  const somRubriker = (rad: unknown[]) => rad.map((c) => RUBRIK_ALIAS[normalisera(String(c))] ?? null);
+  // Står samma fält i flera kolumner (Bransch_1, Bransch_2, Bransch_3) gäller den första
+  const somRubriker = (rad: unknown[]) => rad.map((c) => RUBRIK_ALIAS[normalisera(String(c))] ?? null)
+    .map((f, i, alla) => (f && alla.indexOf(f) === i ? f : null));
   const arRubrikrad = (rad: unknown[]) => { const r = somRubriker(rad); return r.includes('namn') && r.filter(Boolean).length >= 2; };
   const rubrikrad = alla.find(arRubrikrad);
   const aoa = alla.filter((r) => !arRubrikrad(r) && r.some((c) => String(c ?? '').trim()));

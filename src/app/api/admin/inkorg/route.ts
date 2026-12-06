@@ -61,7 +61,7 @@ const visningsnamn = (p: Built) => p.name || p.company || p.email || p.phone || 
 async function lasData(supabase: Supabase) {
   const [mejl, sms, mejlUtkast, skickade, last, dolda, profiler] = await Promise.all([
     supabase.from('mail_messages')
-      .select('gmail_message_id, gmail_thread_id, direction, customer_email, subject, body, attachment_names, sent_at')
+      .select('gmail_message_id, gmail_thread_id, direction, customer_email, subject, body, attachment_names, sent_at, inkorg, autosvar')
       .order('sent_at', { ascending: false }).limit(MAX_RADER),
     supabase.from('sms_messages')
       .select('id, phone, direction, body, status, error, kind, created_at')
@@ -91,15 +91,20 @@ function grupperaPerPerson(people: Map<string, Built>, data: Awaited<ReturnType<
   const perAlias = new Map<string, Built>();
   for (const p of people.values()) for (const a of p.aliases) perAlias.set(a, p);
 
-  const per = new Map<string, { person: Built; meddelanden: InkorgMeddelande[]; utkast: InkorgUtkast[] }>();
+  const per = new Map<string, { person: Built; meddelanden: InkorgMeddelande[]; utkast: InkorgUtkast[]; kampanj: boolean }>();
   const fa = (p: Built) => {
-    if (!per.has(p.key)) per.set(p.key, { person: p, meddelanden: [], utkast: [] });
+    if (!per.has(p.key)) per.set(p.key, { person: p, meddelanden: [], utkast: [], kampanj: false });
     return per.get(p.key)!;
   };
 
   for (const m of data.mejl) {
     const p = perAlias.get(emailKey(m.customer_email) ?? '');
     if (!p) continue;
+    if (m.inkorg === 'kampanj' && m.direction === 'in') {
+      // Utskicket ger hundratals frånvaromeddelanden. De ska inte fylla mappen Kampanj.
+      if (m.autosvar) continue;
+      fa(p).kampanj = true;
+    }
     fa(p).meddelanden.push({
       id: m.gmail_message_id, kanal: 'mejl', riktning: m.direction, at: m.sent_at, text: m.body ?? '',
       amne: m.subject, gmailMessageId: m.gmail_message_id, gmailThreadId: m.gmail_thread_id, adress: m.customer_email ?? undefined,
@@ -285,7 +290,7 @@ export async function GET(request: NextRequest) {
     }
 
     const konversationer: InkorgKonversation[] = [];
-    for (const { person: p, meddelanden, utkast } of per.values()) {
+    for (const { person: p, meddelanden, utkast, kampanj } of per.values()) {
       // Först när personen själv skrivit till oss blir det en konversation. Det
       // vi skickat ut (välkomstmejlet till leads, utskick) syns inte förrän de
       // svarar — då finns det med i tråden som sammanhang.
@@ -307,6 +312,7 @@ export async function GET(request: NextRequest) {
         senaste: { kanal: visa.kanal, riktning: visa.riktning, text: visa.text.replace(/\s+/g, ' ').slice(0, 160), amne: visa.amne ?? null, at: visa.at },
         olast: !!sistaIn && sistaIn.at > senastLast(p, data.last),
         utkast: utkast.length,
+        ...(kampanj ? { kampanj: true } : {}),
       });
     }
     konversationer.sort((a, b) => b.senaste.at.localeCompare(a.senaste.at));

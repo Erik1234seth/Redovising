@@ -5,6 +5,7 @@ import { REPLY_RULES } from '../reply-rules';
 import { anteckningarForPrompt } from '../../inkorg/anteckningar';
 import { byggMejlkontext } from '../../mejlkontext';
 import { tidigarePrisRegel, TIDIGARE_PRIS_LANK } from '../../tidigare-pris';
+import { kampanjHistorik } from '../../kampanj';
 
 // Förut 1000 tecken av mejlet och de sista 3000 av tråden. Ett långt frågemejl
 // från ett lead blev då början (hälsningen) plus slutet (sista frågorna, som
@@ -99,7 +100,9 @@ export async function handleUnknownUser(params: {
   // samma text med två gånger. Tråden används bara om arkivet inte gick att läsa.
   const arkiv = await byggMejlkontext(supabase, { userId: null, emails: [senderEmail], utanMessageId: messageId })
     .catch(() => '');
-  const emailHistory = [arkiv || params.emailHistory, smsKontext].filter(Boolean).join('\n\n') || undefined;
+  // Svarar personen på utskicket står vårt mejl först. Det gick via Resend och finns inte i arkivet.
+  const utskick = await kampanjHistorik(supabase, senderEmail).catch(() => '');
+  const emailHistory = [utskick, arkiv || params.emailHistory, smsKontext].filter(Boolean).join('\n\n') || undefined;
   const attachmentNames = params.attachmentNames ?? [];
 
   // Skapa konto-länken ur länkregistret (knowledge/lankregister.md). Förut gick

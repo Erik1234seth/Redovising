@@ -11,6 +11,7 @@ erik@enklabokslut.se. Projektet äger både Gmail-inkorgen och utskicken.
 | `sync-mail.gs` | Gmail → oss | Tidsstyrd trigger varje timme speglar alla konversationer, åt båda hållen, till `/api/inmail/messages/import` (tabellen `mail_messages`). Syns under fliken Mejl på personsidan. Varken `doGet` eller `doPost`. |
 | `export-sent.gs` | Gmail → oss | Tidsstyrd trigger skickar nattligen upp dina skickade svar till `/api/inmail/examples/import`, så AI:n kan härma din ton. Varken `doGet` eller `doPost`. |
 | `fragemejl.gs` | oss → inkorgen | Tidsstyrd trigger kl 18 ber `/api/inmail/fragemejl` skriva ett frågemejl per kund om alla transaktioner som saknar uppgifter. Blir utkast i inkorgen. Kör `setUpFragemejl()` en gång. Varken `doGet` eller `doPost`. |
+| `kampanj.gs` | oss → Resend | Tidsstyrd trigger varje minut anropar `/api/kampanj/skicka-nasta`, som skickar nästa mejl i utskicket om det är dags. Takt, tidsfönster och paus ställs in på `/admin/kampanj`. Kör `setUpKampanj()` en gång, `removeKampanj()` när utskicket är klart. Varken `doGet` eller `doPost`. |
 
 Ett Apps Script-projekt får ha **en** `doGet` och **en** `doPost`. `check-inbox`
 äger den ena och `send-mail` den andra, så lägg inte till fler av dem.
@@ -52,6 +53,16 @@ no-reply-adresser tas inte med.
 
 **Sätt igång:** kör `setUpMailSync()` en gång, sedan `syncMailBackfill()` tills
 den säger KLART. `removeMailSync()` stänger av.
+
+## Mejlutskicket (från 2026-12-06)
+
+Utskicket går inte via Gmail utan via Resend, från `erik@seth.enklabokslut.se`.
+Svaren går till `erik+kampanj@enklabokslut.se`, alltså Eriks vanliga brevlåda.
+Ett filter i Gmail (Till: `erik+kampanj@enklabokslut.se` → etiketten Kampanj,
+hoppa över inkorgen) håller dem borta från den vanliga inkorgen. `sync-mail.gs`
+och `check-inbox.gs` söker utan `in:inbox`, så de hittar svaren ändå, och
+servern lägger dem i Inkorgens mapp Kampanj. `sync-mail.gs` flaggar
+frånvaromeddelanden (rubriken `Auto-Submitted`) så att de inte blir leads.
 
 ## Inkorgen (från 2026-10-10)
 

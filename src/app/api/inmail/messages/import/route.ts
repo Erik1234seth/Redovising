@@ -3,6 +3,7 @@ import { sendMailNotices } from '@/lib/sms/mail-notice';
 import { createClient } from '@supabase/supabase-js';
 import { cleanBody } from '@/lib/inmail/clean-body';
 import { isNoReplyAddress } from '@/lib/inmail/no-reply';
+import { KAMPANJ_SVAR_TILL, noteraKampanjsvar } from '@/lib/kampanj';
 
 // Tar emot mejl från Gmail (Apps Script: sync-mail.gs) och sparar dem i
 // mail_messages, åt båda hållen. Det blir kundens mejlhistorik i adminpanelen,
@@ -25,7 +26,12 @@ interface IncomingMessage {
   body?: string;
   attachmentNames?: string[];
   sentAt: string;
+  /** Gmail-rubriken Auto-Submitted eller liknande: ett frånvaromeddelande, inte ett svar. */
+  autosvar?: boolean;
 }
+
+/** Frånvaromeddelanden som inte har rubriken Auto-Submitted känns igen på ämnet. */
+const AUTOSVAR_AMNE = /^(automatiskt svar|autosvar|auto(matic)?[ -]?reply|out of (the )?office|frånvaro|abwesend|absence)\b/i;
 
 // Ett långt nyhetsbrev eller en lång citatkedja ska inte kunna bli en rad på
 // flera megabyte. Det som står först är det kunden skrev.
@@ -55,18 +61,22 @@ export async function POST(request: Request) {
       .map((m) => {
         const customer = m.customerEmail?.trim().toLowerCase();
         const raw = (m.body ?? '').replace(/\r/g, '').slice(0, MAX_RAW);
+        const to = (m.to ?? []).map((t) => t.trim().toLowerCase()).filter(Boolean);
         return {
           gmail_message_id: m.messageId,
           gmail_thread_id: m.gmailThreadId,
           direction: m.direction,
           from_email: m.from?.trim().toLowerCase() || null,
-          to_emails: (m.to ?? []).map((t) => t.trim().toLowerCase()).filter(Boolean),
+          to_emails: to,
           customer_email: customer,
           subject: m.subject?.trim() || null,
           body: cleanBody(raw),
           body_raw: raw,
           attachment_names: m.attachmentNames ?? [],
           sent_at: m.sentAt,
+          // Svar på utskicket går till svarsadressen (Reply-To), se @/lib/kampanj
+          inkorg: m.direction === 'in' && to.includes(KAMPANJ_SVAR_TILL) ? 'kampanj' : 'vanlig',
+          autosvar: m.direction === 'in' && (!!m.autosvar || AUTOSVAR_AMNE.test(m.subject?.trim() ?? '')),
         };
       })
       // Systemutskick och studsar är ingen konversation med en kund
@@ -99,6 +109,10 @@ export async function POST(request: Request) {
 
     const newlySent = rows.filter((r) => r.direction === 'out' && !knownIds.has(r.gmail_message_id));
     if (newlySent.length) after(() => sendMailNotices(getSupabase(), newlySent));
+
+    // Svar på utskicket: markeras som svar, och personen blir lead. Frånvaromeddelanden räknas inte.
+    const kampanjsvar = rows.filter((r) => r.inkorg === 'kampanj' && !r.autosvar);
+    if (kampanjsvar.length) after(() => noteraKampanjsvar(getSupabase(), kampanjsvar));
 
     return NextResponse.json({ imported: rows.length, skipped });
   } catch (err) {

@@ -460,6 +460,8 @@ export interface InkorgKonversation {
   olast: boolean;
   /** Utkast som väntar på att skickas, mejl och SMS. */
   utkast: number;
+  /** Personen har svarat på mejlutskicket. Leads med det här ligger i mappen Kampanj i stället för Leads. */
+  kampanj?: boolean;
 }
 
 /** Ett mejl vi skickat, för fliken Skickat. Personen saknas när mottagaren inte finns hos oss. */
