@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import Mottagare from './_mottagare';
 
 /**
  * Mejlutskicket till potentiella kunder. Ett mejl i taget i den takt som
@@ -22,7 +23,7 @@ interface Installningar {
 
 interface Siffror {
   totalt: number; vantar: number; skickar: number; skickad: number; studsad: number; anmald: number;
-  avregistrerad: number; fel: number; levererade: number; oppnade: number; klickade: number; svarat: number;
+  avregistrerad: number; fel: number; borttagen: number; levererade: number; oppnade: number; klickade: number; svarat: number;
 }
 
 interface Uppfoljning { id: string; email: string; namn: string | null; telefon: string | null; ort: string | null; oppnad_at: string | null; klickad_at: string | null }
@@ -71,6 +72,8 @@ export default function KampanjPage() {
   const [forhand, setForhand] = useState<{ subject: string; html: string } | null>(null);
   const [upptagen, setUpptagen] = useState('');
   const [valda, setValda] = useState<Set<string>>(new Set());
+  // Ökar varje gång sidan hämtats om, så att mottagarlistan hämtas om samtidigt
+  const [version, setVersion] = useState(0);
   const filval = useRef<HTMLInputElement>(null);
 
   const ladda = useCallback(async (medText = false) => {
@@ -78,6 +81,7 @@ export default function KampanjPage() {
       const d = await fetch('/api/admin/kampanj').then((r) => r.json());
       if (d.error) { setFel(d.error); return; }
       setData(d);
+      setVersion((v) => v + 1);
       if (medText) { setAmne(d.installningar.amne); setText(d.installningar.text); }
     } catch { setFel('Kunde inte hämta utskicket'); }
   }, []);
@@ -176,7 +180,7 @@ export default function KampanjPage() {
 
       {/* Siffrorna */}
       <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-2">
-        <Tal namn="I listan" varde={s.totalt} under={`${s.vantar} väntar`} />
+        <Tal namn="I listan" varde={s.totalt - s.borttagen} under={`${s.vantar} väntar${s.borttagen ? ` · ${s.borttagen} borttagna` : ''}`} />
         <Tal namn="Skickade" varde={skickade} />
         <Tal namn="Öppnade" varde={s.oppnade} under={procent(s.oppnade, skickade)} />
         <Tal namn="Klickade" varde={s.klickade} under={procent(s.klickade, skickade)} />
@@ -316,13 +320,19 @@ export default function KampanjPage() {
                   <button onClick={() => gor('igen', async () => { await post({ action: 'forsok-igen', id: r.id }); })}
                     className="text-xs text-blue-700 hover:underline">Försök igen</button>
                 )}
-                <button onClick={() => gor('bort', async () => { await post({ action: 'avregistrera', id: r.id }); })}
+                <button onClick={() => gor('bort', async () => {
+                  const res = await fetch('/api/admin/kampanj/mottagare', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'ta-bort', id: r.id }) });
+                  const d = await res.json().catch(() => ({}));
+                  if (!res.ok || d.error) throw new Error(d.error || 'Något gick fel');
+                })}
                   className="text-xs text-slate-500 hover:underline">Ta bort</button>
               </li>
             ))}
           </ul>
         </section>
       )}
+
+      <Mottagare version={version} onAndrat={() => ladda()} />
     </div>
   );
 }

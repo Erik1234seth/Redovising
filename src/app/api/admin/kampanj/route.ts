@@ -14,13 +14,14 @@ import {
  * POST forhandsvisa → mejlet som det ser ut för en mottagare, utan att spara
  * POST test         → ett testmejl med texten i rutorna, utan att spara
  * POST ringlistan   → valda mottagare läggs i ringlistan
- * POST avregistrera → en mottagare tas bort ur utskicket för hand (svarade "nej tack")
+ *
+ * Listan över alla mottagare, och att ta bort en ur kön, finns i ./mottagare.
  */
 
 type Supabase = ReturnType<typeof createServerClient>;
 const fel = (error: string, status = 400) => NextResponse.json({ error }, { status });
 
-const STATUSAR = ['vantar', 'skickar', 'skickad', 'studsad', 'anmald', 'avregistrerad', 'fel'] as const;
+const STATUSAR = ['vantar', 'skickar', 'skickad', 'studsad', 'anmald', 'avregistrerad', 'fel', 'borttagen'] as const;
 
 /** En påhittad mottagare till förhandsvisningen och testmejlet. */
 const TESTMOTTAGARE = { id: 'test', email: '', namn: 'Svensson, Anna', token: '00000000-0000-0000-0000-000000000000' };
@@ -159,13 +160,6 @@ export async function POST(request: NextRequest) {
         }
         await supabase.from('kampanj_mottagare').update({ till_ringlistan_at: new Date().toISOString() }).in('id', ids);
         return NextResponse.json({ ok: true, tillagda: nya.length, fanns: (valda ?? []).length - nya.length });
-      }
-
-      case 'avregistrera': {
-        if (!body.id) return fel('id krävs');
-        const { error } = await supabase.from('kampanj_mottagare')
-          .update({ status: 'avregistrerad', avregistrerad_at: new Date().toISOString() }).eq('id', body.id);
-        return error ? fel(error.message, 500) : NextResponse.json({ ok: true });
       }
 
       case 'forsok-igen': {

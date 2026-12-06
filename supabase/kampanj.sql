@@ -61,3 +61,10 @@ alter table public.kampanj_installningar enable row level security;
 alter table public.mail_messages add column if not exists inkorg text not null default 'vanlig';
 -- Frånvaromeddelanden och andra automatiska svar
 alter table public.mail_messages add column if not exists autosvar boolean not null default false;
+
+-- Erik kan ta bort en mottagare ur kön för hand (2026-12-06). Raden står kvar
+-- så att den inte läses in igen, och kan läggas tillbaka i kön.
+alter table public.kampanj_mottagare drop constraint if exists kampanj_mottagare_status_check;
+alter table public.kampanj_mottagare add constraint kampanj_mottagare_status_check
+  check (status in ('vantar', 'skickar', 'skickad', 'studsad', 'anmald', 'avregistrerad', 'fel', 'borttagen'));
+alter table public.kampanj_mottagare add column if not exists borttagen_at timestamptz;
