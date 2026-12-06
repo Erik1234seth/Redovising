@@ -12,6 +12,8 @@ import { lasImport } from './ringlista-excel';
  * Hoppar över rader utan giltig mejladress, firmor som frånsagt sig reklam,
  * dubbletter, de som redan finns i utskicket, de som redan är leads eller
  * kunder, och de i ringlistan som sagt nej eller redan fått info.
+ * Kunder känns igen på mejl (konto eller abonnemang), personnummer/orgnr
+ * och telefon, eftersom de kan ha registrerat sig med en annan adress.
  * Personnummer sparas inte.
  */
 
@@ -47,6 +49,12 @@ export async function allaVarden(
   }
 }
 
+const siffror = (v: unknown) => String(v ?? '').replace(/\D/g, '');
+/** Personnummer eller orgnr som tio siffror, så att 19/20 först och bindestreck inte spelar roll */
+const pnr = (v: unknown) => { const s = siffror(v); return s.length === 12 ? s.slice(2) : s.length === 10 ? s : ''; };
+/** Telefon som de nio sista siffrorna, så att 070… och +4670… blir samma */
+const tel = (v: unknown) => { const s = siffror(v); return s.length >= 8 ? s.slice(-9) : ''; };
+
 /** `provkorning` räknar bara, utan att lägga in något. Kastar ett fel med en text som kan visas. */
 export async function importeraMottagare(
   supabase: SupabaseClient, fil: ArrayBuffer, { provkorning = false } = {},
@@ -58,12 +66,21 @@ export async function importeraMottagare(
   }
   if (!rader.length) throw new Error('Hittade inga rader med namn i filen');
 
-  const [iUtskicket, leads, konton, ringlistan] = await Promise.all([
+  const [iUtskicket, leads, konton, abonnemang, kundOrgnr, kundTel, ringlistan] = await Promise.all([
     allaVarden(supabase, 'kampanj_mottagare'),
     allaVarden(supabase, 'contact_requests'),
     allaVarden(supabase, 'profiles'),
+    allaVarden(supabase, 'subscriptions'),
+    allaVarden(supabase, 'profiles', 'org_nr'),
+    allaVarden(supabase, 'profiles', 'phone'),
     allaVarden(supabase, 'ringlista', 'email', (q) => q.or('status.eq.ej_intresserad,info_skickad_at.not.is.null')),
   ]);
+  const kundPnr = new Set([...kundOrgnr].map(pnr).filter(Boolean));
+  const kundTelefon = new Set([...kundTel].map(tel).filter(Boolean));
+  const arKund = (email: string, r: { personnummer?: string; telefon?: string }) =>
+    konton.has(email) || abonnemang.has(email)
+    || (!!pnr(r.personnummer) && kundPnr.has(pnr(r.personnummer)))
+    || (!!tel(r.telefon) && kundTelefon.has(tel(r.telefon)));
 
   const nya: Record<string, unknown>[] = [];
   const settIFilen = new Set<string>();
@@ -75,7 +92,7 @@ export async function importeraMottagare(
     if (settIFilen.has(email)) { res.dubbletter++; continue; }
     settIFilen.add(email);
     if (iUtskicket.has(email)) { res.redanIUtskicket++; continue; }
-    if (leads.has(email) || konton.has(email)) { res.redanKand++; continue; }
+    if (leads.has(email) || arKund(email, r)) { res.redanKand++; continue; }
     if (ringlistan.has(email)) { res.ringlistan++; continue; }
     nya.push({ email, namn: r.namn || null, telefon: r.telefon || null, bransch: r.bransch || null, ort: r.ort || null });
   }
