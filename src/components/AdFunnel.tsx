@@ -15,6 +15,7 @@ const FOTRAD_BETALNING = ENDAST_AR
   ? 'Ingen betalning nu · 2026 betalas årsvis efter bokslutet'
   : 'Ingen betalning nu · Ingen bindningstid';
 import { questions } from '@/data/kvalificera-questions';
+import { trackLeadConversion } from '@/lib/google-ads';
 import {
   TIME_SLOTS,
   isSlotBooked,
@@ -356,6 +357,7 @@ export default function AdFunnel({ refCode, onClose, source = 'annons', visitId 
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Något gick fel');
+      trackLeadConversion();
       setStage('done');
     } catch (err: any) {
       setSendError(err.message || 'Något gick fel. Försök igen.');

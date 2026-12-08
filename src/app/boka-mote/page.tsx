@@ -6,6 +6,7 @@ const CORAL = '#E95C63';
 const NAV_BG = '#173b57';
 
 import { TIME_SLOTS, isSlotBooked, toDateStr, firstBookableDate, upcomingWeekdays } from '@/lib/meetingSlots';
+import { trackLeadConversion } from '@/lib/google-ads';
 
 const WEEKDAYS = ['Mån', 'Tis', 'Ons', 'Tor', 'Fre', 'Lör', 'Sön'];
 const MONTHS = ['Januari', 'Februari', 'Mars', 'April', 'Maj', 'Juni', 'Juli', 'Augusti', 'September', 'Oktober', 'November', 'december'];
@@ -103,6 +104,7 @@ export default function BokaMote() {
         return;
       }
       if (!res.ok) throw new Error('Något gick fel');
+      trackLeadConversion();
       setStep('done');
     } catch {
       setError('Något gick fel. Försök igen eller maila oss direkt.');
