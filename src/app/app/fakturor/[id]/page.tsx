@@ -30,6 +30,7 @@ interface Faktura {
   kund_ort: string | null;
   kund_land: string | null;
   kund_org_nr: string | null;
+  kund_vat_nr: string | null;
   rader: FakturaRad[];
   belopp_exkl_moms: number;
   moms_belopp: number;
@@ -134,6 +135,7 @@ export default function FakturaVyPage() {
         kund_ort: faktura!.kund_ort,
         kund_land: faktura!.kund_land,
         kund_org_nr: faktura!.kund_org_nr,
+        kund_vat_nr: faktura!.kund_vat_nr,
         rader: faktura!.rader,
         husavdrag: faktura!.husavdrag,
         dokumenttyp: faktura!.dokumenttyp,
@@ -206,6 +208,7 @@ export default function FakturaVyPage() {
           kundInfo: {
             namn: faktura!.kund_namn,
             org_nr: faktura!.kund_org_nr ?? '',
+            vat_nr: faktura!.kund_vat_nr ?? '',
             adress: faktura!.kund_adress ?? '',
             postnummer: faktura!.kund_postnummer ?? '',
             ort: faktura!.kund_ort ?? '',
@@ -381,6 +384,7 @@ function FakturaInnehall({
           <div style={{ fontSize: 10, fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: 1, marginBottom: 8 }}>Till</div>
           <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 4 }}>{faktura.kund_namn}</div>
           {faktura.kund_org_nr && <div style={{ fontSize: 12, color: '#64748b', marginBottom: 2 }}>Org-nr: {faktura.kund_org_nr}</div>}
+          {faktura.kund_vat_nr && <div style={{ fontSize: 12, color: '#64748b', marginBottom: 2 }}>VAT-nr: {faktura.kund_vat_nr}</div>}
           {faktura.kund_adress && <div style={{ fontSize: 12, color: '#64748b', marginBottom: 2 }}>{faktura.kund_adress}</div>}
           {(faktura.kund_postnummer || faktura.kund_ort) && (
             <div style={{ fontSize: 12, color: '#64748b', marginBottom: 2 }}>

@@ -15,7 +15,7 @@ interface EmailBody {
   fakturaId: string;
   fakturaInfo: { faktura_nr: string; faktura_datum: string; forfallo_datum: string; betalningsdagar: number; };
   säljarInfo: { company_name: string; full_name: string; adress: string; postnummer: string; ort: string; org_nr: string; momsnr: string; email: string; };
-  kundInfo: { namn: string; org_nr: string; adress: string; postnummer: string; ort: string; email: string; };
+  kundInfo: { namn: string; org_nr: string; vat_nr?: string; adress: string; postnummer: string; ort: string; email: string; };
   rader: Rad[];
   momsByRate: MomsRad[];
   totalExkl: number;
@@ -93,6 +93,7 @@ export async function POST(request: Request) {
                 <div style="font-size:10px;font-weight:700;color:#94a3b8;text-transform:uppercase;letter-spacing:1px;margin-bottom:8px;">Till</div>
                 <div style="font-size:13px;font-weight:700;color:#1e293b;">${kundInfo.namn}</div>
                 ${kundInfo.org_nr ? `<div style="font-size:12px;color:#94a3b8;">Org-nr: ${kundInfo.org_nr}</div>` : ''}
+                ${kundInfo.vat_nr ? `<div style="font-size:12px;color:#94a3b8;">VAT-nr: ${kundInfo.vat_nr.replace(/[^A-Za-z0-9]/g, '')}</div>` : ''}
                 ${kundInfo.adress ? `<div style="font-size:13px;color:#64748b;">${kundInfo.adress}</div>` : ''}
                 ${(kundInfo.postnummer || kundInfo.ort) ? `<div style="font-size:13px;color:#64748b;">${[kundInfo.postnummer, kundInfo.ort].filter(Boolean).join(' ')}</div>` : ''}
                 ${kundInfo.email ? `<div style="font-size:12px;color:#94a3b8;">${kundInfo.email}</div>` : ''}

@@ -43,9 +43,11 @@ export async function vies(vat: string): Promise<Vies> {
 
 const nyckel = (namn: string) => namn.toLowerCase().replace(/[^a-z0-9åäöæøü]/g, '');
 
-/** Numret ur kundregistret, om köparen finns där med org.nr och ett EU-land. */
-export function franKundregister(namn: string, kunder: { namn: string | null; org_nr: string | null; land: string | null }[]): string | null {
+/** Numret ur kundregistret: kundens VAT-nummer, annars org.nr ihop med ett EU-land. */
+export function franKundregister(namn: string, kunder: { namn: string | null; org_nr: string | null; land: string | null; vat_nr?: string | null }[]): string | null {
   const k = kunder.find((x) => x.namn && nyckel(x.namn) === nyckel(namn));
+  const vat = normaliseraVat(k?.vat_nr);
+  if (vat && !vatFel(vat)) return vat;
   if (!k?.org_nr) return null;
   const nr = normaliseraVat(k.org_nr);
   if (!vatFel(nr)) return nr;

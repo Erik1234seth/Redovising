@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import { createClient } from '@/lib/supabase';
+import { normaliseraVat } from '@/lib/moms/periodisk';
 
 const NAV_BG = '#173b57';
 const CORAL = '#E95C63';
@@ -32,7 +33,7 @@ interface Produkt {
 
 interface KundForm {
   namn: string; email: string; telefon: string; adress: string;
-  postnummer: string; ort: string; land: string; org_nr: string;
+  postnummer: string; ort: string; land: string; org_nr: string; vat_nr: string;
 }
 
 interface ProduktForm {
@@ -79,7 +80,7 @@ export default function KunderProdukterPage() {
 
   // Kund modal
   const [showNyKund, setShowNyKund] = useState(false);
-  const [kundForm, setKundForm] = useState<KundForm>({ namn: '', email: '', telefon: '', adress: '', postnummer: '', ort: '', land: 'Sverige', org_nr: '' });
+  const [kundForm, setKundForm] = useState<KundForm>({ namn: '', email: '', telefon: '', adress: '', postnummer: '', ort: '', land: 'Sverige', org_nr: '', vat_nr: '' });
   const [kundSaving, setKundSaving] = useState(false);
   const [kundError, setKundError] = useState<string | null>(null);
 
@@ -133,11 +134,12 @@ export default function KunderProdukterPage() {
         ort: kundForm.ort || null,
         land: kundForm.land || null,
         org_nr: kundForm.org_nr || null,
+        vat_nr: normaliseraVat(kundForm.vat_nr) || null,
       }).select('id,namn,email,org_nr,ort').single();
       if (error) throw error;
       setKunder(prev => [...prev, data].sort((a, b) => a.namn.localeCompare(b.namn)));
       setShowNyKund(false);
-      setKundForm({ namn: '', email: '', telefon: '', adress: '', postnummer: '', ort: '', land: 'Sverige', org_nr: '' });
+      setKundForm({ namn: '', email: '', telefon: '', adress: '', postnummer: '', ort: '', land: 'Sverige', org_nr: '', vat_nr: '' });
     } catch { setKundError('Något gick fel. Försök igen.'); }
     finally { setKundSaving(false); }
   }
@@ -418,6 +420,11 @@ export default function KunderProdukterPage() {
                   <label className={labelCls}>Land</label>
                   <input type="text" value={kundForm.land} onChange={e => setKundForm(f => ({ ...f, land: e.target.value }))}
                     placeholder="Sverige" className={inputCls} style={ringStyle} />
+                </div>
+                <div className="col-span-2">
+                  <label className={labelCls}>VAT-nummer <span className="normal-case font-normal text-slate-400">(företag i andra EU-länder)</span></label>
+                  <input type="text" value={kundForm.vat_nr} onChange={e => setKundForm(f => ({ ...f, vat_nr: e.target.value }))}
+                    placeholder="T.ex. DE123456789" className={inputCls} style={ringStyle} />
                 </div>
               </div>
               {kundError && <p className="mt-3 text-xs text-red-500">{kundError}</p>}

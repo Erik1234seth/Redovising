@@ -8,6 +8,7 @@ import {
   HUSAVDRAG_PROCENT, beraknaAvdrag, husavdragEtikett, type Husavdrag, type HusavdragTyp,
 } from '@/lib/husavdrag';
 import { VALUTOR, STANDARD_VALUTA, formatBelopp, type Valuta } from '@/lib/valuta';
+import { normaliseraVat } from '@/lib/moms/periodisk';
 
 const NAV_BG = '#173b57';
 
@@ -18,7 +19,7 @@ type PrisMode = 'exkl' | 'inkl';
 
 interface NyKundForm {
   namn: string; email: string; telefon: string; adress: string;
-  postnummer: string; ort: string; land: string; org_nr: string;
+  postnummer: string; ort: string; land: string; org_nr: string; vat_nr: string;
 }
 
 interface NyProduktForm {
@@ -50,6 +51,7 @@ interface KundForm {
   ort: string;
   land: string;
   org_nr: string;
+  vat_nr: string;
 }
 
 interface SparadKund {
@@ -61,7 +63,16 @@ interface SparadKund {
   ort: string | null;
   land: string | null;
   org_nr: string | null;
+  vat_nr: string | null;
 }
+
+const KUND_KOLUMNER = 'id,namn,email,adress,postnummer,ort,land,org_nr,vat_nr';
+const tomKund = (): KundForm => ({ namn: '', email: '', adress: '', postnummer: '', ort: '', land: 'Sverige', org_nr: '', vat_nr: '' });
+const tomNyKund = (): NyKundForm => ({ namn: '', email: '', telefon: '', adress: '', postnummer: '', ort: '', land: 'Sverige', org_nr: '', vat_nr: '' });
+const kundFran = (k: SparadKund): KundForm => ({
+  namn: k.namn, email: k.email ?? '', adress: k.adress ?? '', postnummer: k.postnummer ?? '', ort: k.ort ?? '',
+  land: k.land ?? 'Sverige', org_nr: k.org_nr ?? '', vat_nr: k.vat_nr ?? '',
+});
 
 interface SparadProdukt {
   id: string;
@@ -91,7 +102,7 @@ export default function NyFakturaPage() {
   const [sparadeProdukter, setSparadeProdukter] = useState<SparadProdukt[]>([]);
   const [produktDropdownRadId, setProduktDropdownRadId] = useState<string | null>(null);
   const [valdKundId, setValdKundId] = useState<string>('');
-  const [kund, setKund] = useState<KundForm>({ namn: '', email: '', adress: '', postnummer: '', ort: '', land: 'Sverige', org_nr: '' });
+  const [kund, setKund] = useState<KundForm>(tomKund());
 
   const [dokumenttyp, setDokumenttyp] = useState<'faktura' | 'offert'>('faktura');
   const arOffert = dokumenttyp === 'offert';
@@ -120,7 +131,7 @@ export default function NyFakturaPage() {
   const [error, setError] = useState<string | null>(null);
 
   const [showNyKundModal, setShowNyKundModal] = useState(false);
-  const [kundForm, setKundForm] = useState<NyKundForm>({ namn: '', email: '', telefon: '', adress: '', postnummer: '', ort: '', land: 'Sverige', org_nr: '' });
+  const [kundForm, setKundForm] = useState<NyKundForm>(tomNyKund());
   const [kundSaving, setKundSaving] = useState(false);
   const [kundError, setKundError] = useState<string | null>(null);
 
@@ -138,7 +149,7 @@ export default function NyFakturaPage() {
     async function init() {
       const supabase = createClient();
       const [kRes, fRes, pRes] = await Promise.all([
-        supabase.from('kunder').select('id,namn,email,adress,postnummer,ort,land,org_nr').order('namn'),
+        supabase.from('kunder').select(KUND_KOLUMNER).order('namn'),
         supabase.from('fakturor').select('id', { count: 'exact', head: true }),
         supabase.from('produkter').select('id,namn,beskrivning,pris_exkl_moms,momssats,enhet').order('namn'),
       ]);
@@ -164,12 +175,12 @@ export default function NyFakturaPage() {
     if (id === '_add') { setShowNyKundModal(true); return; }
     setValdKundId(id);
     if (!id) {
-      setKund({ namn: '', email: '', adress: '', postnummer: '', ort: '', land: 'Sverige', org_nr: '' });
+      setKund(tomKund());
       return;
     }
     const k = sparadeKunder.find(k => k.id === id);
     if (k) {
-      setKund({ namn: k.namn, email: k.email ?? '', adress: k.adress ?? '', postnummer: k.postnummer ?? '', ort: k.ort ?? '', land: k.land ?? 'Sverige', org_nr: k.org_nr ?? '' });
+      setKund(kundFran(k));
       if (!personnummer && k.org_nr) setPersonnummer(k.org_nr);
     }
   }
@@ -189,13 +200,14 @@ export default function NyFakturaPage() {
         ort: kundForm.ort || null,
         land: kundForm.land || null,
         org_nr: kundForm.org_nr || null,
-      }).select('id,namn,email,adress,postnummer,ort,land,org_nr').single();
+        vat_nr: normaliseraVat(kundForm.vat_nr) || null,
+      }).select(KUND_KOLUMNER).single();
       if (error) throw error;
       setSparadeKunder(prev => [...prev, data].sort((a, b) => a.namn.localeCompare(b.namn)));
       setValdKundId(data.id);
-      setKund({ namn: data.namn, email: data.email ?? '', adress: data.adress ?? '', postnummer: data.postnummer ?? '', ort: data.ort ?? '', land: data.land ?? 'Sverige', org_nr: data.org_nr ?? '' });
+      setKund(kundFran(data));
       setShowNyKundModal(false);
-      setKundForm({ namn: '', email: '', telefon: '', adress: '', postnummer: '', ort: '', land: 'Sverige', org_nr: '' });
+      setKundForm(tomNyKund());
     } catch { setKundError('Något gick fel. Försök igen.'); }
     finally { setKundSaving(false); }
   }
@@ -302,6 +314,8 @@ export default function NyFakturaPage() {
       att_betala: Math.round(attBetala * 100) / 100,
     } : null;
 
+    const vatNr = normaliseraVat(kund.vat_nr) || null;
+
     setSaving(true);
     setError(null);
     try {
@@ -317,6 +331,7 @@ export default function NyFakturaPage() {
         kund_ort: kund.ort || null,
         kund_land: kund.land || 'Sverige',
         kund_org_nr: kund.org_nr || null,
+        kund_vat_nr: vatNr,
         faktura_datum: fakturaDatum,
         leverans_datum: leveransDatum || null,
         forfallo_datum: forfalloDatum,
@@ -337,6 +352,11 @@ export default function NyFakturaPage() {
         status: arOffert ? 'offert' : 'obetald',
       }).select('id').single();
       if (dbErr) throw dbErr;
+      // Ett nytt eller ändrat VAT-nummer sparas på kunden, så att det fylls i nästa gång
+      const sparad = sparadeKunder.find(k => k.id === valdKundId);
+      if (vatNr && sparad && sparad.vat_nr !== vatNr) {
+        await supabase.from('kunder').update({ vat_nr: vatNr }).eq('id', valdKundId);
+      }
       if (betalsatt === 'bankgiro' && bankgiro) {
         await supabase.from('profiles').update({ bankgiro }).eq('id', user.id);
       }
@@ -461,6 +481,12 @@ export default function NyFakturaPage() {
                       <div className={readonlyCls}>{[kund.postnummer, kund.ort].filter(Boolean).join(' ')}</div>
                     </div>
                   )}
+                  <div className="col-span-2">
+                    <label className={labelCls}>VAT-nummer <span className="normal-case font-normal text-slate-400">(företag i andra EU-länder)</span></label>
+                    <input type="text" value={kund.vat_nr} onChange={e => setKund(k => ({ ...k, vat_nr: e.target.value }))}
+                      placeholder="T.ex. DE123456789" className={inputCls} style={ringStyle} />
+                    <p className="text-xs text-slate-400 mt-1.5">Står på fakturan och sparas på kunden till nästa gång</p>
+                  </div>
                 </div>
               )}
             </>
@@ -1010,6 +1036,13 @@ export default function NyFakturaPage() {
                   <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5">Land</label>
                   <input type="text" value={kundForm.land} onChange={e => setKundForm(f => ({ ...f, land: e.target.value }))}
                     placeholder="Sverige"
+                    className="w-full px-4 py-2.5 text-sm text-slate-700 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 transition"
+                    style={{ '--tw-ring-color': NAV_BG } as React.CSSProperties} />
+                </div>
+                <div className="col-span-2">
+                  <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5">VAT-nummer <span className="normal-case font-normal text-slate-400">(företag i andra EU-länder)</span></label>
+                  <input type="text" value={kundForm.vat_nr} onChange={e => setKundForm(f => ({ ...f, vat_nr: e.target.value }))}
+                    placeholder="T.ex. DE123456789"
                     className="w-full px-4 py-2.5 text-sm text-slate-700 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 transition"
                     style={{ '--tw-ring-color': NAV_BG } as React.CSSProperties} />
                 </div>

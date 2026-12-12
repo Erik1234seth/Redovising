@@ -38,6 +38,7 @@ export interface FakturaPDFData {
   kund_ort: string | null;
   kund_land: string | null;
   kund_org_nr: string | null;
+  kund_vat_nr?: string | null;
   // Rader
   rader: FakturaRad[];
   husavdrag?: Husavdrag | null;
@@ -189,6 +190,7 @@ export function FakturaPDF({ data }: { data: FakturaPDFData }) {
             <Text style={s.partLabel}>Till</Text>
             <Text style={s.partNamn}>{data.kund_namn}</Text>
             {data.kund_org_nr && <Text style={s.partRad}>Org-nr: {data.kund_org_nr}</Text>}
+            {data.kund_vat_nr && <Text style={s.partRad}>VAT-nr: {data.kund_vat_nr}</Text>}
             {data.kund_adress && <Text style={s.partRad}>{data.kund_adress}</Text>}
             {(data.kund_postnummer || data.kund_ort) && (
               <Text style={s.partRad}>{[data.kund_postnummer, data.kund_ort].filter(Boolean).join(' ')}</Text>

@@ -5,12 +5,13 @@ import Link from 'next/link';
 import { useRouter, useParams } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import { createClient } from '@/lib/supabase';
+import { normaliseraVat } from '@/lib/moms/periodisk';
 
 const NAV_BG = '#173b57';
 
 interface KundForm {
   namn: string; email: string; telefon: string; adress: string;
-  postnummer: string; ort: string; land: string; org_nr: string;
+  postnummer: string; ort: string; land: string; org_nr: string; vat_nr: string;
 }
 
 export default function RedigeraKundPage() {
@@ -20,7 +21,7 @@ export default function RedigeraKundPage() {
   const id = params.id as string;
 
   const [form, setForm] = useState<KundForm>({
-    namn: '', email: '', telefon: '', adress: '', postnummer: '', ort: '', land: 'Sverige', org_nr: '',
+    namn: '', email: '', telefon: '', adress: '', postnummer: '', ort: '', land: 'Sverige', org_nr: '', vat_nr: '',
   });
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -40,6 +41,7 @@ export default function RedigeraKundPage() {
           ort: data.ort ?? '',
           land: data.land ?? 'Sverige',
           org_nr: data.org_nr ?? '',
+          vat_nr: data.vat_nr ?? '',
         });
       }
       setLoading(false);
@@ -60,6 +62,7 @@ export default function RedigeraKundPage() {
         ort: form.ort || null,
         land: form.land || null,
         org_nr: form.org_nr || null,
+        vat_nr: normaliseraVat(form.vat_nr) || null,
       }).eq('id', id);
       if (error) throw error;
       router.push('/kunder-produkter');
@@ -163,6 +166,15 @@ export default function RedigeraKundPage() {
                 type="text" value={form.land}
                 onChange={e => setForm(f => ({ ...f, land: e.target.value }))}
                 placeholder="Sverige"
+                className={inputCls} style={ringStyle}
+              />
+            </div>
+            <div className="col-span-2">
+              <label className={labelCls}>VAT-nummer <span className="normal-case font-normal text-slate-400">(företag i andra EU-länder)</span></label>
+              <input
+                type="text" value={form.vat_nr}
+                onChange={e => setForm(f => ({ ...f, vat_nr: e.target.value }))}
+                placeholder="T.ex. DE123456789"
                 className={inputCls} style={ringStyle}
               />
             </div>

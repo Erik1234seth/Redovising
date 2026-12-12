@@ -68,6 +68,7 @@ function fakturaFil(f: Record<string, any>): Fil { // eslint-disable-line @types
     rad('Valuta', valuta),
     rad('Köpare', f.kund_namn),
     rad('Köparens org.nr', f.kund_org_nr),
+    rad('Köparens VAT-nummer', f.kund_vat_nr),
     rad('Köparens adress', [f.kund_adress, [f.kund_postnummer, f.kund_ort].filter(Boolean).join(' ')].filter(Boolean).join(', ')),
     rad('Köparens land', f.kund_land),
     rad('Referens', f.referens),
@@ -132,7 +133,7 @@ export function synkaAppdata(supabase: SupabaseClient, userId: string): Promise<
 async function synka(supabase: SupabaseClient, userId: string): Promise<Synk> {
   const [fakt, reg, bef] = await Promise.all([
     supabase.from('fakturor')
-      .select('id, faktura_nr, faktura_datum, leverans_datum, forfallo_datum, valuta, kund_namn, kund_org_nr, kund_adress, kund_postnummer, kund_ort, kund_land, referens, rader, belopp_exkl_moms, moms_belopp, belopp_inkl_moms, husavdrag, meddelande')
+      .select('id, faktura_nr, faktura_datum, leverans_datum, forfallo_datum, valuta, kund_namn, kund_org_nr, kund_vat_nr, kund_adress, kund_postnummer, kund_ort, kund_land, referens, rader, belopp_exkl_moms, moms_belopp, belopp_inkl_moms, husavdrag, meddelande')
       .eq('user_id', userId).eq('dokumenttyp', 'faktura').limit(5000),
     supabase.from('bokforing_transaktioner')
       .select('id, haendelse_typ, datum, beskrivning, belopp, moms, kund_land, betalningssatt, kund_typ, ovrigt, created_at')

@@ -29,7 +29,7 @@ export async function POST(request: NextRequest) {
   if (!kopare.length) return NextResponse.json({ svar: [] });
 
   const supabase = createServerClient();
-  const { data: kunder } = await supabase.from('kunder').select('namn, org_nr, land').eq('user_id', userId);
+  const { data: kunder } = await supabase.from('kunder').select('namn, org_nr, land, vat_nr').eq('user_id', userId);
   const idag = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Stockholm' }).format(new Date());
 
   const svar = await iKo(kopare, 3, async (k) => {
