@@ -1,6 +1,5 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import Image from 'next/image';
 import { BRAND } from '@/components/Logo';
 
 export const metadata: Metadata = {
@@ -8,7 +7,7 @@ export const metadata: Metadata = {
   description: 'Enkla Bokslut sköter bokföring, moms och deklaration för enskilda firmor utan anställda – till ett lågt, fast pris.',
   alternates: { canonical: 'https://enklabokslut.se/om-oss' },
 };
-import { BildSektion, Svang } from '@/components/BildSektion';
+import { BildSektion } from '@/components/BildSektion';
 
 // Samma uttryck som startsidan: mörkblå hero med foto och svängd kant, sedan
 // vita och ljusblå sektioner om vartannat. Inga etiketter ovanför rubrikerna.
@@ -80,19 +79,18 @@ export default function OmOssPage() {
 
       {/* ══════════════════════════════════════════
           HERO
-          Som startsidans hero: mörkblå yta till vänster, foto till höger med
-          svängd kant. Fotot är speglat så att personen sitter till höger.
+          Bara text på mörkblå yta, centrerad. Ingen bild i toppen.
       ══════════════════════════════════════════ */}
-      <section className="relative overflow-hidden flex flex-col lg:block lg:h-[480px] xl:h-[520px]" style={{ backgroundColor: NAV_BG }}>
-        <div className="relative z-10 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-11 pb-10 sm:pt-14 sm:pb-12 lg:pt-[72px] xl:pt-20 lg:pb-0">
+      <section className="relative overflow-hidden" style={{ backgroundColor: NAV_BG }}>
+        <div className="relative z-10 max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 pt-14 pb-14 sm:pt-20 sm:pb-20 lg:pt-24 lg:pb-24 flex flex-col items-center text-center">
           <div className="w-14 lg:w-16 h-[5px] lg:h-1.5 rounded-full mb-6 lg:mb-7" style={{ backgroundColor: ACCENT }} />
-          <h1 className="text-[34px] sm:text-[44px] lg:text-[46px] xl:text-[54px] font-bold leading-[1.1] tracking-[-0.02em] text-white max-w-[36rem]">
+          <h1 className="text-[34px] sm:text-[44px] lg:text-[50px] xl:text-[56px] font-bold leading-[1.1] tracking-[-0.02em] text-white [text-wrap:balance]">
             Vi gör en sak och gör den ordentligt.
           </h1>
-          <p className="mt-4 lg:mt-5 text-[17px] lg:text-[18px] xl:text-[20px] leading-relaxed text-white/85 max-w-[30rem] xl:max-w-[34rem]">
+          <p className="mt-5 lg:mt-6 text-[17px] lg:text-[19px] xl:text-[20px] leading-relaxed text-white/85 max-w-[38rem]">
             Enkla Bokslut sköter bokföring, moms och deklaration för enskilda firmor utan anställda. Inget annat, så att det blir rätt och till ett lågt, fast pris.
           </p>
-          <div className="flex flex-row gap-3 mt-8 lg:mt-9">
+          <div className="w-full sm:w-auto flex flex-row gap-3 mt-8 lg:mt-10">
             <Link
               href="/kvalificera"
               className="flex-1 sm:flex-none flex items-center justify-center h-12 lg:h-[52px] sm:px-8 rounded-lg text-[16px] font-bold transition-colors duration-200 hover:bg-[#8db6f5]"
@@ -101,25 +99,12 @@ export default function OmOssPage() {
               Kom igång
             </Link>
             <Link
-              href="/#packages"
+              href="/priser"
               className="flex-1 sm:flex-none flex items-center justify-center h-12 lg:h-[52px] sm:px-7 rounded-lg border-2 border-white/80 text-white text-[16px] font-semibold transition-colors duration-200 hover:bg-white/10"
             >
               Se pris
             </Link>
           </div>
-        </div>
-
-        <div className="relative h-[280px] sm:h-[380px] lg:absolute lg:inset-y-0 lg:right-0 lg:h-auto lg:w-[52%]">
-          <Image
-            src="/bilder/om-oss-dator-hd.jpg"
-            alt="Företagare som funderar vid datorn"
-            fill
-            priority
-            sizes="(min-width: 1024px) 1672px, (min-width: 640px) 100vw, 140vw"
-            quality={90}
-            className="object-cover object-[70%_30%] lg:object-[80%_30%]"
-          />
-          <Svang color={NAV_BG} className="hidden lg:block w-[30%]" />
         </div>
       </section>
 
