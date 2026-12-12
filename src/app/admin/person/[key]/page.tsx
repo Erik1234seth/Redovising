@@ -20,12 +20,13 @@ import { MomsFil } from '../../_momsfil';
 import { Varningar } from '../../_varningar';
 import { NeBilaga } from '../../_ne';
 import { InlamningFlik } from '../../_inlamning';
+import { KundAnteckningar } from '../../_kund-anteckningar';
 import { formateraPris, kundensPris } from '@/lib/kundpris';
 
 /**
  * Flikarna i personkortet — en per fråga man kommer hit med.
  *
- * Kundkontext samlar allt om personen: verksamheten, bokföringsmetoden och
+ * Kundkontext samlar allt om personen: byråns anteckningar, verksamheten, bokföringsmetoden och
  * tidslinjen. Metoden och verksamheten läses sällan och tog var sitt kort i
  * höjd innan tidslinjen ens började; som rubriker i samma flik kostar de
  * ingenting. Adresserna bor under Mejl, där mejlen de hör till finns, och
@@ -850,7 +851,9 @@ export default function PersonPage() {
               allt som hänt med personen i tidsordning. */}
           {tab === 'kontext' && (
             <div className="space-y-8">
-              <section>
+              <KundAnteckningar personKey={person.key} />
+
+              <section className="pt-6 border-t border-slate-200">
                 <div className="flex items-center gap-3 mb-4">
                   <h3 className="text-xs font-semibold text-slate-600 uppercase tracking-widest">Verksamhet</h3>
                   {person.profileId && verksamhetUtkast === null && (
