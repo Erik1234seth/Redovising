@@ -75,9 +75,9 @@ export const metadata: Metadata = {
     // iOS tar inte SVG som hemskärmsikon
     apple: '/apple-touch-icon.png',
   },
-  alternates: {
-    canonical: 'https://enklabokslut.se',
-  },
+  // Ingen canonical här: den ärvs av alla sidor, och då pekade /om-oss,
+  // /boka-mote m.fl. på startsidan. Startsidan sätter sin egen i page.tsx,
+  // serversidorna i sin metadata.
 };
 
 export default async function RootLayout({

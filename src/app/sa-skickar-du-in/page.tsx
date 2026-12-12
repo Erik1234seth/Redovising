@@ -1,332 +1,355 @@
-'use client';
-
-import { useState } from 'react';
+import type { Metadata } from 'next';
 import Link from 'next/link';
+import Image from 'next/image';
+import { BRAND } from '@/components/Logo';
+import { BildSektion, Svang } from '@/components/BildSektion';
+import { KopieraAdress } from './KopieraAdress';
 
-const CORAL = '#E95C63';
-const NAV_BG = '#173b57';
-const EXCEL_GREEN = '#1D6F42';
+// Sitelänk i Google Ads och länkad från /sa-fungerar-det. Svarar på "Vad
+// behöver jag skicka in, och hur gör jag?". Samma uttryck som /sa-fungerar-det
+// och /priser: mörkblå hero med foto och svängd kant, sedan vita och ljusblå
+// sektioner om vartannat. Inga etiketter ovanför rubrikerna.
+//
+// Texterna bygger bara på det som gäller i dag: kunden mejlar underlagen till
+// erik@enklabokslut.se eller laddar upp dem under Underlag i kundappen
+// (src/app/app/page.tsx, src/app/app/underlag/page.tsx), FAQ:n på startsidan
+// och guiderna för bank, Zettle och Shopify. Den gamla sidan beskrev ett
+// kalkylark som kunden fyllde i; det arbetssättet finns inte längre.
 
-const columns = [
+const TITEL = 'Så skickar du in dina underlag | Enkla Bokslut';
+const BESKRIVNING =
+  'Mejla kvitton, fakturor och kontoutdrag till oss eller ladda upp dem i appen. Ett foto med mobilen eller en PDF räcker. Koppla bank, Zettle eller Shopify så kommer transaktionerna in av sig själva.';
+const URL = 'https://enklabokslut.se/sa-skickar-du-in';
+
+export const metadata: Metadata = {
+  title: TITEL,
+  description: BESKRIVNING,
+  alternates: { canonical: URL },
+  openGraph: {
+    type: 'website',
+    locale: 'sv_SE',
+    url: URL,
+    siteName: 'Enkla Bokslut',
+    title: TITEL,
+    description: BESKRIVNING,
+  },
+};
+
+const NAV_BG = BRAND.navy;
+const ACCENT = BRAND.accent;
+const BLUE = BRAND.blue;
+const SKY_SURFACE = BRAND.skySurface;
+
+const MEJL = 'erik@enklabokslut.se';
+const APP_UNDERLAG = 'https://app.enklabokslut.se/underlag';
+
+const underlag = [
   {
-    letter: 'A',
-    name: 'Datum',
-    width: 'w-32',
-    desc: 'Datumet då transaktionen ägde rum. Format: ÅÅÅÅ-MM-DD.',
-    tip: 'Använd ISO-format: 2025-03-14',
+    title: 'Kvitton',
+    body: 'För det du köper till firman, i butik eller på nätet.',
+    icon: <><path d="M6 3h12v18l-2.5-1.5L13 21l-2.5-1.5L8 21l-2-1.2z" /><path d="M9 8h6M9 11.5h6M9 15h3" /></>,
   },
   {
-    letter: 'B',
-    name: 'Beskrivning',
-    width: 'w-56',
-    desc: 'Kort beskrivning av vad transaktionen gäller. Var specifik — det gör bokföringen snabbare och mer exakt.',
-    tip: 'T.ex. "Faktura kund A" eller "Adobe Creative Cloud"',
+    title: 'Fakturor du fått',
+    body: 'Från leverantörer och andra som du betalar.',
+    icon: <><path d="M7 3h7l4 4v14H7z" /><path d="M14 3v4h4" /><path d="M12.5 10.5v6M10 14l2.5 2.5L15 14" /></>,
   },
   {
-    letter: 'C',
-    name: 'Belopp',
-    width: 'w-28',
-    desc: 'Beloppet inklusive moms. Negativt för utgifter, positivt för inkomster.',
-    tip: 'Utgifter skrivs med minustecken: -1 250,00',
+    title: 'Fakturor du skickat',
+    body: 'Till dina kunder, för det du sålt.',
+    icon: <><path d="M7 3h7l4 4v14H7z" /><path d="M14 3v4h4" /><path d="M12.5 16.5v-6M10 13l2.5-2.5L15 13" /></>,
   },
   {
-    letter: 'D',
-    name: 'Momsprocent',
-    width: 'w-28',
-    desc: 'Momssatsen för transaktionen. Vanligast är 25 %, 12 %, 6 % eller 0 % (momsfri).',
-    tip: 'Osäker? Lämna en kommentar i cellen så kollar vi',
+    title: 'Kontoutdrag',
+    body: 'Från firmans bankkonto. Kopplar du banken behövs de inte.',
+    icon: <><rect x="3" y="5.5" width="18" height="13" rx="2" /><path d="M3 10h18M7 14.5h4" /></>,
   },
 ];
 
-const rows = [
-  { datum: '2025-03-01', desc: 'Inkomst konsultuppdrag kund A', belopp: '18 750,00', moms: '25 %', income: true },
-  { datum: '2025-03-07', desc: 'Adobe Creative Cloud', belopp: '-1 250,00', moms: '25 %', income: false },
-  { datum: '2025-03-12', desc: 'Tågbiljett kundmöte Göteborg', belopp: '-438,00', moms: '6 %', income: false },
-  { datum: '2025-03-20', desc: 'Försäkring företag', belopp: '-890,00', moms: '0 %', income: false },
-  { datum: '2025-03-28', desc: 'Inkomst konsultuppdrag kund B', belopp: '12 500,00', moms: '25 %', income: true },
+// Samma beskrivningar som på /sa-fungerar-det, hämtade ur guiderna.
+const kopplingar = [
+  {
+    title: 'Bank',
+    body: 'Kontots transaktioner med datum, belopp och motpart, så att du slipper ta ut kontoutdrag.',
+    href: '/bankkoppling',
+    lank: 'Så kopplar du banken',
+    icon: <><rect x="3" y="5.5" width="18" height="13" rx="2" /><path d="M3 10h18M7 14.5h4" /></>,
+  },
+  {
+    title: 'Zettle',
+    body: 'Försäljning per momssats, betalsätt, Zettles avgifter och utbetalningar till ditt bankkonto.',
+    href: '/kassasystem/zettle',
+    lank: 'Så kopplar du Zettle',
+    icon: <><rect x="4" y="3" width="16" height="18" rx="2" /><path d="M8 7h8M8 11h2M14 11h2M8 15h2M14 15h2" /></>,
+  },
+  {
+    title: 'Shopify',
+    body: 'Webbutikens försäljning per momssats, returer, avgifter och utbetalningar till ditt bankkonto.',
+    href: '/kassasystem/shopify',
+    lank: 'Så kopplar du Shopify',
+    icon: <><path d="M5 8h14l-1 12H6z" /><path d="M9 8V6.5a3 3 0 0 1 6 0V8" /></>,
+  },
 ];
 
-function ExcelMockup({ activeCol, onColClick }: { activeCol: number | null; onColClick: (i: number) => void }) {
-  const [activeCell, setActiveCell] = useState<{ row: number; col: number } | null>(null);
+const braAttVeta = [
+  {
+    title: 'Ett foto räcker',
+    body: 'Ett foto med mobilen eller en PDF räcker. Du behöver inte skanna eller skriva av något.',
+    icon: <><path d="M4 8h3l1.5-2.5h7L17 8h3v11H4z" /><circle cx="12" cy="13" r="3.2" /></>,
+  },
+  {
+    title: 'Skicka när det passar dig',
+    body: 'Du skickar underlagen när det passar dig. Vi bokför dem löpande.',
+    icon: <><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></>,
+  },
+  {
+    title: 'Vi frågar om något saknas',
+    body: 'Är något oklart eller saknas hör vi av oss och frågar. Vi gissar aldrig i din bokföring.',
+    icon: <><path d="M4 5h16v11H9l-5 4z" /><path d="M10 9a2 2 0 1 1 2.6 1.9c-.4.1-.6.5-.6.9v.2" /><path d="M12 14h.01" /></>,
+  },
+  {
+    title: 'Inga mallar att fylla i',
+    body: 'Du behöver inget bokföringsprogram och inga listor. Rätt konton och rätt moms är vårt jobb.',
+    icon: <><rect x="3" y="4" width="18" height="12" rx="1.5" /><path d="M8 20h8M12 16v4" /></>,
+  },
+];
 
+function Ikon({ children, className = 'w-6 h-6' }: { children: React.ReactNode; className?: string }) {
   return (
-    <div className="rounded-xl overflow-hidden shadow-2xl border border-gray-300 select-none" style={{ fontFamily: 'Calibri, Arial, sans-serif' }}>
+    <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {children}
+    </svg>
+  );
+}
 
-      {/* Title bar */}
-      <div className="flex items-center justify-between px-3 py-1.5 bg-gray-700">
-        <div className="flex items-center gap-2">
-          <div className="w-4 h-4 rounded-sm flex items-center justify-center" style={{ backgroundColor: EXCEL_GREEN }}>
-            <span className="text-white font-extrabold" style={{ fontSize: '9px' }}>X</span>
-          </div>
-          <span className="text-gray-200 text-xs font-medium">Transaktioner_2025.xlsx</span>
-        </div>
-        <div className="flex gap-1.5">
-          <div className="w-3 h-3 rounded-full bg-yellow-400" />
-          <div className="w-3 h-3 rounded-full bg-green-400" />
-          <div className="w-3 h-3 rounded-full bg-red-400" />
-        </div>
-      </div>
-
-      {/* Ribbon (simplified) */}
-      <div className="px-3 py-1 flex items-center gap-3 border-b border-gray-300" style={{ backgroundColor: EXCEL_GREEN }}>
-        {['Arkiv', 'Start', 'Infoga', 'Formler', 'Data'].map((t, i) => (
-          <span key={t} className="text-xs cursor-default px-1.5 py-0.5 rounded" style={{ color: i === 1 ? 'white' : 'rgba(255,255,255,0.7)', backgroundColor: i === 1 ? 'rgba(255,255,255,0.15)' : 'transparent' }}>
-            {t}
-          </span>
-        ))}
-      </div>
-
-      {/* Formula bar */}
-      <div className="flex items-center gap-2 px-3 py-1 border-b border-gray-200 bg-white">
-        <span className="text-xs text-gray-500 font-mono w-10 text-center border border-gray-300 rounded px-1 py-0.5">
-          {activeCell ? `${columns[activeCell.col]?.letter}${activeCell.row + 2}` : 'A1'}
-        </span>
-        <span className="text-gray-300 text-xs">fx</span>
-        <span className="text-xs text-gray-700 font-mono truncate">
-          {activeCell
-            ? activeCell.row === -1
-              ? columns[activeCell.col]?.name
-              : [rows[activeCell.row]?.datum, rows[activeCell.row]?.desc, rows[activeCell.row]?.belopp, rows[activeCell.row]?.moms][activeCell.col]
-            : 'Datum'
-          }
-        </span>
-      </div>
-
-      {/* Sheet */}
-      <div className="overflow-x-auto bg-white">
-        <table className="border-collapse text-xs" style={{ minWidth: '100%' }}>
-
-          {/* Column letters row */}
-          <thead>
-            <tr>
-              {/* Row number gutter */}
-              <th className="w-8 border-r border-b border-gray-300 bg-gray-100" style={{ minWidth: '2rem' }} />
-              {columns.map((col, i) => (
-                <th
-                  key={col.letter}
-                  onClick={() => onColClick(i)}
-                  className={`border-r border-b border-gray-300 text-center py-0.5 cursor-pointer transition-colors ${col.width}`}
-                  style={{
-                    backgroundColor: activeCol === i ? '#BFDBFE' : i % 2 === 0 ? '#F3F4F6' : '#F9FAFB',
-                    color: '#374151',
-                    fontWeight: 600,
-                  }}
-                >
-                  {col.letter}
-                </th>
-              ))}
-            </tr>
-
-            {/* Header row */}
-            <tr>
-              <td className="border-r border-b border-gray-300 bg-gray-100 text-center text-gray-500 py-1.5 px-1" style={{ fontSize: '10px' }}>1</td>
-              {columns.map((col, i) => (
-                <td
-                  key={col.letter}
-                  onClick={() => { onColClick(i); setActiveCell({ row: -1, col: i }); }}
-                  className={`border-r border-b px-2 py-1.5 font-bold cursor-pointer transition-colors ${col.width}`}
-                  style={{
-                    backgroundColor: activeCol === i ? '#93C5FD' : EXCEL_GREEN,
-                    color: 'white',
-                    borderColor: activeCol === i ? '#3B82F6' : '#166534',
-                    outline: activeCell?.row === -1 && activeCell?.col === i ? `2px solid #1D4ED8` : 'none',
-                    outlineOffset: '-2px',
-                  }}
-                >
-                  {col.name}
-                </td>
-              ))}
-            </tr>
-          </thead>
-
-          <tbody>
-            {rows.map((row, ri) => (
-              <tr key={ri} style={{ backgroundColor: ri % 2 === 0 ? 'white' : '#F9FAFB' }}>
-                <td className="border-r border-b border-gray-200 bg-gray-100 text-center text-gray-500 py-1.5" style={{ fontSize: '10px' }}>{ri + 2}</td>
-                {[row.datum, row.desc, row.belopp, row.moms].map((val, ci) => (
-                  <td
-                    key={ci}
-                    onClick={() => { onColClick(ci); setActiveCell({ row: ri, col: ci }); }}
-                    className={`border-r border-b border-gray-200 px-2 py-1.5 cursor-pointer transition-colors font-mono whitespace-nowrap`}
-                    style={{
-                      backgroundColor: activeCol === ci
-                        ? '#DBEAFE'
-                        : activeCell?.row === ri && activeCell?.col === ci
-                          ? '#EFF6FF'
-                          : ri % 2 === 0 ? 'white' : '#F9FAFB',
-                      color: ci === 2
-                        ? (row.income ? '#16A34A' : '#DC2626')
-                        : '#374151',
-                      outline: activeCell?.row === ri && activeCell?.col === ci ? '2px solid #3B82F6' : 'none',
-                      outlineOffset: '-2px',
-                      fontWeight: ci === 2 ? 600 : 400,
-                    }}
-                  >
-                    {val}
-                  </td>
-                ))}
-              </tr>
-            ))}
-
-            {/* Empty row */}
-            <tr>
-              <td className="border-r border-b border-gray-200 bg-gray-100 text-center text-gray-400 py-1.5" style={{ fontSize: '10px' }}>{rows.length + 2}</td>
-              {columns.map((_, ci) => (
-                <td key={ci} className="border-r border-b border-gray-200 px-2 py-1.5"
-                  style={{ backgroundColor: activeCol === ci ? '#DBEAFE' : 'white' }}
-                />
-              ))}
-            </tr>
-          </tbody>
-        </table>
-
-        {/* Sheet tab */}
-        <div className="flex items-center border-t border-gray-300 bg-gray-100 px-2 py-1 gap-1">
-          <div className="px-3 py-0.5 text-xs rounded-t border border-b-0 border-gray-300 bg-white font-medium" style={{ color: EXCEL_GREEN }}>
-            Mars 2025
-          </div>
-          <div className="px-3 py-0.5 text-xs text-gray-400 cursor-pointer hover:bg-gray-200 rounded-t">April 2025</div>
-          <div className="w-5 h-5 flex items-center justify-center text-gray-400 text-base cursor-pointer hover:bg-gray-200 rounded">+</div>
-        </div>
-      </div>
+function Knappar({ className = '' }: { className?: string }) {
+  return (
+    <div className={`flex flex-row gap-3 ${className}`}>
+      <Link
+        href="/kvalificera"
+        className="flex-1 sm:flex-none flex items-center justify-center h-12 lg:h-[52px] sm:px-8 rounded-lg text-[16px] font-bold transition-colors duration-200 hover:bg-[#8db6f5]"
+        style={{ backgroundColor: ACCENT, color: NAV_BG }}
+      >
+        Kom igång
+      </Link>
+      <Link
+        href="/boka-mote"
+        className="flex-1 sm:flex-none flex items-center justify-center h-12 lg:h-[52px] px-3 sm:px-7 rounded-lg border-2 border-white/80 text-white text-[15px] sm:text-[16px] font-semibold whitespace-nowrap transition-colors duration-200 hover:bg-white/10"
+      >
+        Boka gratis möte
+      </Link>
     </div>
   );
 }
 
 export default function SaSkickarDuInPage() {
-  const [activeCol, setActiveCol] = useState<number | null>(null);
-
-  const handleColClick = (i: number) => {
-    setActiveCol(prev => prev === i ? null : i);
-  };
-
   return (
-    <div className="min-h-screen" style={{ backgroundColor: '#f8fafc' }}>
+    <div className="bg-white">
 
-      {/* Hero */}
-      <div className="py-16 sm:py-20 text-center px-4" style={{ backgroundColor: NAV_BG }}>
-        <p className="text-xs font-semibold uppercase tracking-widest mb-4" style={{ color: CORAL }}>
-          Löpande bokföring
-        </p>
-        <h1 className="text-3xl sm:text-4xl md:text-5xl font-extrabold text-white mb-4 leading-tight">
-          Så skickar du in dina transaktioner
-        </h1>
-        <p className="text-white/60 text-base sm:text-lg max-w-xl mx-auto leading-relaxed">
-          Allt sker i ett delat kalkylark — enkelt, strukturerat och exakt det vi behöver för att sköta din bokföring löpande.
-        </p>
-      </div>
-
-      <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 py-14 space-y-10">
-
-        {/* Intro */}
-        <div className="bg-white rounded-2xl p-8 sm:p-10 border border-gray-100 shadow-sm">
-          <h2 className="text-xl font-extrabold mb-4" style={{ color: NAV_BG }}>Kalkylarket — din månatliga rapport</h2>
-          <p className="text-slate-500 leading-relaxed mb-4">
-            När du börjar som kund skickar vi dig en mall — ett Excel- eller Google Kalkylark med rätt kolumner och format. Varje månad (eller kvartal) fyller du i dina transaktioner och delar filen med oss.
+      {/* ══════════════════════════════════════════
+          HERO
+          Som /sa-fungerar-det: mörkblå yta till vänster, foto till höger med
+          svängd kant. På mobil ligger fotot under texten.
+      ══════════════════════════════════════════ */}
+      <section className="relative overflow-hidden flex flex-col lg:block lg:h-[480px] xl:h-[520px]" style={{ backgroundColor: NAV_BG }}>
+        <div className="relative z-10 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-11 pb-10 sm:pt-14 sm:pb-12 lg:pt-[72px] xl:pt-20 lg:pb-0">
+          <div className="w-14 lg:w-16 h-[5px] lg:h-1.5 rounded-full mb-6 lg:mb-7" style={{ backgroundColor: ACCENT }} />
+          <h1 className="text-[34px] sm:text-[44px] lg:text-[46px] xl:text-[54px] font-bold leading-[1.1] tracking-[-0.02em] text-white max-w-[34rem]">
+            Så skickar du in dina underlag
+          </h1>
+          <p className="mt-4 lg:mt-5 text-[17px] lg:text-[18px] xl:text-[20px] leading-relaxed text-white/85 max-w-[30rem] xl:max-w-[34rem]">
+            Mejla dem till oss eller ladda upp dem i appen. Ett foto med mobilen eller en PDF räcker. Resten sköter vi.
           </p>
-          <p className="text-slate-500 leading-relaxed">
-            Det är så vi kan erbjuda ett riktigt bra pris: vi förväntar oss att datan kommer in strukturerad och komplett, precis som vi visar dig. Då kan vi bokföra snabbt och korrekt utan onödig fram-och-back.
-          </p>
+          <Knappar className="mt-8 lg:mt-9" />
         </div>
 
-        {/* Excel mockup + column info */}
-        <div className="bg-white rounded-2xl p-6 sm:p-8 border border-gray-100 shadow-sm">
-          <h2 className="text-xl font-extrabold mb-2" style={{ color: NAV_BG }}>Så här ser mallen ut</h2>
-          <p className="text-slate-400 text-sm mb-6">Klicka på en kolumn för att se vad den ska innehålla.</p>
-
-          <ExcelMockup activeCol={activeCol} onColClick={handleColClick} />
-
-          {/* Column descriptions */}
-          <div className="mt-6 space-y-2">
-            {columns.map((col, i) => (
-              <button
-                key={col.letter}
-                onClick={() => handleColClick(i)}
-                className="w-full text-left flex items-start gap-4 px-4 py-3 rounded-xl transition-all duration-150"
-                style={{
-                  backgroundColor: activeCol === i ? '#EFF6FF' : '#F8FAFC',
-                  borderLeft: `3px solid ${activeCol === i ? '#3B82F6' : 'transparent'}`,
-                }}
-              >
-                <span
-                  className="w-6 h-6 rounded flex items-center justify-center text-[10px] font-extrabold text-white flex-shrink-0 mt-0.5"
-                  style={{ backgroundColor: activeCol === i ? '#3B82F6' : EXCEL_GREEN }}
-                >
-                  {col.letter}
-                </span>
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-bold mb-0.5" style={{ color: activeCol === i ? '#1D4ED8' : NAV_BG }}>
-                    {col.name}
-                  </p>
-                  <p className="text-sm text-slate-500 leading-relaxed">{col.desc}</p>
-                  {activeCol === i && (
-                    <p className="text-xs font-semibold mt-1.5" style={{ color: CORAL }}>→ {col.tip}</p>
-                  )}
-                </div>
-              </button>
-            ))}
-          </div>
+        <div className="relative h-[280px] sm:h-[380px] lg:absolute lg:inset-y-0 lg:right-0 lg:h-auto lg:w-[52%]">
+          <Image
+            src="/bilder/sa-fungerar-papper-hd.jpg"
+            alt="Företagare som går igenom papper och kvitton vid skrivbordet"
+            fill
+            priority
+            sizes="(min-width: 1024px) 52vw, 100vw"
+            quality={90}
+            className="object-cover object-[74%_30%] lg:object-[78%_28%]"
+          />
+          <Svang color={NAV_BG} className="hidden lg:block w-[30%]" />
         </div>
+      </section>
 
-        {/* Why structured data = low price */}
-        <div className="rounded-2xl p-8 sm:p-10" style={{ backgroundColor: NAV_BG }}>
-          <div className="flex gap-4 items-start">
-            <div className="w-10 h-10 rounded-xl flex-shrink-0 flex items-center justify-center mt-0.5" style={{ backgroundColor: `${CORAL}30` }}>
-              <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" style={{ color: CORAL }}>
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-              </svg>
-            </div>
-            <div>
-              <h3 className="text-base font-bold text-white mb-2">Därför kan vi hålla priset på 399 kr/mån</h3>
-              <p className="text-white/60 text-sm leading-relaxed mb-4">
-                Många redovisningsbyråer tar betalt per timme delvis för att de lägger tid på att tolka röriga underlag. Hos oss är strukturen given från start — du fyller i mallen vi ger dig, och vi kan jobba effektivt. Den besparingen delar vi med dig.
+      {/* ══════════════════════════════════════════
+          TVÅ SÄTT ATT SKICKA IN
+      ══════════════════════════════════════════ */}
+      <section className="py-20 sm:py-24 bg-white">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <h2 className="text-3xl sm:text-4xl font-extrabold leading-tight" style={{ color: NAV_BG }}>
+            Två sätt att skicka in
+          </h2>
+          <p className="mt-4 max-w-2xl text-slate-600 text-base sm:text-lg leading-relaxed">
+            Välj det som är enklast för dig. Allt hamnar på samma ställe hos oss.
+          </p>
+
+          <div className="mt-10 grid md:grid-cols-2 gap-6">
+            {/* Mejla */}
+            <div className="rounded-2xl p-7 sm:p-9 border border-slate-200 flex flex-col">
+              <span className="w-12 h-12 rounded-xl flex items-center justify-center" style={{ backgroundColor: SKY_SURFACE, color: NAV_BG }}>
+                <Ikon><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3.5 6.5l8.5 6 8.5-6" /></Ikon>
+              </span>
+              <h3 className="mt-5 font-bold text-[21px]" style={{ color: NAV_BG }}>Mejla till oss</h3>
+              <p className="mt-2 text-slate-600 text-[16px] leading-relaxed">
+                Fota kvittot eller spara fakturan som PDF och skicka den som bilaga till:
               </p>
-              <div className="flex items-start gap-3 pt-4" style={{ borderTop: '1px solid rgba(255,255,255,0.1)' }}>
-                <div className="w-8 h-8 rounded-lg flex-shrink-0 flex items-center justify-center mt-0.5" style={{ backgroundColor: 'rgba(255,255,255,0.08)' }}>
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" style={{ color: 'rgba(255,255,255,0.6)' }}>
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                  </svg>
-                </div>
-                <div>
-                  <p className="text-white text-sm font-semibold mb-0.5">Inget bokföringsprogram behövs</p>
-                  <p className="text-white/55 text-sm leading-relaxed">
-                    Du behöver inte köpa eller lära dig något bokföringsprogram. Vi använder ett delat Excel- eller Google Kalkylark — det är gratis, du kan det redan, och det räcker gott.
-                  </p>
-                </div>
+              <a
+                href={`mailto:${MEJL}`}
+                className="mt-4 inline-block self-start text-[20px] sm:text-[22px] font-bold underline underline-offset-[6px] decoration-2 break-all"
+                style={{ color: BLUE }}
+              >
+                {MEJL}
+              </a>
+              <div className="mt-5 md:mt-auto md:pt-6">
+                <KopieraAdress adress={MEJL} color={NAV_BG} />
+              </div>
+            </div>
+
+            {/* Ladda upp */}
+            <div className="rounded-2xl p-7 sm:p-9 flex flex-col" style={{ backgroundColor: SKY_SURFACE }}>
+              <span className="w-12 h-12 rounded-xl flex items-center justify-center bg-white" style={{ color: NAV_BG }}>
+                <Ikon><path d="M12 15V4M7.5 8.5L12 4l4.5 4.5" /><path d="M4 14v4.5A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5V14" /></Ikon>
+              </span>
+              <h3 className="mt-5 font-bold text-[21px]" style={{ color: NAV_BG }}>Ladda upp i appen</h3>
+              <p className="mt-2 text-slate-600 text-[16px] leading-relaxed">
+                Logga in på app.enklabokslut.se och gå till Underlag. Dra och släpp filerna där, eller välj dem med knappen.
+              </p>
+              <p className="mt-3 text-slate-600 text-[16px] leading-relaxed">
+                Under Underlag ser du också allt du skickat in, även det du mejlat, och vad som är bokfört.
+              </p>
+              <div className="mt-6 md:mt-auto md:pt-6">
+                <a
+                  href={APP_UNDERLAG}
+                  className="inline-flex items-center justify-center h-11 px-6 rounded-lg text-[15px] font-bold text-white transition-opacity duration-200 hover:opacity-90"
+                  style={{ backgroundColor: NAV_BG }}
+                >
+                  Öppna Underlag i appen
+                </a>
               </div>
             </div>
           </div>
         </div>
+      </section>
 
-        {/* Intro call note */}
-        <div
-          className="rounded-2xl p-7 flex gap-4 items-start"
-          style={{ backgroundColor: `${CORAL}10`, border: `1px solid ${CORAL}30` }}
-        >
-          <svg className="w-5 h-5 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24" style={{ color: CORAL }}>
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-          </svg>
-          <div>
-            <p className="font-bold text-sm mb-1" style={{ color: CORAL }}>Vi går igenom allt i introsamtalet</p>
-            <p className="text-slate-600 text-sm leading-relaxed">
-              Innan du börjar skicka in transaktioner håller vi ett kort introduktionssamtal. Då visar vi dig mallen, går igenom ett par exempelrader tillsammans och svarar på alla frågor. Du behöver inte ha koll på allt på förhand.
-            </p>
+      {/* ══════════════════════════════════════════
+          DET HÄR SKICKAR DU IN
+      ══════════════════════════════════════════ */}
+      <section className="py-20 sm:py-24" style={{ backgroundColor: SKY_SURFACE }}>
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <h2 className="text-3xl sm:text-4xl font-extrabold leading-tight" style={{ color: NAV_BG }}>
+            Det här skickar du in
+          </h2>
+          <p className="mt-4 max-w-2xl text-slate-600 text-base sm:text-lg leading-relaxed">
+            Underlagen för det som går in och ut ur firman. Mer än så behöver du inte göra.
+          </p>
+
+          <ul className="mt-10 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+            {underlag.map((u) => (
+              <li key={u.title} className="rounded-2xl bg-white p-6 shadow-[0_8px_30px_rgba(10,35,61,0.06)]">
+                <span className="w-11 h-11 rounded-xl flex items-center justify-center" style={{ backgroundColor: SKY_SURFACE, color: NAV_BG }}>
+                  <Ikon>{u.icon}</Ikon>
+                </span>
+                <h3 className="mt-4 font-bold text-[17px] leading-snug" style={{ color: NAV_BG }}>{u.title}</h3>
+                <p className="mt-1.5 text-slate-600 text-[15px] leading-relaxed">{u.body}</p>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </section>
+
+      {/* ══════════════════════════════════════════
+          KOPPLINGAR
+      ══════════════════════════════════════════ */}
+      <BildSektion
+        side="left"
+        bg="#ffffff"
+        src="/bilder/bransch-florist-gron-hd.jpg"
+        alt="Florist som binder en bukett i sin butik"
+        position="35% 28%"
+      >
+        <h2 className="text-3xl sm:text-4xl font-extrabold leading-tight" style={{ color: NAV_BG }}>
+          Eller låt det komma in av sig självt
+        </h2>
+        <p className="mt-4 text-slate-600 text-base sm:text-lg leading-relaxed">
+          Koppla ditt bankkonto, eller ditt kassasystem från Zettle eller Shopify. Du kopplar en gång i appen. Sedan hämtas nya transaktioner automatiskt varje morgon.
+        </p>
+        <ul className="mt-9 space-y-7">
+          {kopplingar.map((k) => (
+            <li key={k.title} className="flex gap-4">
+              <span className="flex-shrink-0 w-12 h-12 rounded-xl flex items-center justify-center" style={{ backgroundColor: SKY_SURFACE, color: NAV_BG }}>
+                <Ikon>{k.icon}</Ikon>
+              </span>
+              <div>
+                <h3 className="text-[17px] font-bold" style={{ color: NAV_BG }}>{k.title}</h3>
+                <p className="mt-1.5 text-slate-600 text-[15px] leading-relaxed">{k.body}</p>
+                <Link href={k.href} className="mt-2 inline-block text-[15px] font-semibold underline underline-offset-4" style={{ color: BLUE }}>
+                  {k.lank}
+                </Link>
+              </div>
+            </li>
+          ))}
+        </ul>
+        <p className="mt-9 text-[15px] text-slate-600 leading-relaxed">
+          Vi får bara läsa. Vi kan aldrig flytta pengar eller ändra något i din kassa eller hos din bank. Kvitton och fakturor skickar du som vanligt.
+        </p>
+      </BildSektion>
+
+      {/* ══════════════════════════════════════════
+          BRA ATT VETA
+      ══════════════════════════════════════════ */}
+      <section className="py-20 sm:py-24" style={{ backgroundColor: SKY_SURFACE }}>
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <h2 className="text-3xl sm:text-4xl font-extrabold leading-tight" style={{ color: NAV_BG }}>
+            Bra att veta
+          </h2>
+          <ul className="mt-10 grid sm:grid-cols-2 lg:grid-cols-4 gap-x-8 gap-y-9">
+            {braAttVeta.map((t) => (
+              <li key={t.title}>
+                <span className="w-12 h-12 rounded-xl flex items-center justify-center bg-white" style={{ color: NAV_BG }}>
+                  <Ikon>{t.icon}</Ikon>
+                </span>
+                <h3 className="mt-4 text-[17px] font-bold" style={{ color: NAV_BG }}>{t.title}</h3>
+                <p className="mt-1.5 text-slate-600 text-[15px] leading-relaxed">{t.body}</p>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-12 text-[15px] text-slate-600">
+            Vill du se hela vägen från kvitto till deklaration?{' '}
+            <Link href="/sa-fungerar-det" className="font-semibold underline underline-offset-4" style={{ color: BLUE }}>
+              Så fungerar det
+            </Link>
+          </p>
+        </div>
+      </section>
+
+      {/* ══════════════════════════════════════════
+          CTA
+          Mörkblått kort på vit yta, så att det inte flyter ihop med den
+          mörkblå sidfoten.
+      ══════════════════════════════════════════ */}
+      <section className="py-16 sm:py-20 bg-white">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="rounded-3xl px-6 py-11 sm:px-12 sm:py-14 lg:px-16 lg:flex lg:items-center lg:justify-between lg:gap-12" style={{ backgroundColor: NAV_BG }}>
+            <div>
+              <div className="w-14 h-[5px] rounded-full mb-6" style={{ backgroundColor: ACCENT }} />
+              <h2 className="text-[28px] sm:text-4xl font-bold leading-tight tracking-[-0.01em] text-white max-w-[30rem]">
+                Du skickar underlagen. Vi sköter resten.
+              </h2>
+              <p className="mt-4 text-[17px] leading-relaxed text-white/85 max-w-[34rem]">
+                Börja med några frågor om din firma, eller boka ett gratis möte om du vill prata med oss först. Ingen bindningstid.
+              </p>
+            </div>
+            <Knappar className="mt-8 lg:mt-0 lg:flex-shrink-0" />
           </div>
         </div>
+      </section>
 
-        {/* CTA */}
-        <div className="text-center pt-2 pb-6">
-          <Link
-            href="/flow/komplett/qualification"
-            className="inline-flex items-center gap-2 px-8 py-4 font-bold rounded-xl text-white text-sm transition-all duration-200 hover:scale-[1.02]"
-            style={{ backgroundColor: NAV_BG, boxShadow: `0 8px 24px ${NAV_BG}30` }}
-          >
-            Kom igång →
-          </Link>
-          <p className="text-slate-400 text-xs mt-3">Introsamtal ingår — vi hör av oss inom 24h.</p>
-        </div>
-
-      </div>
     </div>
   );
 }

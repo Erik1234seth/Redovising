@@ -9,8 +9,8 @@ import { Wordmark, BRAND } from '@/components/Logo';
 
 const navLinks = [
   { href: '/#tjansten', label: 'Tjänsten' },
-  { href: '/#packages', label: 'Priser' },
-  { href: '/#faq', label: 'Vanliga frågor' },
+  { href: '/priser', label: 'Priser' },
+  { href: '/vanliga-fragor', label: 'Vanliga frågor' },
   { href: '/om-oss', label: 'Om oss' },
 ];
 

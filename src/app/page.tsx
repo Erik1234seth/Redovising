@@ -519,6 +519,8 @@ export default function Home() {
 
   return (
     <>
+      {/* Sidan är en klientkomponent och kan inte exportera metadata; React lyfter taggen till <head>. */}
+      <link rel="canonical" href="https://enklabokslut.se" />
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{

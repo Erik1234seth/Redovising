@@ -53,8 +53,8 @@ export default function Footer() {
             <h3 className="text-[15px] font-bold text-white mb-5">Kom igång</h3>
             <ul className="space-y-3">
               {[
-                { href: '/skaffa', label: 'Priser' },
-                { href: '/#hur-det-fungerar', label: 'Så fungerar det' },
+                { href: '/priser', label: 'Priser' },
+                { href: '/sa-fungerar-det', label: 'Så fungerar det' },
                 { href: '/kvalificera', label: 'Skapa konto' },
                 { href: '/kontakt', label: 'Kontakt' },
               ].map(({ href, label }) => (
@@ -73,8 +73,9 @@ export default function Footer() {
             <h3 className="text-[15px] font-bold text-white mb-5">Kunskap</h3>
             <ul className="space-y-3">
               {[
-                { href: '/#faq', label: 'Vanliga frågor' },
-                { href: '/ordlista', label: 'Ordlista' },
+                { href: '/vanliga-fragor', label: 'Vanliga frågor' },
+                { href: '/sa-skickar-du-in', label: 'Så skickar du in' },
+                { href: '/bankkoppling', label: 'Bankkoppling' },
               ].map(({ href, label }) => (
                 <li key={href}>
                   <Link href={href} className="group flex items-center gap-2 text-sm text-white/70 hover:text-white transition-colors">

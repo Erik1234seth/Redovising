@@ -1,6 +1,13 @@
+import type { Metadata } from 'next';
 import Link from 'next/link';
 import Image from 'next/image';
 import { BRAND } from '@/components/Logo';
+
+export const metadata: Metadata = {
+  title: 'Om oss | Enkla Bokslut',
+  description: 'Enkla Bokslut sköter bokföring, moms och deklaration för enskilda firmor utan anställda – till ett lågt, fast pris.',
+  alternates: { canonical: 'https://enklabokslut.se/om-oss' },
+};
 import { BildSektion, Svang } from '@/components/BildSektion';
 
 // Samma uttryck som startsidan: mörkblå hero med foto och svängd kant, sedan
