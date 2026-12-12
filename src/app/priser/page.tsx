@@ -430,7 +430,7 @@ export default function PriserPage() {
               Boka ett gratis möte
             </Link>
             <Link
-              href="/varfor-sa-billigt"
+              href="/prisforklaring"
               className="mt-3 flex items-center gap-2 text-[15px] font-semibold underline underline-offset-4 decoration-1 hover:decoration-2"
               style={{ color: BLUE }}
             >

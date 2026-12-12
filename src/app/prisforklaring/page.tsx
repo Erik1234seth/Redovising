@@ -6,16 +6,18 @@ import { BildSektion, Svang } from '@/components/BildSektion';
 import { packages } from '@/data/packages';
 import { baraArsbetalning } from '@/lib/arsbetalning';
 
-// Sitelänk i Google Ads: "Varför så billigt?". Besökaren tycker att 399 kr i
-// månaden låter för bra för att vara sant och letar efter haken. Sidan svarar
-// rakt: priset är lågt för att byrån är byggd kring en enda sorts kund, inte
-// för att vi kontrollerar mindre — och den säger ärligt vad som inte ingår.
-// Allt bygger på det som redan står på startsidan (#billigt), /om-oss och FAQ:n.
+// Prisförklaringen (sitelänk i Google Ads; låg först på /varfor-sa-billigt,
+// som omdirigeras hit i next.config.ts). Besökaren tycker att 399 kr i månaden
+// låter för bra för att vara sant och letar efter haken. Sidan svarar rakt:
+// många byråer är byggda för aktiebolag och prissätter enskilda firmor efter
+// det, medan vi är byggda för enskild firma från början. Kontrollen sparar vi
+// aldrig på, och sidan säger ärligt vad som inte ingår. Inga påhittade siffror
+// om andra byråers priser — bara skillnaden i vad jobbet kräver.
 
-const TITEL = 'Varför är det så billigt? | Enkla Bokslut';
+const TITEL = 'Prisförklaring – därför kostar det 399 kr i månaden | Enkla Bokslut';
 const BESKRIVNING =
-  'Därför kan Enkla Bokslut ta 399 kr i månaden för bokföring, moms, bokslut och deklaration: en enda sorts kund, förenklade regler, samma flöde för alla och teknik som tar rutinjobbet. Kontrollen sparar vi aldrig på.';
-const URL = 'https://enklabokslut.se/varfor-sa-billigt';
+  'Många redovisningsbyråer är byggda för aktiebolag och tar betalt därefter, även av enskilda firmor. Enkla Bokslut är byggt för enskild firma från början. Därför räcker 399 kr i månaden för bokföring, moms, bokslut och deklaration.';
+const URL = 'https://enklabokslut.se/prisforklaring';
 
 export const metadata: Metadata = {
   title: TITEL,
@@ -47,11 +49,28 @@ const AR_TEXT = PAKET.yearlyPrice.toLocaleString('sv-SE');
 
 /** Där kostnaden brukar sitta, och hur vi har gjort i stället. */
 const jamforelse = [
-  { omrade: 'Kunder', vanligt: 'Alla sorters företag, med och utan anställda', vi: 'Bara enskilda firmor utan anställda' },
-  { omrade: 'Regler', vanligt: 'Flera regelverk, löner och specialfall', vi: 'Förenklat årsbokslut (K1) för alla kunder' },
-  { omrade: 'Arbetssätt', vanligt: 'Varje kund hanteras på sitt eget sätt', vi: 'Samma flöde för varje kund' },
+  { omrade: 'Kunder', vanligt: 'Främst aktiebolag – en enskild firma blir en kund bland andra', vi: 'Bara enskilda firmor utan anställda' },
+  { omrade: 'Regler', vanligt: 'Årsredovisningar, K2 och K3, löner och specialfall', vi: 'Förenklat årsbokslut (K1) för alla kunder' },
+  { omrade: 'Arbetssätt', vanligt: 'Rutiner och system byggda för bolagens krav', vi: 'Ett flöde byggt för enskild firma' },
   { omrade: 'Rutinjobb', vanligt: 'Mycket görs för hand', vi: 'Det som går att automatisera görs inte för hand' },
-  { omrade: 'Pris', vanligt: 'Ofta timarvode', vi: `Fast pris, ${MANAD} kr i månaden` },
+  { omrade: 'Pris', vanligt: 'Timarvode eller priser satta för aktiebolagens arbete', vi: `Fast pris, ${MANAD} kr i månaden` },
+];
+
+/** Vad bokslutet kräver i ett aktiebolag jämfört med en enskild firma. */
+const aktiebolag = [
+  'Årsredovisning enligt K2 eller K3',
+  'Årsredovisningen ska lämnas in till Bolagsverket',
+  'En egen inkomstdeklaration för bolaget',
+  'Ofta lön till ägaren och arbetsgivardeklaration varje månad',
+  'Regler för utdelning och fåmansbolag',
+];
+
+const enskildFirma = [
+  'Förenklat årsbokslut (K1)',
+  'NE-bilaga i din egen deklaration',
+  'Ingen årsredovisning till Bolagsverket',
+  'Inga löner när du inte har anställda',
+  'Moms som vanligt',
 ];
 
 const skal: { titel: string; text: React.ReactNode }[] = [
@@ -140,7 +159,7 @@ function Kryss() {
 const PRIMAR = 'flex-1 sm:flex-none flex items-center justify-center h-12 lg:h-[52px] sm:px-8 rounded-lg text-[16px] font-bold transition-colors duration-200 hover:bg-[#8db6f5]';
 const SEKUNDAR = 'flex-1 sm:flex-none flex items-center justify-center h-12 lg:h-[52px] px-3 sm:px-7 rounded-lg border-2 border-white/80 text-white text-[15px] sm:text-[16px] font-semibold whitespace-nowrap transition-colors duration-200 hover:bg-white/10';
 
-export default function VarforSaBilligtPage() {
+export default function PrisforklaringPage() {
   const endastAr = baraArsbetalning();
 
   return (
@@ -150,14 +169,14 @@ export default function VarforSaBilligtPage() {
           HERO
           Som /om-oss: mörkblå yta till vänster, foto till höger med svängd kant.
       ══════════════════════════════════════════ */}
-      <section className="relative overflow-hidden flex flex-col lg:block lg:h-[500px] xl:h-[540px]" style={{ backgroundColor: NAV_BG }}>
+      <section className="relative overflow-hidden flex flex-col lg:block lg:h-[560px] xl:h-[600px]" style={{ backgroundColor: NAV_BG }}>
         <div className="relative z-10 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-11 pb-10 sm:pt-14 sm:pb-12 lg:pt-[72px] xl:pt-20 lg:pb-0">
           <div className="w-14 lg:w-16 h-[5px] lg:h-1.5 rounded-full mb-6 lg:mb-7" style={{ backgroundColor: ACCENT }} />
           <h1 className="text-[34px] sm:text-[44px] lg:text-[46px] xl:text-[54px] font-bold leading-[1.1] tracking-[-0.02em] text-white max-w-[34rem]">
             Lågt pris. Samma noggrannhet.
           </h1>
           <p className="mt-4 lg:mt-5 text-[17px] lg:text-[18px] xl:text-[20px] leading-relaxed text-white/85 max-w-[30rem] xl:max-w-[34rem]">
-            {MANAD} kr i månaden går ihop för att vi har byggt hela byrån kring en enda sorts kund: enskilda firmor utan anställda. Här är hur – och vad vi aldrig sparar på.
+            Många byråer är byggda för aktiebolag och tar betalt därefter – även när kunden har en enskild firma. Vi är byggda för enskilda firmor från början. Därför räcker {MANAD} kr i månaden.
           </p>
           <div className="flex flex-row gap-3 mt-8 lg:mt-9">
             <Link href="/kvalificera" className={PRIMAR} style={{ backgroundColor: ACCENT, color: NAV_BG }}>
@@ -167,6 +186,21 @@ export default function VarforSaBilligtPage() {
               Se vad som ingår
             </Link>
           </div>
+          {/* Sidan är lång; pilen visar att förklaringen finns längre ner. */}
+          <a
+            href="#forklaring"
+            className="group mt-9 lg:mt-11 inline-flex items-center gap-3.5 text-[16px] lg:text-[17px] font-semibold text-white hover:text-white/85 transition-colors"
+          >
+            <span
+              className="w-11 h-11 rounded-full flex items-center justify-center animate-bounce shadow-[0_6px_18px_rgba(113,163,242,0.35)]"
+              style={{ backgroundColor: ACCENT, color: NAV_BG }}
+            >
+              <svg viewBox="0 0 24 24" className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={2.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M6 9.5l6 6 6-6" />
+              </svg>
+            </span>
+            Scrolla för hela förklaringen
+          </a>
         </div>
 
         <div className="relative h-[300px] sm:h-[400px] lg:absolute lg:inset-y-0 lg:right-0 lg:h-auto lg:w-[52%]">
@@ -184,24 +218,70 @@ export default function VarforSaBilligtPage() {
       </section>
 
       {/* ══════════════════════════════════════════
+          AKTIEBOLAG ≠ ENSKILD FIRMA
+          Kärnan i förklaringen: jobbet är mindre, men priset hos många byråer
+          är satt för aktiebolag. Scrollpilen i heron hoppar hit.
+      ══════════════════════════════════════════ */}
+      <section id="forklaring" className="py-20 sm:py-24 bg-white scroll-mt-16 lg:scroll-mt-[72px]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <h2 className="text-3xl sm:text-4xl font-extrabold leading-tight max-w-3xl" style={{ color: NAV_BG }}>
+            Ett aktiebolag och en enskild firma är inte samma jobb
+          </h2>
+          <p className="mt-4 max-w-2xl text-slate-600 text-base sm:text-lg leading-relaxed">
+            Många redovisningsbyråer är byggda för aktiebolag – det är där de stora uppdragen finns. Men en enskild firma kräver betydligt mindre arbete. Ändå får många enskilda firmor betala priser som är satta för ett aktiebolag.
+          </p>
+
+          <div className="mt-12 grid md:grid-cols-2 gap-5 sm:gap-6">
+            <div className="rounded-2xl p-7 sm:p-9 border border-[#d5e2f2]">
+              <h3 className="font-bold text-[19px] text-slate-500">Bokslut för ett aktiebolag</h3>
+              <ul className="mt-6 space-y-3.5">
+                {aktiebolag.map((p) => (
+                  <li key={p} className="flex gap-3">
+                    <span className="flex-shrink-0 w-1.5 h-1.5 mt-[11px] rounded-full bg-slate-400" aria-hidden="true" />
+                    <span className="text-[16px] leading-relaxed text-slate-600">{p}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <div className="rounded-2xl p-7 sm:p-9" style={{ backgroundColor: SKY_SURFACE }}>
+              <h3 className="font-bold text-[19px]" style={{ color: NAV_BG }}>Bokslut för en enskild firma</h3>
+              <ul className="mt-6 space-y-3.5">
+                {enskildFirma.map((p) => (
+                  <li key={p} className="flex gap-3">
+                    <Bock />
+                    <span className="text-[16px] font-semibold leading-relaxed" style={{ color: NAV_BG }}>{p}</span>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-5 text-[14px] text-slate-500">Gäller enskilda firmor som omsätter högst 3 miljoner kronor om året.</p>
+            </div>
+          </div>
+
+          <p className="mt-10 max-w-3xl text-[19px] sm:text-[22px] font-bold leading-snug" style={{ color: NAV_BG }}>
+            Ett förenklat årsbokslut är ett mindre jobb än en årsredovisning. Priset borde spegla det – hos oss gör det det.
+          </p>
+        </div>
+      </section>
+
+      {/* ══════════════════════════════════════════
           JÄMFÖRELSE
-          Där kostnaden brukar sitta hos en byrå som tar alla sorters företag.
+          Där kostnaden sitter hos en byrå byggd för aktiebolag.
           Sista raden är det som är lika: kontrollen.
       ══════════════════════════════════════════ */}
-      <section className="py-20 sm:py-24 bg-white">
+      <section className="py-20 sm:py-24" style={{ backgroundColor: SKY_SURFACE }}>
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <h2 className="text-3xl sm:text-4xl font-extrabold leading-tight" style={{ color: NAV_BG }}>
             Där kostnaden brukar sitta
           </h2>
           <p className="mt-4 max-w-2xl text-slate-600 text-base sm:text-lg leading-relaxed">
-            En byrå som tar alla sorters företag måste kunna allt och hantera varje kund för sig. Det tar tid, och tid kostar. Vi har valt bort det mesta av det.
+            En byrå byggd för aktiebolag har rutiner, system och timpriser för bolagens krav. När en enskild firma blir kund följer den med i samma maskineri – och får betala därefter. Vi har byggt bort det.
           </p>
 
-          <div className="mt-12 rounded-3xl border border-[#d5e2f2] overflow-hidden">
+          <div className="mt-12 rounded-3xl border border-[#d5e2f2] overflow-hidden bg-white">
             {/* Rubrikrad, bara på dator */}
             <div className="hidden md:grid grid-cols-[minmax(0,2fr)_minmax(0,5fr)_minmax(0,5fr)] text-[14px] font-semibold">
               <div className="px-7 py-4" />
-              <div className="px-7 py-4 text-slate-500">En byrå för alla sorters företag</div>
+              <div className="px-7 py-4 text-slate-500">En byrå byggd för aktiebolag</div>
               <div className="px-7 py-4" style={{ backgroundColor: SKY_SURFACE, color: NAV_BG }}>Enkla Bokslut</div>
             </div>
 
@@ -245,7 +325,7 @@ export default function VarforSaBilligtPage() {
       {/* ══════════════════════════════════════════
           FYRA SKÄL
       ══════════════════════════════════════════ */}
-      <section className="py-20 sm:py-24" style={{ backgroundColor: SKY_SURFACE }}>
+      <section className="py-20 sm:py-24 bg-white">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <h2 className="text-3xl sm:text-4xl font-extrabold leading-tight" style={{ color: NAV_BG }}>
             Fyra skäl till det låga priset
@@ -256,7 +336,7 @@ export default function VarforSaBilligtPage() {
 
           <ol className="mt-12 grid md:grid-cols-2 gap-5 sm:gap-6">
             {skal.map((s, i) => (
-              <li key={s.titel} className="rounded-2xl bg-white p-7 sm:p-9 shadow-[0_8px_30px_rgba(10,35,61,0.06)]">
+              <li key={s.titel} className="rounded-2xl p-7 sm:p-9" style={{ backgroundColor: SKY_SURFACE }}>
                 <span
                   className="w-10 h-10 rounded-full flex items-center justify-center text-[16px] font-bold text-white"
                   style={{ backgroundColor: NAV_BG }}
@@ -276,7 +356,7 @@ export default function VarforSaBilligtPage() {
       ══════════════════════════════════════════ */}
       <BildSektion
         side="left"
-        bg="#ffffff"
+        bg={SKY_SURFACE}
         src="/bilder/bransch-elektriker-gul-hd.jpg"
         alt="Elektriker i varseljacka som skruvar i ett nybygge"
         position="30% 8%"
@@ -290,7 +370,7 @@ export default function VarforSaBilligtPage() {
         <ul className="mt-9 space-y-7">
           {sparasAldrig.map((s) => (
             <li key={s.titel} className="flex gap-4">
-              <span className="flex-shrink-0 w-12 h-12 rounded-xl flex items-center justify-center" style={{ backgroundColor: SKY_SURFACE, color: NAV_BG }}>
+              <span className="flex-shrink-0 w-12 h-12 rounded-xl flex items-center justify-center bg-white" style={{ color: NAV_BG }}>
                 <Ikon>{s.icon}</Ikon>
               </span>
               <div>
@@ -306,7 +386,7 @@ export default function VarforSaBilligtPage() {
           DET HÄR INGÅR INTE
           Ärligt om vad priset kräver att vi säger nej till.
       ══════════════════════════════════════════ */}
-      <section className="py-20 sm:py-24" style={{ backgroundColor: SKY_SURFACE }}>
+      <section className="py-20 sm:py-24 bg-white">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] gap-10 lg:gap-20 items-start">
           <div>
             <h2 className="text-3xl sm:text-4xl font-extrabold leading-tight" style={{ color: NAV_BG }}>
@@ -322,7 +402,7 @@ export default function VarforSaBilligtPage() {
               </Link>
             </p>
           </div>
-          <ul className="rounded-2xl bg-white p-7 sm:p-9 space-y-4 shadow-[0_8px_30px_rgba(10,35,61,0.06)]">
+          <ul className="rounded-2xl p-7 sm:p-9 space-y-4" style={{ backgroundColor: SKY_SURFACE }}>
             {ingarInte.map((p) => (
               <li key={p} className="flex gap-3">
                 <Kryss />
@@ -335,10 +415,10 @@ export default function VarforSaBilligtPage() {
 
       {/* ══════════════════════════════════════════
           CTA
-          Mörkblått kort på vit yta, så att det varken flyter ihop med den
-          ljusblå sektionen ovanför eller den mörkblå sidfoten.
+          Mörkblått kort på ljusblå yta, så att det varken flyter ihop med den
+          vita sektionen ovanför eller den mörkblå sidfoten.
       ══════════════════════════════════════════ */}
-      <section className="py-16 sm:py-20 bg-white">
+      <section className="py-16 sm:py-20" style={{ backgroundColor: SKY_SURFACE }}>
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="rounded-3xl px-6 py-11 sm:px-12 sm:py-14 lg:px-16 lg:flex lg:items-center lg:justify-between lg:gap-12" style={{ backgroundColor: NAV_BG }}>
             <div>

@@ -74,7 +74,7 @@ export default function Footer() {
             <ul className="space-y-3">
               {[
                 { href: '/vanliga-fragor', label: 'Vanliga frågor' },
-                { href: '/varfor-sa-billigt', label: 'Varför så billigt?' },
+                { href: '/prisforklaring', label: 'Prisförklaring' },
                 { href: '/sa-skickar-du-in', label: 'Så skickar du in' },
                 { href: '/bankkoppling', label: 'Bankkoppling' },
               ].map(({ href, label }) => (

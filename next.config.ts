@@ -25,6 +25,10 @@ const nextConfig: NextConfig = {
     ],
   },
   turbopack: {},
+  // Prisförklaringen låg först på /varfor-sa-billigt (sitelänk i Google Ads).
+  async redirects() {
+    return [{ source: '/varfor-sa-billigt', destination: '/prisforklaring', permanent: true }];
+  },
 };
 
 export default nextConfig;

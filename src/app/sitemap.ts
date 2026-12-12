@@ -29,7 +29,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
       priority: 0.7,
     },
     {
-      url: `${SITE_URL}/varfor-sa-billigt`,
+      url: `${SITE_URL}/prisforklaring`,
       lastModified: new Date(),
       changeFrequency: 'monthly',
       priority: 0.6,
