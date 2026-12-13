@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import { kopplaLosaTillKonto } from '@/lib/underlag/koppla-konto';
 
 /**
  * Extra mejladresser som kopplas till en person för hand.
@@ -70,6 +71,12 @@ export async function POST(request: NextRequest) {
         );
       }
       return NextResponse.json({ error: error.message }, { status: 500 });
+    }
+
+    // Det som redan kommit in från adressen flyttas till kundens konto
+    if (profileId) {
+      await kopplaLosaTillKonto(getSupabase()).catch((err) =>
+        console.error('[admin/people/alias POST] kunde inte koppla filerna:', err instanceof Error ? err.message : err));
     }
 
     return NextResponse.json({ ok: true });

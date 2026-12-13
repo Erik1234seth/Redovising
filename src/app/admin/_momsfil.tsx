@@ -63,6 +63,19 @@ export function momsForPeriod(verifikationer: Ver[], fran: string, tom: string) 
   }
   const medrakade = iPerioden.filter((v) => !avrakningar.includes(v));
 
+  // Samma verifikation inläst från två filer (t.ex. SIE-filen och en
+  // verifikationslista) dubblar momsen. Samma datum och samma rader i olika
+  // filer är nästan alltid det — två lika köp samma dag ligger i samma fil.
+  const avtryck = (v: Ver) => `${v.datum}|${v.transaktioner.filter((t) => !t.borttagen && !t.tillagd)
+    .map((t) => `${t.konto}:${Math.round(t.belopp * 100)}`).sort().join(',')}`;
+  const perAvtryck = new Map<string, Ver[]>();
+  for (const v of medrakade) perAvtryck.set(avtryck(v), [...(perAvtryck.get(avtryck(v)) ?? []), v]);
+  const dubbletter = [...perAvtryck.values()].filter((g) => new Set(g.map((v) => v.underlagId ?? v.id)).size > 1);
+  if (dubbletter.length) {
+    const filer = [...new Set(dubbletter.flat().map((v) => v.fileName || 'okänd fil'))];
+    varningar.push(`${st(dubbletter.length, 'verifikation verkar', 'verifikationer verkar')} finnas två gånger, med samma datum och rader i olika filer (${filer.join(', ')}) — momsen blir då för hög: ${dubbletter.slice(0, 5).map((g) => namn(g[0])).join(', ')}${dubbletter.length > 5 ? ' …' : ''}`);
+  }
+
   const obalanserade = medrakade.filter((v) => !v.balanserad);
   if (obalanserade.length) {
     varningar.push(`${st(obalanserade.length, 'verifikation', 'verifikationer')} i perioden går inte jämnt ut men är medräknade: ${obalanserade.slice(0, 5).map(namn).join(', ')}${obalanserade.length > 5 ? ' …' : ''}`);

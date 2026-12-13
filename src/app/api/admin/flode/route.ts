@@ -7,6 +7,7 @@ import type { Provrad } from '@/lib/kontering/omgang/prov';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { FlodeKund } from '@/lib/admin-types';
 import { tolkaBetalsatt } from '@/lib/kontering/betalsatt';
+import { kopplaLosaTillKonto } from '@/lib/underlag/koppla-konto';
 
 export const maxDuration = 60;
 
@@ -65,6 +66,10 @@ function valjNamn(fulltNamn: string | null | undefined, personnamn: string | nul
 export async function GET() {
   try {
     const supabase = createServerClient();
+    // Filer som kom innan kunden fick konto, eller från en adress som kopplats
+    // senare, flyttas till kontot först — annars syns de inte här
+    await kopplaLosaTillKonto(supabase).catch((err) =>
+      console.error('[admin/flode] lösa filer:', err instanceof Error ? err.message : err));
     // Kunder med bara fakturor eller registreringar i appen får sina appfiler
     // först, så att de syns här (underlagAttKora nedan synkar övriga)
     const medAppdata = await kunderMedAppdata(supabase).catch(() => [] as string[]);
