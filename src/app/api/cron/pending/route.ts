@@ -8,7 +8,10 @@ import { PENDING_AMNE, kunderMedPending, type PendingMeddelande } from '@/lib/ko
  * nya bankrader kommit (@/lib/kontering/pending). Varje kund läggs i kön
  * (ämnet pending), så att varje kund får en egen funktion med egen tid.
  *
- * 19:00 UTC är 20:00 svensk vintertid och 21:00 sommartid.
+ * Avstängd sedan 2026-12-13: inte längre schemalagd i vercel.json. Varje
+ * nytt mejl eller ny bankrad fick alla kundens pending transaktioner att
+ * konteras om, vilket kostade cirka $22 per kväll. Omkörningen för hand i
+ * Flöde finns kvar.
  */
 export const maxDuration = 60;
 

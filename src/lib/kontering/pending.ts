@@ -18,7 +18,8 @@ import type { Tillrackligt } from '@/lib/transaktioner/tillrackligt';
  *
  * När transaktionen lästes ut fick den ett eller flera preliminära konton
  * (`tillrackligt.preliminara`): kontona affären kan hamna på beroende på
- * svaret. I slutet av dagen (/api/cron/pending) konteras kundens pending
+ * svaret. För hand (kvällsjobbet /api/cron/pending är avstängt sedan
+ * 2026-12-13, för dyrt) konteras kundens pending
  * transaktioner om, var för sig, när kunden mejlat eller nya bankrader kommit
  * sedan förra försöket. Konteringen ser originalfilen, mejlen och bankraderna
  * som vanligt (./kontera), och får dessutom vad som saknades, de preliminära
