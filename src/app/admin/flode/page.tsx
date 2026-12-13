@@ -12,7 +12,7 @@ import type { FlodeKund } from '@/lib/admin-types';
  * Flöde — huvudarbetet: läsa, kontrollera och kontera kundernas underlag.
  *
  * Låg som en flik i personkortet till 2026-11-22. Här väljer man kund i
- * listan till vänster, och de som har nya underlag (aldrig körda, eller där
+ * listan till vänster, där alla kunder finns, och de som har nya underlag (aldrig körda, eller där
  * kunden svarat sedan senaste körningen) står först. Vald kund ligger i
  * adressen som ?kund=<profil-id>, så att en länk hit kan peka på en kund.
  *
@@ -118,7 +118,7 @@ function FlodeSida() {
           value={sok}
           onChange={(e) => setSok(e.target.value)}
           placeholder="Sök kund"
-          className="w-full mb-2 px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+          className="w-full mb-2 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
         />
         {fel && <p className="text-sm text-red-600 mb-2">{fel}</p>}
         {!kunder && !fel && <p className="text-sm text-slate-400">Hämtar…</p>}
@@ -144,7 +144,7 @@ function FlodeSida() {
                   )}
                 </div>
                 <div className="flex items-center gap-2 text-xs text-slate-400 mt-0.5">
-                  <span className="truncate mr-auto">{k.underlag} underlag · senast {DATUM.format(new Date(k.senast))}</span>
+                  <span className="truncate mr-auto">{k.senast ? `${k.underlag} underlag · senast ${DATUM.format(new Date(k.senast))}` : 'Inga underlag än'}</span>
                   <Uppfyllt kund={k} liten />
                 </div>
               </button>

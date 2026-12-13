@@ -84,7 +84,7 @@ export async function GET() {
         senast: perKund.get(userId)!.senast,
       };
     });
-    kunder.sort((a, b) => b.nya - a.nya || b.granska - a.granska || b.senast.localeCompare(a.senast));
+    kunder.sort((a, b) => b.nya - a.nya || b.granska - a.granska || (b.senast ?? '').localeCompare(a.senast ?? ''));
     return NextResponse.json({ kunder });
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : 'Internt fel' }, { status: 500 });

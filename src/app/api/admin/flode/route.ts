@@ -11,10 +11,11 @@ import { tolkaBetalsatt } from '@/lib/kontering/betalsatt';
 export const maxDuration = 60;
 
 /**
- * Kunderna till Flöde i toppmenyn: alla med ett konto som skickat in underlag.
+ * Kunderna till Flöde i toppmenyn: alla med ett konto, även de som inte
+ * skickat in något underlag än.
  *
  * GET → { kunder: FlodeKund[] }, sorterade på flest nya underlag, sedan flest
- * att granska, sedan senast inskickat underlag. `nya` räknas som
+ * att granska, sedan senast inskickat underlag; kunder utan underlag sist. `nya` räknas som
  * knappen "Kör nya" i Flöde gör (`underlagAttKora`): filer som aldrig körts,
  * eller där kunden skickat något nytt sedan senaste körningen. `granska` är
  * transaktionerna i fliken Granska, räknade ur samma körningar som Flöde visar
@@ -48,30 +49,36 @@ export async function GET() {
     const medAppdata = await kunderMedAppdata(supabase).catch(() => [] as string[]);
     await Promise.all(medAppdata.map((id) => synkaAppdata(supabase, id).catch((err) =>
       console.error(`[admin/flode] appdata för ${id}:`, err instanceof Error ? err.message : err))));
-    const { data: rader, error } = await supabase
-      .from('bokforing_underlag')
-      .select('user_id, created_at')
-      .not('user_id', 'is', null)
-      .order('created_at', { ascending: false })
-      .limit(20000);
-    if (error) throw new Error(error.message);
-
+    // Supabase ger högst 1000 rader per fråga, så underlagen läses i sidor
     const perKund = new Map<string, { underlag: number; senast: string }>();
-    for (const r of rader ?? []) {
-      const k = perKund.get(r.user_id);
-      if (k) k.underlag += 1;
-      else perKund.set(r.user_id, { underlag: 1, senast: r.created_at });
+    for (let fran = 0; ; fran += 1000) {
+      const { data: rader, error } = await supabase
+        .from('bokforing_underlag')
+        .select('user_id, created_at')
+        .not('user_id', 'is', null)
+        .order('created_at', { ascending: false })
+        .order('id')
+        .range(fran, fran + 999);
+      if (error) throw new Error(error.message);
+      for (const r of rader ?? []) {
+        const k = perKund.get(r.user_id);
+        if (k) k.underlag += 1;
+        else perKund.set(r.user_id, { underlag: 1, senast: r.created_at });
+      }
+      if ((rader ?? []).length < 1000) break;
     }
-    const ids = [...perKund.keys()];
+    const { data: profiler, error: profilfel } = await supabase.from('profiles')
+      .select('id, email, full_name, company_name, ombud_klart_at, moms_period, redovisningsmetod, start_ar, verksamhet, har_foretagskonto');
+    if (profilfel) throw new Error(profilfel.message);
+    const profil = new Map((profiler ?? []).map((p) => [p.id, p]));
+    const ids = [...new Set([...profil.keys(), ...perKund.keys()])];
     if (!ids.length) return NextResponse.json({ kunder: [] });
 
-    const [{ data: profiler }, nya, korningar, { data: banker }] = await Promise.all([
-      supabase.from('profiles').select('id, email, full_name, company_name, ombud_klart_at, moms_period, redovisningsmetod, start_ar, verksamhet, har_foretagskonto').in('id', ids),
-      Promise.all(ids.map((id) => underlagAttKora(supabase, id).then((l) => l.length).catch(() => 0))),
+    const [nya, korningar, { data: banker }] = await Promise.all([
+      Promise.all(ids.map((id) => perKund.has(id) ? underlagAttKora(supabase, id).then((l) => l.length).catch(() => 0) : 0)),
       lasKorningar(supabase),
       supabase.from('bank_kopplingar').select('user_id').in('user_id', ids).eq('status', 'aktiv').gt('giltig_till', new Date().toISOString()),
     ]);
-    const profil = new Map((profiler ?? []).map((p) => [p.id, p]));
     const medBank = new Set((banker ?? []).map((b) => b.user_id));
 
     const kunder: FlodeKund[] = ids.map((userId, i) => {
@@ -82,10 +89,10 @@ export async function GET() {
         key: epost ? `e:${epost}` : null,
         namn: p?.full_name?.trim() || p?.company_name?.trim() || epost || 'Okänd kund',
         epost,
-        underlag: perKund.get(userId)!.underlag,
+        underlag: perKund.get(userId)?.underlag ?? 0,
         nya: nya[i],
         granska: antalIGranska(korningar.get(userId) ?? []),
-        senast: perKund.get(userId)!.senast,
+        senast: perKund.get(userId)?.senast ?? null,
         bank: medBank.has(userId),
         ombud: !!p?.ombud_klart_at,
         saknas: [
@@ -97,7 +104,7 @@ export async function GET() {
         ].filter((x): x is string => !!x),
       };
     });
-    kunder.sort((a, b) => b.nya - a.nya || b.granska - a.granska || b.senast.localeCompare(a.senast));
+    kunder.sort((a, b) => b.nya - a.nya || b.granska - a.granska || (b.senast ?? '').localeCompare(a.senast ?? '') || a.namn.localeCompare(b.namn, 'sv'));
     return NextResponse.json({ kunder });
   } catch (e) {
     return NextResponse.json({ error: e instanceof Error ? e.message : 'Internt fel' }, { status: 500 });

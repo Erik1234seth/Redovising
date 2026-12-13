@@ -112,7 +112,7 @@ function FlodeSida() {
                   )}
                 </div>
                 <div className="text-xs text-slate-400 mt-0.5">
-                  {k.underlag} underlag · senast {DATUM.format(new Date(k.senast))}
+                  {k.senast ? `${k.underlag} underlag · senast ${DATUM.format(new Date(k.senast))}` : 'Inga underlag än'}
                 </div>
               </button>
             </li>

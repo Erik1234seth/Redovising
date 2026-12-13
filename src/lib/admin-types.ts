@@ -561,7 +561,8 @@ export interface FlodeKund {
   nya: number;
   /** Transaktioner i fliken Granska i Flöde. */
   granska: number;
-  senast: string;
+  /** När kunden senast skickade in ett underlag; null om inget kommit in än. */
+  senast: string | null;
   /** Kunden har en aktiv bankkoppling som inte gått ut. */
   bank?: boolean;
   /** Kunden har lagt in oss som deklarationsombud (profiles.ombud_klart_at). */
