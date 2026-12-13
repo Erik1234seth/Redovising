@@ -5,6 +5,7 @@ import type { Tillrackligt } from './tillrackligt';
 import { hamtaInstruktioner, kontextFor, reglerText } from './instruktioner';
 import { svenskDag } from '@/lib/dagskassa';
 import { FLODESMODELLER, TIDIGARE_FLODESMODELLER } from '@/lib/kontering/omgang/leverantor';
+import { idag, obetaldaFakturor } from '@/lib/kontering/kontantfaktura';
 
 /**
  * Frågemejlet till kunden om det som saknas efter "Tillräckligt?".
@@ -20,6 +21,9 @@ import { FLODESMODELLER, TIDIGARE_FLODESMODELLER } from '@/lib/kontering/omgang/
  * Vilket mejl en transaktion frågats om i står i `fraga_utkast_id`. Den
  * frågas om igen bara om utkastet aldrig skickades: ett kvarliggande utkast
  * från igår slängs och dess frågor kommer med i dagens.
+ *
+ * Samma mejl frågar om kontantmetodens fakturor som passerat förfallodagen
+ * utan att betalningen syns (betalfragorAttStalla).
  *
  * Samma mejl ber om sidor som saknas i ett dokument som skannats sida för
  * sida (`bokforing_underlag.sidor_saknas`, se `@/lib/underlag/sidor`). Där
@@ -53,6 +57,11 @@ interface Rad {
   osaker?: string;
   /** Mejlet om osäkra: transaktionen har varit med i ett mejl som skickats, utan att den blivit löst. */
   fragad?: boolean;
+  /**
+   * Kontantmetoden: fakturan har passerat förfallodagen utan att betalningen
+   * syns, och kunden frågas om den betalats (`bokforing_underlag.betal_fraga_utkast_id`).
+   */
+  betalfraga?: { utkastId: string | null };
 }
 
 /** Vilket mejl som skrivs: kl 18-mejlet om det som saknas, eller mejlet om osäkra från Flöde. */
@@ -86,6 +95,38 @@ async function fragorAttStalla(supabase: SupabaseClient, userId?: string): Promi
   const stalld = new Set((utkast ?? []).filter((u) => !EJ_SKICKAD.includes(u.status)).map((u) => u.id));
   rader = rader.filter((t) => !bokforda.has(t.id) && !(t.fraga_utkast_id && stalld.has(t.fraga_utkast_id)));
   return rader;
+}
+
+/**
+ * Kontantmetodens fakturor som passerat förfallodagen utan att betalningen
+ * syns — inget betaldatum på underlaget och ingen matchad bankrad
+ * (@/lib/kontering/kontantfaktura). Kunden frågas en gång per underlag, och
+ * aldrig före förfallodagen (Eriks beslut 2026-12-13). Utan förfallodag
+ * frågas kunden 30 dagar efter fakturadatumet.
+ */
+async function betalfragorAttStalla(supabase: SupabaseClient, userId?: string): Promise<Rad[]> {
+  const dag = idag();
+  // Frågan markeras på underlaget — utan underlag skulle den ställas varje dag
+  const obetalda = (await obetaldaFakturor(supabase, userId)).filter((t) => t.underlag_id && t.fragaFran <= dag && !t.fragad);
+  return obetalda.map(({ kf, fragaFran: _f, fragad: _g, betalUtkastId, ...t }) => {
+    const nar = kf.forfallodatum ? `förfallodagen ${kf.forfallodatum}` : `fakturadatumet ${kf.fakturadatum}`;
+    const fraga = t.riktning === 'in'
+      ? { vad: 'om kunden har betalat fakturan, och i så fall vilket datum pengarna kom in', varfor: `kunden bokför enligt kontantmetoden, så fakturan bokförs när den är betald — ${nar} har passerat och vi ser ingen betalning` }
+      : { vad: 'om fakturan är betald, och i så fall vilket datum', varfor: `kunden bokför enligt kontantmetoden, så fakturan bokförs när den är betald — ${nar} har passerat och vi ser ingen betalning` };
+    return { ...t, tillrackligt: { ...(t.tillrackligt ?? {}), saknas: [fraga] } as Tillrackligt, betalfraga: { utkastId: betalUtkastId } };
+  });
+}
+
+/** Kl 18-mejlets frågor: det som saknas och betalningarna, en rad per transaktion. */
+function slaIhop(saknas: Rad[], betal: Rad[]): Rad[] {
+  const ut = [...saknas];
+  for (const b of betal) {
+    const finns = ut.find((t) => t.id === b.id);
+    if (!finns) { ut.push(b); continue; }
+    finns.tillrackligt = { ...finns.tillrackligt!, saknas: [...(finns.tillrackligt?.saknas ?? []), ...(b.tillrackligt?.saknas ?? [])] };
+    finns.betalfraga = b.betalfraga;
+  }
+  return ut;
 }
 
 /**
@@ -213,7 +254,7 @@ export async function skrivFragemejl(
   sidfragor?: Sidfraga[],
   lage: Lage = 'saknas',
 ): Promise<{ utkastId: string; antal: number; till: string; amne: string; text: string } | null> {
-  const fragor = rader ?? await fragorAttStalla(supabase, userId);
+  const fragor = rader ?? slaIhop(await fragorAttStalla(supabase, userId), await betalfragorAttStalla(supabase, userId));
   const sidor = sidfragor ?? await sidorAttFraga(supabase, userId);
   if (!fragor.length && !sidor.length) return null;
 
@@ -324,7 +365,7 @@ export async function skrivFragemejl(
 
   // Gamla utkast som aldrig skickades ersätts av det här — också andra svar i
   // samma tråd, eftersom det här mejlet svarar på kundens mejl i sin helhet
-  const gamla = [...new Set([...fragor.map((t) => t.fraga_utkast_id), ...sidor.map((u) => u.sidor_fraga_utkast_id)].filter(Boolean))] as string[];
+  const gamla = [...new Set([...fragor.map((t) => t.fraga_utkast_id), ...fragor.map((t) => t.betalfraga?.utkastId), ...sidor.map((u) => u.sidor_fraga_utkast_id)].filter(Boolean))] as string[];
   if (gamla.length) {
     await supabase.from('mejl_utkast').update({ status: 'discarded', updated_at: new Date().toISOString() })
       .in('id', gamla).eq('status', 'draft');
@@ -340,9 +381,16 @@ export async function skrivFragemejl(
   }).select('id').single();
   if (error) throw new Error(error.message);
 
-  if (fragor.length) {
-    const { error: tFel } = await supabase.from('transaktioner').update({ fraga_utkast_id: utkast.id }).in('id', fragor.map((t) => t.id));
+  // En transaktion som bara har betalfrågan har inget som saknas — den markeras på underlaget
+  const saknar = fragor.filter((t) => !t.betalfraga || t.tillrackligt?.status === 'saknar');
+  if (saknar.length) {
+    const { error: tFel } = await supabase.from('transaktioner').update({ fraga_utkast_id: utkast.id }).in('id', saknar.map((t) => t.id));
     if (tFel) throw new Error(tFel.message);
+  }
+  const betal = [...new Set(fragor.filter((t) => t.betalfraga && t.underlag_id).map((t) => t.underlag_id!))];
+  if (betal.length) {
+    const { error: bFel } = await supabase.from('bokforing_underlag').update({ betal_fraga_utkast_id: utkast.id }).in('id', betal);
+    if (bFel) throw new Error(bFel.message);
   }
   if (sidor.length) {
     const { error: sFel } = await supabase.from('bokforing_underlag').update({ sidor_fraga_utkast_id: utkast.id }).in('id', sidor.map((u) => u.id));
@@ -353,7 +401,8 @@ export async function skrivFragemejl(
 
 /** Dygnets körning: ett frågemejl per kund som har något att fråga om. */
 export async function skrivAllaFragemejl(supabase: SupabaseClient): Promise<{ kunder: number; transaktioner: number; fel: string[] }> {
-  const [alla, allaSidor] = await Promise.all([fragorAttStalla(supabase), sidorAttFraga(supabase)]);
+  const [saknas, betal, allaSidor] = await Promise.all([fragorAttStalla(supabase), betalfragorAttStalla(supabase), sidorAttFraga(supabase)]);
+  const alla = slaIhop(saknas, betal);
   const perKund = new Map<string, { rader: Rad[]; sidor: Sidfraga[] }>();
   const kund = (id: string) => perKund.get(id) ?? perKund.set(id, { rader: [], sidor: [] }).get(id)!;
   for (const t of alla) kund(t.user_id).rader.push(t);

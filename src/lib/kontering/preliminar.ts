@@ -1,7 +1,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { laddaK1Andringar } from './k1-andringar';
 import { tolkaBetalsatt, type Betalsatt } from './betalsatt';
-import { TRANSAKTION_KOLUMNER, bokfor, type ValdKontering } from './kontera';
+import { TRANSAKTION_KOLUMNER, bokfor, planeradeVerifikationer, type ValdKontering } from './kontera';
+import { idag, kandaBetaldagar, kontantfaktura } from './kontantfaktura';
+import { ersattVerifikationer } from './ersatt';
 import { rensaMomsdelar, sammaMoms, tolkaOmvand, type Momsdel, type Omvand } from './momsdelar';
 
 /**
@@ -70,6 +72,10 @@ type Rad = Parameters<typeof bokfor>[1] & { byrans_kontering: ValdKontering | nu
 /**
  * Gör klara konteringar till verifikationer. Det som redan är bokfört och
  * dubbletter rörs inte.
+ *
+ * Kontantmetodens fakturor (./kontantfaktura) väntar tills betalningen syns
+ * och bokförs då på betaldagen. En som var obetald vid årsskiftet får sin
+ * betalning som en egen verifikation när den kommer.
  */
 export async function bokforForfallna(
   supabase: SupabaseClient,
@@ -96,31 +102,59 @@ export async function bokforForfallna(
   const res = { bokforda: 0, fel: [] as string[] };
   const betalsatt = new Map<string, Betalsatt | null>();
   const metod = new Map<string, string | null>();
+  const dag = idag();
   for (let i = 0; i < rader.length; i += 200) {
     const del = rader.slice(i, i + 200);
     const ids = del.map((t) => t.id);
     const [k, v] = await Promise.all([
       supabase.from('konteringar').select('transaktion_id, konto, motkonto, momssats, momsdelar, omvand, omdome').in('transaktion_id', ids),
-      supabase.from('verifikationer').select('transaktion_id').in('transaktion_id', ids),
+      supabase.from('verifikationer').select('transaktion_id, datum, betalning, kalla').in('transaktion_id', ids),
     ]);
     if (k.error ?? v.error) throw new Error((k.error ?? v.error)!.message);
-    const bokforda = new Set((v.data ?? []).map((x) => x.transaktion_id));
+    const verif = (v.data ?? []) as { transaktion_id: string; datum: string | null; betalning: boolean | null; kalla: string }[];
+
+    for (const u of new Set(del.map((t) => t.user_id))) {
+      if (betalsatt.has(u)) continue;
+      const { data: p } = await supabase.from('profiles').select('har_foretagskonto, redovisningsmetod').eq('id', u).maybeSingle();
+      betalsatt.set(u, tolkaBetalsatt(p?.har_foretagskonto ?? null));
+      metod.set(u, p?.redovisningsmetod ?? null);
+    }
+    // Kontantmetodens fakturor bokförs på betaldagen (./kontantfaktura)
+    const kontant = del.filter((t) => kontantfaktura(t, metod.get(t.user_id), t.byrans_kontering?.motkonto));
+    const betaldagar = kontant.length ? await kandaBetaldagar(supabase, kontant) : new Map<string, string | null>();
 
     for (const t of del) {
-      if (bokforda.has(t.id) || !(Number(t.belopp) > 0)) continue;
+      if (!(Number(t.belopp) > 0)) continue;
+      const deras = verif.filter((x) => x.transaktion_id === t.id);
+      if (deras.length && !kontantfaktura(t, metod.get(t.user_id), t.byrans_kontering?.motkonto)) continue;
       const slutlig = slutligKontering(t.byrans_kontering, (k.data ?? []).filter((x) => x.transaktion_id === t.id));
       if (!slutlig) continue;
-      if (!betalsatt.has(t.user_id)) {
-        const { data: p } = await supabase.from('profiles').select('har_foretagskonto, redovisningsmetod').eq('id', t.user_id).maybeSingle();
-        betalsatt.set(t.user_id, tolkaBetalsatt(p?.har_foretagskonto ?? null));
-        metod.set(t.user_id, p?.redovisningsmetod ?? null);
-      }
       const bs = betalsatt.get(t.user_id);
       const namn = [t.motpart, t.beskrivning].filter(Boolean).join(', ') || t.id;
       if (!bs) { res.fel.push(`${namn}: kunden saknar betalsätt (Kundkontext)`); continue; }
+      const kf = kontantfaktura(t, metod.get(t.user_id), slutlig.motkonto);
+      const betalning = kf ? { betaldag: betaldagar.get(t.id) ?? null, idag: dag } : undefined;
+      if (deras.length && !betalning) continue;
       try {
-        await bokfor(supabase, t, slutlig.konto, slutlig.momssats, bs, slutlig.signatur, slutlig.motkonto ?? undefined, slutlig.momsdelar, slutlig.omvand, metod.get(t.user_id));
-        res.bokforda++;
+        let redan = deras.map((x) => !!x.betalning);
+        if (deras.length && kf && betalning) {
+          // Bokförd förut: bara det som fattas läggs till, t.ex. betalningen av en faktura som var obetald vid årsskiftet
+          const plan = planeradeVerifikationer(t, slutlig.konto, slutlig.momssats, bs, metod.get(t.user_id), slutlig.motkonto ?? undefined, slutlig.momsdelar, slutlig.omvand, betalning);
+          const fakturan = deras.find((x) => !x.betalning);
+          const planerad = plan.find((x) => !x.betalning);
+          if (fakturan && planerad && !planerad.vantar && fakturan.datum !== planerad.datum) {
+            // Bokslutsposten på 1500/2440 gjordes, men fakturan visade sig vara betald före årsskiftet
+            // (banken kom sent, eller kunden svarade). Den byts — utom när perioden är inlämnad (./ersatt).
+            // Andra avvikelser (bokfört innan regeln fanns) rörs inte här.
+            if (fakturan.kalla !== 'ai' || fakturan.datum !== kf.arsslut) continue;
+            const { ersatta } = await ersattVerifikationer(supabase, t.user_id, [t.id]);
+            if (!ersatta) continue;
+            redan = [];
+          } else if (!plan.some((x) => !x.vantar && !redan.includes(x.betalning))) {
+            continue;
+          }
+        }
+        res.bokforda += await bokfor(supabase, t, slutlig.konto, slutlig.momssats, bs, slutlig.signatur, slutlig.motkonto ?? undefined, slutlig.momsdelar, slutlig.omvand, metod.get(t.user_id), { betalning, redan });
       } catch (err) {
         res.fel.push(`${namn}: ${err instanceof Error ? err.message : String(err)}`);
       }

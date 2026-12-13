@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerClient } from '@/lib/supabase-server';
 import { slaUppKonto } from '@/lib/kontering/regelverk';
+import { obetaldaFakturor } from '@/lib/kontering/kontantfaktura';
 
 /**
  * Raderar verifikationer som markerats i verifikationslistan.
@@ -67,7 +68,15 @@ export async function GET(request: NextRequest) {
     }
     if ((data ?? []).length < 500) break;
   }
-  return NextResponse.json({ verifikationer: ut });
+  // Kontantmetodens fakturor som väntar på betalningen, för listan "Väntar på betalning"
+  const vantar = await obetaldaFakturor(supabase, userId).catch((err) => {
+    console.error('[verifikationer] kunde inte läsa obetalda fakturor:', err);
+    return [];
+  });
+  return NextResponse.json({
+    verifikationer: ut,
+    vantarBetalning: vantar.map((t) => ({ transaktionId: t.id, forfallodatum: t.kf.forfallodatum, fragaFran: t.fragaFran, fragad: t.fragad })),
+  });
 }
 
 /**

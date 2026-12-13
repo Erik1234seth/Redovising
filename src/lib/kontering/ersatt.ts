@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { tolkaBetalsatt } from './betalsatt';
 import { TRANSAKTION_KOLUMNER, planeradeVerifikationer, type ValdKontering } from './kontera';
 import { slutligKontering } from './preliminar';
+import { idag, kandaBetaldagar, kontantfaktura } from './kontantfaktura';
 import type { Flagga } from './regelverk';
 
 /**
@@ -65,6 +66,10 @@ export async function ersattVerifikationer(supabase: SupabaseClient, userId: str
   if (tFel ?? kFel) throw new Error(`Kunde inte läsa transaktionerna: ${(tFel ?? kFel)!.message}`);
   const betalsatt = tolkaBetalsatt(profil?.har_foretagskonto ?? null);
   const metod = (profil?.redovisningsmetod as string | null) ?? null;
+  // Kontantmetodens fakturor bokförs på betaldagen (./kontantfaktura)
+  const kontant = ((trans ?? []) as unknown as Rad[]).filter((t) => kontantfaktura(t, metod));
+  const betaldagar = kontant.length ? await kandaBetaldagar(supabase, kontant) : new Map<string, string | null>();
+  const dag = idag();
   const inlamnad = new Set((inl ?? []).map((r) => `${r.typ}:${r.period}`));
   const arInlamnad = (datum: string | null) => {
     if (!datum) return false;
@@ -83,8 +88,10 @@ export async function ersattVerifikationer(supabase: SupabaseClient, userId: str
     let samma = false;
     if (slutlig && betalsatt) {
       try {
-        const nya = planeradeVerifikationer(t, slutlig.konto, slutlig.momssats, betalsatt, metod, slutlig.motkonto ?? undefined, slutlig.momsdelar, slutlig.omvand)
-          .map((v) => nyckel(v.datum, v.rader)).sort();
+        const betalning = kontantfaktura(t, metod, slutlig.motkonto) ? { betaldag: betaldagar.get(t.id) ?? null, idag: dag } : undefined;
+        // En faktura som väntar på betalningen har ingen verifikation för den än
+        const nya = planeradeVerifikationer(t, slutlig.konto, slutlig.momssats, betalsatt, metod, slutlig.motkonto ?? undefined, slutlig.momsdelar, slutlig.omvand, betalning)
+          .filter((v) => !v.vantar).map((v) => nyckel(v.datum, v.rader)).sort();
         const gamla = bokforda.map((v) => nyckel(String(v.datum),
           ((v.verifikation_rader ?? []) as { konto: string; belopp: number; borttagen: boolean }[])
             .filter((r) => !r.borttagen).map((r) => ({ konto: r.konto, belopp: Number(r.belopp) })))).sort();

@@ -157,6 +157,16 @@ export async function skrivResultat(supabase: SupabaseClient, userId: string, fi
     // Betalningsmatchningen först: en bankrad som betalar en faktura kopplas till fakturans transaktion
     await matchaBetalningar(supabase, userId).catch((err) => console.error('[flode] betalningsmatchningen misslyckades:', err));
     await markeraDubbletter(supabase, userId).catch((err) => console.error('[flode] dubblettmatchningen mot banken misslyckades:', err));
+    // Kontantmetodens fakturor som banken visar är betalda kan bokföras först nu, på bankens dag (../kontantfaktura)
+    for (const f of resultat.filer) {
+      if (!skrivna.has(f.underlagId)) continue;
+      try {
+        const { bokforda } = await bokforForfallna(supabase, { userId, underlagId: f.underlagId, nu: true });
+        if (bokforda) f.skrivet = [f.skrivet, `${bokforda} bokförd${bokforda === 1 ? '' : 'a'} på betaldagen från banken.`].filter(Boolean).join(' ');
+      } catch (err) {
+        console.error('[flode] bokföringen efter betalningsmatchningen misslyckades:', err);
+      }
+    }
   }
 }
 

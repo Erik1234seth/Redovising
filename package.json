@@ -13,6 +13,7 @@
     "index-basdokument": "node --env-file=.env.local ai-test/index-basdokument.mjs",
     "k1": "node scripts/k1-till-json.mjs",
     "provkontera": "npx -y tsx --env-file=.env.local scripts/provkontera.mts",
+    "kontantfakturor": "npx -y tsx --env-file=.env.local scripts/kontantfakturor.mts",
     "agent-setup": "npx -y tsx --env-file=.env.local scripts/agent-setup.mts"
   },
   "keywords": [],

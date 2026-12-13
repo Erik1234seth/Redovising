@@ -15,6 +15,7 @@ import { byransAiRegler } from './airegler';
 import { laddaK1Andringar } from './k1-andringar';
 import { filensRader, underlagetsDelar, type Filrad } from './underlag';
 import { arUtlandsk, iKronor, omrakningText, raknaOmTillKronor, type Kronor } from './kronor';
+import { idag, kandaBetaldagar, kontantfaktura, underlagetsBetaldatum, type Betalningslage } from './kontantfaktura';
 
 /**
  * Konterar utlästa transaktioner enligt K1.
@@ -1035,7 +1036,12 @@ export async function valjKonto(
   if (rad.dublett_av || rad.dublett_orsak) return;
   const { error: dFel } = await supabase.from('verifikationer').delete().eq('transaktion_id', transaktionId).eq('user_id', userId).eq('kalla', 'ai');
   if (dFel) throw new Error(`Kunde inte ta bort den gamla verifikationen: ${dFel.message}`);
-  await bokfor(supabase, rad, konto, momssats, betalsatt, 'Erik', motkonto, vald.momsdelar, vald.omvand, profil?.redovisningsmetod ?? null);
+  const metod = profil?.redovisningsmetod ?? null;
+  // Kontantmetoden: en faktura bokförs på betaldagen, och väntar tills den är betald
+  const betalning = kontantfaktura(rad, metod, motkonto)
+    ? { betaldag: (await kandaBetaldagar(supabase, [rad])).get(rad.id) ?? null, idag: idag() }
+    : undefined;
+  await bokfor(supabase, rad, konto, momssats, betalsatt, 'Erik', motkonto, vald.momsdelar, vald.omvand, metod, { betalning });
 }
 
 /** Kontot byrån valt för hand, i `transaktioner.byrans_kontering`. */
@@ -1164,15 +1170,24 @@ export function fakturametod(
 
 export interface PlaneradVerifikation {
   datum: string;
-  /** Betalningen av en faktura vid faktureringsmetoden. */
+  /** Betalningen av en faktura vid faktureringsmetoden, eller av en faktura som var obetald vid årsskiftet vid kontantmetoden. */
   betalning: boolean;
   rader: { konto: string; belopp: number }[];
+  /**
+   * Kontantmetoden: fakturan är inte betald än, så verifikationen görs inte.
+   * Raderna visar vad den blir; datumet är tomt (./kontantfaktura).
+   */
+  vantar?: boolean;
 }
 
 /**
  * Verifikationerna en kontering blir: en, eller två vid faktureringsmetoden
  * (fakturan och betalningen). Samma i bokföringen, i Flöde och när en ny
  * kontering jämförs med den bokförda (./ersatt).
+ *
+ * Vid kontantmetoden bokförs en faktura på betaldagen (./kontantfaktura). Utan
+ * `betalning` används underlagets betaldatum, så det Flöde visar innan banken
+ * matchats kan säga att fakturan väntar fast banken visar att den är betald.
  */
 export function planeradeVerifikationer(
   t: Transaktion,
@@ -1183,7 +1198,26 @@ export function planeradeVerifikationer(
   motkontoOverride?: string,
   momsdelar?: Momsdel[] | null,
   omvand?: Omvand | null,
+  betalning?: Betalningslage,
 ): PlaneradVerifikation[] {
+  const kontant = kontantfaktura(t, metod, motkontoOverride);
+  if (kontant) {
+    const betaldag = betalning ? betalning.betaldag : underlagetsBetaldatum(t);
+    const dag = betalning?.idag ?? idag();
+    // Betald under året (eller väntar, och året är inte slut): en verifikation mot betalkontot
+    if (betaldag ? betaldag <= kontant.arsslut : dag <= kontant.arsslut) {
+      return [{ datum: betaldag ?? '', betalning: false, ...(betaldag ? {} : { vantar: true }), rader: verifikationsrader(t, konto, momssats, betalsatt, undefined, momsdelar, omvand) }];
+    }
+    // Obetald vid årsskiftet: kundfordran eller leverantörsskulden i bokslutet, betalningen för sig
+    const bank = betalkonto(betalsatt, t.riktning);
+    if (!bank) throw new Error('Betalkonto saknas');
+    const rader = verifikationsrader(t, konto, momssats, betalsatt, kontant.skuldkonto, momsdelar, omvand);
+    const skuld = ore(rader.filter((r) => r.konto === kontant.skuldkonto).reduce((s, r) => s + r.belopp, 0));
+    return [
+      { datum: kontant.arsslut, betalning: false, rader },
+      { datum: betaldag ?? '', betalning: true, ...(betaldag ? {} : { vantar: true }), rader: [{ konto: kontant.skuldkonto, belopp: -skuld }, { konto: bank, belopp: skuld }] },
+    ];
+  }
   const faktura = fakturametod(t, metod, motkontoOverride);
   if (!faktura) {
     // Datumet prövas när den bokförs (bokfor) — en kontering utan datum går ändå att visa
@@ -1204,6 +1238,10 @@ export function planeradeVerifikationer(
  * Används både när modellerna är överens och när Erik väljer ett förslag.
  * Momsen räknas på samma sätt som i konteringen, så att det som bokförs är det
  * som visades.
+ *
+ * En faktura vid kontantmetoden som inte är betald blir ingen verifikation än
+ * (./kontantfaktura). `redan` är de verifikationer transaktionen redan har
+ * (betalning eller inte) — de görs inte igen. Ger antalet nya verifikationer.
  */
 export async function bokfor(
   supabase: SupabaseClient,
@@ -1216,11 +1254,13 @@ export async function bokfor(
   momsdelar?: Momsdel[] | null,
   omvand?: Omvand | null,
   metod?: string | null,
-) {
+  { betalning, redan = [] }: { betalning?: Betalningslage; redan?: boolean[] } = {},
+): Promise<number> {
   if (!t.datum) throw new Error('Transaktionen saknar datum');
   // Har beloppet ändrats sedan konteringen räknas kronorna om här
   t = await raknaOmTillKronor(supabase, t);
-  const plan = planeradeVerifikationer(t, konto, momssats, betalsatt, metod, motkontoOverride, momsdelar, omvand);
+  const plan = planeradeVerifikationer(t, konto, momssats, betalsatt, metod, motkontoOverride, momsdelar, omvand, betalning)
+    .filter((v) => !v.vantar && !redan.includes(v.betalning));
   // Ett underlag som inte går ihop bokförs inte — beloppen rättas först (raknaMoms)
   for (const v of plan) {
     const summa = ore(v.rader.reduce((s, r) => s + r.belopp, 0));
@@ -1267,4 +1307,5 @@ export async function bokfor(
     })));
     if (radFel) { await angra(); throw new Error(`Kunde inte spara konteringsraderna: ${radFel.message}`); }
   }
+  return plan.length;
 }

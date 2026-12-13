@@ -292,6 +292,16 @@ interface Verif {
   rader: { konto: string; kontonamn: string; belopp: number; text: string }[];
 }
 
+/** En faktura vid kontantmetoden som väntar på betalningen (GET /api/admin/verifikationer). */
+interface VantarBetalning {
+  transaktionId: string;
+  forfallodatum: string | null;
+  /** Dagen kunden frågas i kl 18-mejlet om betalningen inte syns före dess. */
+  fragaFran: string;
+  /** Frågan har gått ut i ett skickat mejl. */
+  fragad: boolean;
+}
+
 /**
  * Verifikationens belopp: debetsidan, räknad ur raderna. Kolumnen summa går inte
  * att lita på — SIE-importen sparar skillnaden mellan debet och kredit (0 när den
@@ -339,6 +349,8 @@ export function Flode({ userId, personKey }: { userId: string; /** Personkortets
   const [olasbara, setOlasbara] = useState<{ id: string; orsak: string }[]>([]);
   /** Kundens verifikationer, nyast först. Null tills de hämtats. */
   const [verifs, setVerifs] = useState<Verif[] | null>(null);
+  /** Kontantmetodens fakturor som väntar på betalningen (@/lib/kontering/kontantfaktura), per transaktion. */
+  const [vantarBetalning, setVantarBetalning] = useState<Map<string, VantarBetalning>>(new Map());
   /** Kundens bank (GET /api/admin/bank). Hämtas en gång — banken synkas bara på morgonen. */
   const [bank, setBank] = useState<Bankdata | null>(null);
   useEffect(() => {
@@ -362,6 +374,7 @@ export function Flode({ userId, personKey }: { userId: string; /** Personkortets
       const vData = await vRes.json().catch(() => ({}));
       if (vData.error) throw new Error(vData.error);
       setVerifs(vData.verifikationer ?? []);
+      setVantarBetalning(new Map(((vData.vantarBetalning ?? []) as VantarBetalning[]).map((v) => [v.transaktionId, v])));
       setUnderlag(data.underlag);
       setAttKora(data.attKora ?? []);
       setRader(data.korningar);
@@ -746,7 +759,12 @@ export function Flode({ userId, personKey }: { userId: string; /** Personkortets
 
   // Det som bokförts syns som verifikationer. Klara transaktioner utan verifikation (inte bokförda än) listas för sig.
   const bokforda = new Set((verifs ?? []).map((v) => v.transaktionId).filter(Boolean));
-  const utanVer = klaraRader.filter((r) => r.every((p) => !p.t.transaktionId || !bokforda.has(p.t.transaktionId)));
+  const obokforda = klaraRader.filter((r) => r.every((p) => !p.t.transaktionId || !bokforda.has(p.t.transaktionId)));
+  // Kontantmetodens fakturor som inte är betalda än blir verifikation först på betaldagen
+  const vantarPa = (r: Rad) => r.some((p) => !!p.t.transaktionId && vantarBetalning.has(p.t.transaktionId));
+  const vantarRader = obokforda.filter(vantarPa);
+  const utanVer = obokforda.filter((r) => !vantarPa(r));
+  const vantarInfo = vantarRader.flatMap((r) => r.map((p) => vantarBetalning.get(p.t.transaktionId ?? '')).filter(Boolean)) as VantarBetalning[];
   const gamlaUtanVer = gamlaPoster.filter((p) => !bokforda.has(p.g.id));
   const postPerTx = new Map(poster.filter((p) => p.t.transaktionId).map((p) => [p.t.transaktionId!, p]));
   const passarVer = (v: Verif) => {
@@ -760,7 +778,7 @@ export function Flode({ userId, personKey }: { userId: string; /** Personkortets
   };
 
   const FLIKAR: { id: Flik; namn: string; antal: number; farg: string; av?: string }[] = [
-    { id: 'verifikationer', namn: 'Preliminära verifikationer', antal: (verifs?.length ?? 0) + utanVer.length + gamlaUtanVer.length, farg: 'bg-emerald-100 text-emerald-800' },
+    { id: 'verifikationer', namn: 'Preliminära verifikationer', antal: (verifs?.length ?? 0) + utanVer.length + vantarRader.length + gamlaUtanVer.length, farg: 'bg-emerald-100 text-emerald-800' },
     { id: 'granska', namn: 'Granska', antal: antal(granskaRader) + granskaFiler.length, farg: 'bg-amber-100 text-amber-800' },
     { id: 'ovrigt', namn: 'Utan verifikationer', antal: utanTransaktioner.length, farg: 'bg-slate-100 text-slate-600' },
     { id: 'underlag', namn: 'Underlag', antal: attKora.length, farg: 'bg-blue-100 text-blue-800' },
@@ -831,6 +849,17 @@ export function Flode({ userId, personKey }: { userId: string; /** Personkortets
               <div className="mt-6">
                 <h3 className="text-sm font-medium text-slate-700 mb-2">Inte bokförda än <span className="text-xs font-normal text-slate-400">— klara i Flöde men utan verifikation</span></h3>
                 <Lista rader={utanVer.filter(passar)} gamla={gamlaUtanVer.filter(passarGammal)} tom="Inget matchar sökningen." />
+              </div>
+            )}
+            {vantarRader.length > 0 && (
+              <div className="mt-6">
+                <h3 className="text-sm font-medium text-slate-700 mb-1">Väntar på betalning <span className="text-xs font-normal text-slate-400">— kontantmetoden: fakturan bokförs den dag den betalas</span></h3>
+                <p className="text-xs text-slate-500 mb-2">
+                  Bokförs när betalningen syns i banken eller kunden svarar. Kunden frågas i kl 18-mejlet först när förfallodagen passerat
+                  {vantarInfo.some((v) => v.fragad) ? ` — ${vantarInfo.filter((v) => v.fragad).length} av ${vantarInfo.length} har kunden fått frågan om` : ''}.
+                  {' '}Är fakturan obetald vid årsskiftet tas den upp på 1500/2440 den 31 december.
+                </p>
+                <Lista rader={vantarRader.filter(passar)} tom="Inget matchar sökningen." />
               </div>
             )}
           </>
