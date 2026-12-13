@@ -10,8 +10,7 @@ import type { AiRegel } from '@/lib/kontering/airegler';
  * (var kontoplan har sina, går att ändra här), gränsvärdena (gemensamma för
  * löpande och bokslut), regelmasterns AI-regler (var kontoplan har sina) —
  * båda laddas ner och importeras här, se @/lib/kontering/regelmaster — de
- * gamla beloppskontrollerna i kod (bara visning) och det som skrivits i
- * flödesschemat för alla kunder (bara löpande).
+ * gamla beloppskontrollerna i kod (bara visning).
  * Kundspecifika regler hör inte hit.
  */
 
@@ -24,7 +23,6 @@ interface Data {
   airegler: { kalla: string | null; updatedAt: string | null; regler: AiRegel[] };
   regelmaster: { kalla: string; updatedAt: string | null; regler: RegelmasterRad[] };
   gransvarden: { kalla: string; updatedAt: string | null; parametrar: Parameter[] };
-  flodesschema: { id: string; typ: 'kontext' | 'regel'; steg: string; namn: string | null; galler: string | null; text: string; created_at: string }[];
 }
 
 type Slag = 'gransvarden' | 'regler';
@@ -115,33 +113,10 @@ export default function Regler() {
     <div className="space-y-8 pb-10">
       <p className="text-xs text-slate-500">
         Reglerna här gäller alla kunder. Kundspecifika regler, som periodisk sammanställning, väljs per transaktion
-        och skrivs i flödesschemat. De visas inte här.
+        och visas inte här.
       </p>
 
       <Principer variant={variant} principer={data.principer} onSparad={ladda} />
-
-      {variant === 'lopande' && <section>
-        <h2 className="font-semibold text-slate-900">Skrivet i flödesschemat för alla kunder</h2>
-        <p className="text-xs text-slate-500 mt-0.5 mb-3">
-          Regler och kontext som byrån lagt till på ett steg med omfånget &quot;alla kunder&quot;.
-        </p>
-        {data.flodesschema.length === 0 ? (
-          <p className="text-sm text-slate-500 bg-white border border-slate-200 rounded-xl px-4 py-3">Inga just nu.</p>
-        ) : (
-          <ul className="bg-white border border-slate-200 rounded-xl divide-y divide-slate-100">
-            {data.flodesschema.map((i) => (
-              <li key={i.id} className="px-4 py-3 text-sm text-slate-800">
-                <p className="text-xs text-slate-500">
-                  {i.typ === 'regel' ? 'Regel' : 'Kontext'} · skriven på {i.steg} · {DATUM.format(new Date(i.created_at))}
-                </p>
-                {i.namn && <p className="font-medium text-slate-900">{i.namn}</p>}
-                {i.galler && <p><span className="text-slate-500">Gäller när:</span> {i.galler}</p>}
-                <p>{i.typ === 'regel' && <span className="text-slate-500">Gör så här: </span>}{i.text}</p>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>}
 
       {importFil && <ImportFil variant={variant} slag={importFil.slag} fil={importFil.fil} onStang={() => setImportFil(null)} onKlar={ladda} />}
 

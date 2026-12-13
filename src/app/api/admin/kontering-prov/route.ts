@@ -5,6 +5,7 @@ import { FLODESMODELLER, arFlodesmodell, type Flodesmodell } from '@/lib/konteri
 import { utanOmkorda } from '@/lib/kontering/omgang/korningar';
 import { olasbar } from '@/lib/kontering/omgang/filer';
 import { korOmPending, pendingInfo } from '@/lib/kontering/pending';
+import { byggKundbild } from '@/lib/kontering/kundbild';
 
 /**
  * Flöde i personkortet — konteringen (@/lib/kontering/omgang). Körningarna
@@ -37,7 +38,10 @@ import { korOmPending, pendingInfo } from '@/lib/kontering/pending';
  *   DELETE  ta bort en körning ur listan (det bokförda ligger kvar)
  */
 
-export const maxDuration = 300;
+// Pro-planen (sedan december 2026) tillåter längre än Hobbys 300 s. Att ta emot
+// en körning kan innebära att en lång verifikationslista läses in (lasInBokforda,
+// Elins 99 verifikationer tog 248 s), och att starta en kan bygga kundbilden först.
+export const maxDuration = 800;
 
 function getSupabase() {
   return createClient(
@@ -77,7 +81,7 @@ interface GammalFlodesTx {
 }
 
 /**
- * Transaktionerna från det gamla flödet (flödesschemat, före 2026-11-07), så
+ * Transaktionerna från det gamla flödet (före 2026-11-07), så
  * att de syns i Flöde bredvid de nya. Bara filer som aldrig körts klart i
  * Flöde: när en fil körs där ersätts dess transaktioner av Flödes egna.
  */
@@ -218,6 +222,8 @@ export async function POST(request: NextRequest) {
   const kor = async (ids: string[]) => {
     const korning = crypto.randomUUID();
     const andra = FLODESMODELLER.find((m) => m !== modell)!;
+    // Kundbilden byggs här en gång, annars bygger båda körningarna den samtidigt (se forbered)
+    if (body.jamfor) await byggKundbild(supabase, userId).catch(() => { /* forbered försöker igen */ });
     // Båda får köra klart, även om den ena inte gick att skicka
     const [huvud, jamforelse] = await Promise.allSettled([
       startaProv(supabase, userId, ids, { modell, korning }),

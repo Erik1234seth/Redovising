@@ -1622,7 +1622,7 @@ export default function PersonPage() {
               <p className="text-slate-500 text-sm leading-relaxed">
                 Inga verifikationer än. När kunden mejlar in eller du laddar upp en SIE-fil läggs
                 verifikationerna in här automatiskt. En bokförd PDF eller Excel-export — verifikationslista,
-                grundbok, huvudbok — läses in med Plocka verif i flödesschemat.
+                grundbok, huvudbok — läses in när den körs i Flöde.
               </p>
             ) : (
               <>

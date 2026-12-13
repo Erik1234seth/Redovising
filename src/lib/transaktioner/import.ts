@@ -1,6 +1,7 @@
 import { randomUUID } from 'crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { befintligaVerifikationsnycklar, verifikationsnyckel } from '@/lib/sie/import';
+import { befintligaVerifikationsnycklar, importSieUnderlag, verifikationsnyckel } from '@/lib/sie/import';
+import { isSieFile } from '@/lib/sie/parse';
 import { byggMejlkontext } from '@/lib/mejlkontext';
 import { markeraDubbletter } from './dubbletter';
 import { arVarAdress } from '@/lib/underlag/var-fil';
@@ -167,6 +168,78 @@ export async function lasUtTransaktioner(
   }).eq('id', row.id);
 
   return result;
+}
+
+/**
+ * Läser in verifikationerna ur ett underlag som Flöde sett är redan bokfört —
+ * en verifikationslista, grundbok eller dagbok ur ett bokföringsprogram.
+ * SIE-filer tolkas med kod, allt annat läses av AI:n som verifikationer.
+ * Körs det igen ersätts det som lästes förra gången; verifikationer som redan
+ * finns hos kunden läggs inte in två gånger. Svarar med vad som hände, och
+ * kastar när inget kunde läsas in. Utfallet står också på underlagsraden.
+ */
+export async function lasInVerifikationer(supabase: SupabaseClient, underlagId: string): Promise<string> {
+  const { data: row, error } = await supabase.from('bokforing_underlag').select(UNDERLAG_KOLUMNER).eq('id', underlagId).maybeSingle<UnderlagRad>();
+  if (error) throw new Error(`Kunde inte läsa underlaget: ${error.message}`);
+  if (!row) throw new Error('Underlaget finns inte');
+
+  if (isSieFile(row.file_name)) {
+    // Importen läser bara filer som inte lästs in
+    await supabase.from('bokforing_underlag').update({ verifikationer_inlagda_at: null }).eq('id', row.id);
+    const res = await importSieUnderlag(supabase, row.id);
+    if (!res) throw new Error('SIE-filen kunde inte läsas in');
+    if (res.fel) throw new Error(res.fel);
+    return `${res.inlagda} verifikationer inlästa ur SIE-filen${res.dubbletter ? `, ${res.dubbletter} fanns redan` : ''}.`;
+  }
+
+  if (arVarAdress(row.sender_email)) throw new Error(`${row.file_name} är skickad av oss och används bara som kontext`);
+  if (!kanLasasAvAi(row.file_name, row.mime_type)) throw new Error(`${row.file_name} är inte en filtyp vi kan läsa av (PDF, Excel eller CSV)`);
+  const email = row.sender_email?.trim().toLowerCase() || null;
+  if (!row.user_id && !email) throw new Error('Underlaget hör varken till ett konto eller en adress');
+
+  const { data: file, error: downloadError } = await supabase.storage.from(BUCKET).download(row.file_path);
+  if (downloadError || !file) throw new Error(`Filen saknas i lagringen: ${downloadError?.message ?? 'okänt fel'}`);
+
+  const nu = new Date().toISOString();
+  try {
+    const svar = await extraheraTransaktioner({
+      buffer: Buffer.from(await file.arrayBuffer()),
+      fileName: row.file_name,
+      mimeType: row.mime_type,
+      lagradSom: row.file_path.split('/').pop(),
+      definition: { kategori: 'verifikationer', dokumenttyp: row.definition?.dokumenttyp ?? '' },
+      userId: row.user_id,
+      underlagId: row.id,
+    });
+    if (svar.typ !== 'verifikationer') {
+      throw new Error(`AI:n läste inte filen som bokförda verifikationer utan som ${svar.typ === 'ovrigt' ? (svar.vad || 'något annat') : 'transaktioner'}`);
+    }
+    await rensa(supabase, row);
+    const res = await sparaVerifikationer(supabase, row, email, svar.verifikationer);
+    const varningar = [...svar.varningar, ...res.varningar];
+    const handsorterad = row.sortering_orsak === FLYTTAD_FOR_HAND;
+    await supabase.from('bokforing_underlag').update({
+      ...(handsorterad ? {} : { sortering: 'underlag', sortering_orsak: 'Redan bokfört (Flöde)', sortering_at: nu }),
+      verifikationer_inlagda_at: nu,
+      verifikationer_antal: res.antal,
+      verifikationer_dubbletter: res.dubbletter ?? 0,
+      verifikationer_fel: res.fel ?? null,
+      varningar: varningar.length ? varningar : null,
+      transaktioner_utlasta_at: null,
+      transaktioner_antal: null,
+      transaktioner_fel: null,
+    }).eq('id', row.id);
+    if (!res.antal && res.fel) throw new Error(res.fel);
+    return [
+      `${res.antal} ${res.antal === 1 ? 'verifikation inläst' : 'verifikationer inlästa'}`,
+      res.dubbletter ? `${res.dubbletter} fanns redan` : '',
+      res.fel ?? '',
+    ].filter(Boolean).join(', ') + '.';
+  } catch (err) {
+    const fel = err instanceof Error ? err.message : String(err);
+    await supabase.from('bokforing_underlag').update({ verifikationer_fel: fel }).eq('id', row.id);
+    throw err;
+  }
 }
 
 /** Tar bort det som lästes ut förra gången, av båda sorterna. */

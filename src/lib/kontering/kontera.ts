@@ -790,7 +790,7 @@ export async function konteraTransaktioner(
   const kvar = (rader as Transaktion[]).filter((t) => (medBokforda || !klara.has(t.id)) && Number(t.belopp) > 0);
   if (!kvar.length) return [];
 
-  // Byråns kontext och regler från flödesschemat
+  // Byråns kontext och regler (flodes_instruktioner)
   const instruktioner = await hamtaInstruktioner(supabase, {
     userId, underlagIds: [...new Set(kvar.map((t) => t.underlag_id).filter((x): x is string => !!x))],
   });

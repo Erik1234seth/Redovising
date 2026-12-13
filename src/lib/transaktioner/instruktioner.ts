@@ -2,7 +2,9 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { KUNDREGLER, type Kundregel } from './kundregler';
 
 /**
- * Byråns instruktioner, skrivna på ett steg i flödesschemat.
+ * Byråns instruktioner (`flodes_instruktioner`). Idag skrivs de som
+ * anteckningar på transaktioner i Flöde (/api/admin/kontering-prov); äldre
+ * skrevs på ett steg i det borttagna flödesschemat.
  *
  * En kontext är fritext — "köparen är ett tyskt företag, VAT DE123…" — och
  * gäller en transaktion, ett underlag, en kund eller alla kunder. En regel har

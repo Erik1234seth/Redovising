@@ -6,6 +6,7 @@ import { valjKonto } from '../kontera';
 import { bokforForfallna } from '../preliminar';
 import { markeraDubbletter } from '@/lib/transaktioner/dubbletter';
 import { matchaBetalningar } from '@/lib/betalningar/kor';
+import { lasInVerifikationer } from '@/lib/transaktioner/import';
 import { MODELL } from './anrop';
 import type { Filpost } from './forbered';
 import type { Resultat, ResultatFil, ResultatTransaktion } from './svar';
@@ -19,10 +20,32 @@ import type { Resultat, ResultatFil, ResultatTransaktion } from './svar';
  *
  * Verifikationerna Flöde gjort hör till transaktionerna och försvinner med dem
  * när filen körs om. Ett underlag med verifikationer som inte kommer från en
- * transaktion (inläst SIE, Plocka verif för en kassarapport) rörs inte.
+ * transaktion (inläst SIE, en inläst verifikationslista) rörs inte. Ett redan
+ * bokfört underlag får sina verifikationer inlästa efter omgången (lasInBokforda).
  */
 
 const DAGS = () => new Date().toISOString();
+
+/** Står på ett redan bokfört underlag tills dess verifikationer lästs in. */
+const LASES_IN = 'Redan bokfört underlag — verifikationerna läses in.';
+
+/**
+ * Läser in verifikationerna ur omgångens redan bokförda underlag
+ * (verifikationslistor, grundböcker, SIE). Körs efter skrivResultat, när
+ * körningen är sparad — en lång lista tar tid, och då ska resten inte vänta.
+ * Varje fil får `skrivet` med hur det gick. Svarar med om något lästes.
+ */
+export async function lasInBokforda(supabase: SupabaseClient, resultat: Resultat): Promise<boolean> {
+  const filer = resultat.filer.filter((f) => f.skrivet === LASES_IN);
+  for (const f of filer) {
+    try {
+      f.skrivet = await lasInVerifikationer(supabase, f.underlagId);
+    } catch (err) {
+      f.skrivet = `Fel: verifikationerna kunde inte läsas in — ${err instanceof Error ? err.message : String(err)}`;
+    }
+  }
+  return filer.length > 0;
+}
 
 interface UnderlagRad {
   id: string;
@@ -84,12 +107,13 @@ export async function skrivResultat(supabase: SupabaseClient, userId: string, fi
     try {
       if (!u) { f.skrivet = 'Underlaget finns inte längre — inget skrevs.'; continue; }
       if (u.user_id !== userId) { f.skrivet = 'Underlaget hör till en annan kund — inget skrevs.'; continue; }
-      if (bokfordaUnderlag.has(f.underlagId)) { f.skrivet = 'Filens verifikationer är inlästa (SIE eller Plocka verif) — den rördes inte.'; continue; }
+      if (bokfordaUnderlag.has(f.underlagId)) { f.skrivet = 'Filens verifikationer är inlästa (SIE eller verifikationslista) — den rördes inte.'; continue; }
       if (!f.sort) { f.skrivet = 'Inget svar — filen rördes inte. Kör den igen.'; continue; }
       if (f.sort === 'verifikationer') {
-        // Lästs i Flöde, så att Kör Flöde inte skickar den igen
+        // Lästs i Flöde, så att Kör Flöde inte skickar den igen. Verifikationerna
+        // läses in efter omgången (lasInBokforda), när körningen är sparad.
         await supabase.from('bokforing_underlag').update({ flode_at: DAGS() }).eq('id', f.underlagId);
-        f.skrivet = 'Redan bokfört underlag — läs in verifikationerna med Plocka verif i flödesschemat.';
+        f.skrivet = LASES_IN;
         continue;
       }
       const deras = (gamla ?? []).filter((t) => t.underlag_id === f.underlagId);

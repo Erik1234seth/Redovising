@@ -27,8 +27,7 @@ import { arKontoutdrag } from '@/lib/transaktioner/normalisera';
  * Det som går att avgöra utan AI (SIE-filer, våra egna filer, filtyper vi inte
  * läser) avgörs med reglerna i `sortering.ts` och kostar ingenting.
  *
- * Körs automatiskt när ett underlag kommer in, och går att köra om från
- * flödesschemat.
+ * Körs automatiskt när ett underlag kommer in.
  */
 
 export type Kategori = 'transaktioner' | 'verifikationer' | 'ovrigt';

@@ -43,7 +43,6 @@ const MER: { href: string; label: string }[] = [
   { href: '/admin/ringlista', label: 'Ringlista' },
   { href: '/admin/kampanj', label: 'Mejlutskick' },
   { href: '/admin/kalender', label: 'Kalender' },
-  { href: '/admin/flodesschema', label: 'Flödesschema' },
   { href: '/admin/testflode', label: 'Testflöde' },
 ];
 

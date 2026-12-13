@@ -7,9 +7,9 @@
  * kontot mot de valda reglernas instruktioner. Valet sparas i
  * `konteringar.regler`.
  *
- * Reglerna här gäller alla kunder. Byrån kan lägga till fler, för en kund
- * eller alla, från flödesschemat — de ligger i `flodes_instruktioner` och
- * läggs till listan av `reglerFor` i instruktioner.ts.
+ * Reglerna här gäller alla kunder. Regler som byrån lagt till för en kund
+ * eller alla ligger i `flodes_instruktioner` och läggs till listan av
+ * `reglerFor` i instruktioner.ts.
  *
  * Kryssrutor på kunden (t.ex. Periodisk sammanfattning) styr inte reglerna —
  * de är till för kalendern och påminnelserna.

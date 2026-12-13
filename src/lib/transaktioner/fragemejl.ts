@@ -7,13 +7,11 @@ import { svenskDag } from '@/lib/dagskassa';
 import { FLODESMODELLER, TIDIGARE_FLODESMODELLER } from '@/lib/kontering/omgang/leverantor';
 
 /**
- * Steget "Skriv mail" i flödesschemat: frågemejlet till kunden om det som
- * saknas efter "Tillräckligt?".
+ * Frågemejlet till kunden om det som saknas efter "Tillräckligt?".
  *
  * Frågorna samlas per kund, och kunden får ett mejl per dygn med alla
  * transaktioner vi har frågor om — inte ett mejl per underlag. Apps Script
- * (fragemejl.gs) kör `skrivAllaFragemejl` kl 18 varje dag; i flödesschemat
- * går det att skriva en kunds mejl direkt.
+ * (fragemejl.gs) kör `skrivAllaFragemejl` kl 18 varje dag.
  *
  * Mejlet blir ett utkast i inkorgen — inget går ut förrän någon trycker
  * Skicka där. Samma AI som svarar på kundernas mejl skriver det, med hela

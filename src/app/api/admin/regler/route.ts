@@ -10,7 +10,6 @@ import { hamtaPrinciper, sparaPrinciper, tolkaVariant } from '@/lib/kontering/k1
  *   - byråns principer — gäller alltid, alla kunder. Var kontoplan har sina.
  *   - gränsvärdena, gemensamma för båda kontoplanerna, och regelmasterns regler,
  *     som var kontoplan har sina (@/lib/kontering/regelmaster)
- *   - regler och kontext som byrån skrivit i flödesschemat för alla kunder (bara löpande)
  *
  *   GET ?variant=      allt ovan
  *   PUT { variant, principer: string[] }  sparar principerna
@@ -41,22 +40,11 @@ export async function GET(request: NextRequest) {
     const [principer, rm, ai] = await Promise.all([
       hamtaPrinciper(supabase, variant), hamtaRegelmaster(supabase, variant), hamtaAiRegler(supabase, variant),
     ]);
-    let flodesschema: unknown[] = [];
-    if (variant === 'lopande') {
-      const { data, error } = await supabase
-        .from('flodes_instruktioner')
-        .select('id, typ, steg, namn, galler, text, created_at')
-        .eq('omfang', 'alla')
-        .order('created_at');
-      if (error) throw new Error(error.message);
-      flodesschema = data ?? [];
-    }
     return NextResponse.json({
       principer: { inledning: PRINCIPER_INLEDNING, lista: principer.lista, updatedAt: principer.updatedAt },
       airegler: ai,
       regelmaster: { kalla: rm.kalla, updatedAt: rm.updatedAt, regler: regelmaster(rm) },
       gransvarden: { kalla: rm.gransvarden.kalla, updatedAt: rm.gransvarden.updatedAt, parametrar: rm.parametrar },
-      flodesschema,
     });
   } catch (err) {
     return fel(err);

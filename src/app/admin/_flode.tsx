@@ -468,6 +468,7 @@ export function Flode({ userId, personKey }: { userId: string; /** Personkortets
     const m = new Map<string, OvrigFil>();
     for (const r of egna) {
       for (const f of r.resultat?.filer ?? []) {
+        // "Plocka verif" står i körningar före 2026-12-13, då redan bokförda filer inte lästes in av Flöde
         const varning = !!f.skrivet && /^Fel|rördes inte|inget skrevs|Plocka verif/.test(f.skrivet);
         if (f.transaktioner.length && !varning) continue;
         if (!f.transaktioner.length && (f.sort === 'underlag' || f.sort === 'kontoutdrag') && !f.vad && !varning) continue;

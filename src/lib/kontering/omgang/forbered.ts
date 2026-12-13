@@ -5,7 +5,7 @@ import { byggMejlkontext } from '@/lib/mejlkontext';
 import { reglerAttValja } from '@/lib/transaktioner/kundregler';
 import { hamtaInstruktioner, kontextFor, reglerFor, type Instruktion } from '@/lib/transaktioner/instruktioner';
 import { tolkaBetalsatt, type Betalsatt } from '../betalsatt';
-import { bokfordaVerifikationer, hamtaArslista, hamtaKundbild, verifikationsSammanfattning } from '../kundbild';
+import { bokfordaVerifikationer, byggKundbild, hamtaArslista, hamtaKundbild, verifikationsSammanfattning } from '../kundbild';
 import { laddaK1Andringar } from '../k1-andringar';
 import { instruktionensTokens, type Indatafil } from './anrop';
 import { kontrolleraFil, uppskattadeTokens, type Forberedd, type Underlagsrad } from './filer';
@@ -170,6 +170,10 @@ async function kunddel(
   instruktioner: Instruktion[], utanUnderlag: Set<string>,
 ): Promise<{ text: string; regelIdn: string[]; kNummer: Record<string, string>; vNummer: Record<string, string>; vId: Record<string, string> }> {
   const regler = reglerFor(instruktioner, userId);
+  // Kundbilden byggs om när den saknas eller är inaktuell — annars används den sparade.
+  // Går det inte körs omgången ändå, med den gamla eller utan.
+  await byggKundbild(supabase, userId).catch((err) =>
+    console.error(`[flode] kundbilden för ${userId}:`, err instanceof Error ? err.message : err));
   const [kundbild, arslista, mejl, bokfort, verifikationer] = await Promise.all([
     hamtaKundbild(supabase, userId),
     hamtaArslista(supabase, userId, { medKonton: true, utanUnderlag }),

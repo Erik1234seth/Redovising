@@ -3,7 +3,7 @@ import type { Svar } from './anrop';
 import { kanSkickas } from './filer';
 import { forberedOmgang, type Filpost, type Hoppad, type Kontext } from './forbered';
 import { leverantor, type Flodesmodell } from './leverantor';
-import { skrivResultat, godkannTransaktion } from './skriv';
+import { skrivResultat, godkannTransaktion, lasInBokforda } from './skriv';
 import { provaSvar, type Resultat } from './svar';
 import { valjKonto } from '../kontera';
 import { slaUppKonto } from '../regelverk';
@@ -61,8 +61,8 @@ async function raderaFiler(modell: string, filer: Filpost[]) {
 /**
  * Underlagen som Kör Flöde tar: de som inte lästs i Flöde, eller där kunden
  * skickat något nytt sedan dess. Inte övriga filer, sidor av ett annat
- * underlag, filer vars verifikationer redan lästs in (SIE, verifikationslistor,
- * Plocka verif) eller filtyper AI:n inte läser. Det Flöde själv bokfört hindrar
+ * underlag, filer vars verifikationer redan lästs in (SIE, verifikationslistor)
+ * eller filtyper AI:n inte läser. Det Flöde själv bokfört hindrar
  * inte — det ersätts när filen körs om. Med `alla` tas allt som redan körts,
  * också sidorna (Kör om alla).
  */
@@ -82,7 +82,7 @@ export async function underlagAttKora(supabase: SupabaseClient, userId: string, 
     && (alla || !u.flode_at || (!!u.kund_svar_at && u.kund_svar_at > u.flode_at)));
   if (!kandidater.length) return [];
 
-  // Verifikationer på filen som inte kommer från en transaktion (SIE, Plocka verif)
+  // Verifikationer på filen som inte kommer från en transaktion (SIE, inläst verifikationslista)
   const ids = kandidater.map((u) => u.id);
   const bokforda = new Set<string>();
   for (let i = 0; i < ids.length; i += 200) {
@@ -195,6 +195,10 @@ export async function uppdateraProv(supabase: SupabaseClient, rad: Provrad): Pro
     const resultat = await provaSvar(supabase, rad.user_id, rad.filer, data, rad.kontext, rad.varningar ?? []);
     if (!rad.jamfor_med) await skrivResultat(supabase, rad.user_id, rad.filer, resultat, svar.modell || lev.modell);
     await supabase.from('kontering_prov').update({ ...klar, status: 'klar', svar: data, resultat }).eq('id', rad.id);
+    // Redan bokförda underlag: verifikationerna läses in när körningen är sparad
+    if (!rad.jamfor_med && await lasInBokforda(supabase, resultat)) {
+      await supabase.from('kontering_prov').update({ resultat }).eq('id', rad.id);
+    }
   } catch (err) {
     await supabase.from('kontering_prov').update({ ...klar, status: 'fel', fel: err instanceof Error ? err.message : String(err) }).eq('id', rad.id);
   } finally {
@@ -221,6 +225,7 @@ export async function anvandJamforelse(supabase: SupabaseClient, userId: string,
       await skrivResultat(supabase, userId, d.filer, resultat, d.modell);
       const { error: uFel } = await supabase.from('kontering_prov').update({ resultat, jamfor_med: null }).eq('id', d.id);
       if (uFel) throw new Error(`Kunde inte spara körningen: ${uFel.message}`);
+      if (await lasInBokforda(supabase, resultat)) await supabase.from('kontering_prov').update({ resultat }).eq('id', d.id);
     } else {
       await supabase.from('kontering_prov').update({ jamfor_med: null }).eq('id', d.id);
     }

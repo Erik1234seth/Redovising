@@ -2,7 +2,7 @@
  * Byråns generella principer för hur AI-stegen bedömer och varnar. Konteringen,
  * helhetskontrollen och Tillräckligt? läser samma text.
  *
- * De ligger i koden och inte som kontext på alla kunder i flödesschemat, eftersom
+ * De ligger i koden och inte som kontext på alla kunder, eftersom
  * en kontext kör rättelse-AI:n före varje transaktion. De är inte kundregler:
  * de gäller alltid och väljs inte per transaktion (se @/lib/transaktioner/kundregler).
  * Fliken Regler under Löpande bokföring och Bokslut visar och ändrar dem.
