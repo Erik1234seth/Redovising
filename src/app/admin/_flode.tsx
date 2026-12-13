@@ -194,7 +194,7 @@ function vilken(t: Tx): string {
 interface Plats { id: string; fil: string; nr: number }
 
 /** Det som går att ändra på en transaktion i Flöde. */
-interface Redigering { datum: string; beskrivning: string; motpart: string; belopp: number; konto: string; momssats: number }
+interface Redigering { datum: string; beskrivning: string; motpart: string; belopp: number; konto: string; momssats: number; moms: number | null }
 
 /** Perioderna att välja bland: kvartal och helår för åren som finns bland transaktionerna, nyast först. */
 function periodval(ar: number[]): { namn: string; fran: string; tom: string }[] {
@@ -1679,6 +1679,7 @@ function Redigera({ post: p, onStang }: { post: Post; onStang: () => void }) {
     belopp: String(t.belopp).replace('.', ','),
     konto: k?.konto ?? '',
     momssats: String(Number(k?.momssats ?? k?.momsdelar?.[0]?.momssats ?? 0) || 0),
+    moms: t.moms ? String(t.moms).replace('.', ',') : '',
   });
   const [f, setF] = useState(fore);
   const [egen, setEgen] = useState(egenFore);
@@ -1693,7 +1694,10 @@ function Redigera({ post: p, onStang }: { post: Post; onStang: () => void }) {
     setFel('');
     try {
       if (egenAndrad && t.transaktionId) await a.sparaAnteckning(t.transaktionId, egen);
-      if (bokforingAndrad) await a.redigera(p.plats, { ...f, belopp: Number(f.belopp.replace(/\s/g, '').replace(',', '.')), momssats: Number(f.momssats) });
+      const tal = (x: string) => Number(x.replace(/\s/g, '').replace(',', '.'));
+      // Momsen skickas bara när den skrivits om — annars står underlagets kvar, eller räknas fram när belopp eller sats ändras
+      const moms = f.moms !== fore.moms && f.moms.trim() ? tal(f.moms) : null;
+      if (bokforingAndrad) await a.redigera(p.plats, { ...f, belopp: tal(f.belopp), momssats: Number(f.momssats), moms });
       onStang();
     } catch (err) {
       setFel(err instanceof Error ? err.message : String(err));
@@ -1709,13 +1713,14 @@ function Redigera({ post: p, onStang }: { post: Post; onStang: () => void }) {
         <label className={etikett}>Datum<input type="date" value={f.datum} onChange={satt('datum')} className={falt} /></label>
         <label className={etikett}>Motpart<input value={f.motpart} onChange={satt('motpart')} className={falt} /></label>
         <label className={etikett}>Belopp{t.valuta !== 'SEK' ? ` (${t.valuta})` : ''}<input inputMode="decimal" value={f.belopp} onChange={satt('belopp')} className={`${falt} tabular-nums`} /></label>
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-3 gap-2">
           <label className={etikett}>Konto<input inputMode="numeric" value={f.konto} onChange={satt('konto')} placeholder="5410" className={`${falt} tabular-nums`} /></label>
           <label className={etikett}>Moms
             <select value={f.momssats} onChange={satt('momssats')} className={falt}>
               {['25', '12', '6', '0'].map((s) => <option key={s} value={s}>{s} %</option>)}
             </select>
           </label>
+          <label className={etikett}>Moms kr<input inputMode="decimal" value={f.momssats === '0' ? '' : f.moms} disabled={f.momssats === '0'} onChange={satt('moms')} className={`${falt} tabular-nums disabled:bg-slate-100`} /></label>
         </div>
         <label className={`${etikett} col-span-2`}>
           Egen anteckning — bara för dig, AI:n läser den inte

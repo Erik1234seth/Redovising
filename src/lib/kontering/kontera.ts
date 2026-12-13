@@ -372,12 +372,39 @@ function delarUrBeslut(t: Transaktion, p: Beslut): Momsdel[] {
   return delar.length === 1 ? [{ ...delar[0], belopp: Number(t.belopp) }] : delar;
 }
 
+/** Mer än så är ingen öresavrundning: då följer verifikationen underlaget och går inte jämnt ut. */
+const AVRUNDNING = 1;
+
+/**
+ * Beloppet exklusive moms som underlaget anger, när hela transaktionen är en
+ * enda del med svensk moms i kronor: momsspecifikationens underlag, annars
+ * "summa exkl. moms". Null när underlaget inte anger något — då finns inget
+ * att pröva totalen mot. Beloppen i en utländsk valuta prövas inte, de står
+ * inte i kronor.
+ */
+function angivetNetto(t: Transaktion, delar: { sats: number; moms: number }[]): number | null {
+  if (delar.length !== 1 || !delar[0].sats || !delar[0].moms) return null;
+  if (t.kronor || (t.valuta && t.valuta.toUpperCase() !== 'SEK')) return null;
+  const u = t.uppgifter ?? {};
+  // Byrån har rättat beloppen i Flöde — då gäller de, inte det AI:n läste (omgang/prov, redigeraProv)
+  if (u.rattad_av_byran === true) return null;
+  const rader = Array.isArray(u.momsrader) ? (u.momsrader as { underlag?: unknown }[]) : [];
+  // En returnerad pant är en rad med minus — den drar av
+  const spec = Math.abs(rader.reduce((s, r) => s + (Number(r?.underlag) || 0), 0));
+  if (spec) return ore(spec);
+  const exkl = Math.abs(Number(u.belopp_exkl_moms) || 0);
+  return exkl ? ore(exkl) : null;
+}
+
 /**
  * Momsen tas från underlaget när den står där. Annars räknas den fram ur
  * satsen — men då är den en gissning, och raden kan inte bli grön.
  *
  * Varje del räknas för sig, och delarna ska tillsammans bli transaktionens
- * belopp och moms.
+ * belopp och moms. Går underlagets belopp inte ihop — delarna blir inte
+ * totalen, eller beloppet exklusive moms plus momsen blir inte totalen —
+ * räknas inget fram för att täcka skillnaden. Verifikationen följer
+ * underlaget och går inte jämnt ut, och raden stoppas tills någon rättat den.
  */
 function raknaMoms(
   t: Transaktion, delar: Momsdel[], momshantering: Momshantering, huvudkonto: string, omvand: Omvand | null = null,
@@ -386,8 +413,8 @@ function raknaMoms(
   const konto = (d: Momsdel) => d.konto ?? huvudkonto;
   if (delar.length > 1) {
     const summa = ore(delar.reduce((s, d) => s + d.belopp, 0));
-    if (Math.abs(summa - t.belopp) > 1) {
-      flaggor.push({ typ: 'moms', allvar: 'granskning', text: `Delarna (${momsText(null, delar)}) blir ${summa} kr, men transaktionen är ${t.belopp} kr.` });
+    if (Math.abs(summa - t.belopp) > AVRUNDNING) {
+      flaggor.push({ typ: 'summa', allvar: 'stopp', text: `Underlaget går inte ihop: delarna (${momsText(null, delar)}) blir ${summa} kr, men totalen är ${t.belopp} kr (${ore(t.belopp - summa)} kr skillnad). Verifikationen följer delarna och går inte jämnt ut — rätta beloppen.` });
     }
   }
   const underlag = Number(t.moms) || 0;
@@ -433,6 +460,10 @@ function raknaMoms(
     }
   } else if (moms > 0) {
     flaggor.push({ typ: 'moms', allvar: 'granskning', text: `Momsen framgår inte av underlaget — ${moms} kr är uträknat.` });
+  }
+  const netto = angivetNetto(t, bokdelar);
+  if (netto !== null && Math.abs(netto + moms - t.belopp) > AVRUNDNING) {
+    flaggor.push({ typ: 'summa', allvar: 'stopp', text: `Underlaget går inte ihop: ${netto} kr exkl. moms + ${moms} kr moms blir ${ore(netto + moms)} kr, men totalen är ${t.belopp} kr (${ore(t.belopp - netto - moms)} kr skillnad). Verifikationen följer underlaget och går inte jämnt ut — rätta beloppen.` });
   }
   return { moms, delar: bokdelar, flaggor };
 }
@@ -483,8 +514,9 @@ export const OMVAND_KONTONAMN: Record<string, string> = Object.fromEntries([
 
 /**
  * Raderna i verifikationen, debet positivt: en rad per konto, momsen och
- * betalkontot. Balanserar alltid — huvudkontot, den första delen, tar
- * öresavrundningen.
+ * betalkontot. Beloppen är underlagets; huvudkontot, den första delen, tar
+ * öresavrundningen. Går underlaget inte ihop balanserar verifikationen inte,
+ * och då bokförs den inte (bokfor).
  * Ingående moms samlas på 2641; utgående får ett konto per sats.
  *
  * Vid omvänd skattskyldighet betalas ingen moms. Köparen räknar ut den på
@@ -502,7 +534,11 @@ function byggRader(t: Transaktion, delar: Bokdel[], motkonto: string, omvand: Om
   for (const d of delar) netto.set(d.konto, ore((netto.get(d.konto) ?? 0) + d.belopp - d.moms));
   const huvud = delar[0].konto;
   const ovriga = [...netto].filter(([k]) => k !== huvud).reduce((s, [, n]) => s + n, 0);
-  netto.set(huvud, ore(brutto - moms - ovriga));
+  // Huvudkontot får det underlaget anger. Bara en öresavrundning jämnas ut där —
+  // är skillnaden större går verifikationen inte jämnt ut (raknaMoms flaggar den).
+  const angivet = angivetNetto(t, delar) ?? netto.get(huvud) ?? 0;
+  const jamnt = ore(brutto - moms - ovriga);
+  netto.set(huvud, Math.abs(jamnt - angivet) > AVRUNDNING ? ore(angivet) : jamnt);
 
   const rader: { konto: string; belopp: number }[] = [];
   for (const [k, n] of netto) if (n || k === huvud) rader.push({ konto: k, belopp: ut ? n : -n });
@@ -1185,8 +1221,13 @@ export async function bokfor(
   // Har beloppet ändrats sedan konteringen räknas kronorna om här
   t = await raknaOmTillKronor(supabase, t);
   const plan = planeradeVerifikationer(t, konto, momssats, betalsatt, metod, motkontoOverride, momsdelar, omvand);
+  // Ett underlag som inte går ihop bokförs inte — beloppen rättas först (raknaMoms)
+  for (const v of plan) {
+    const summa = ore(v.rader.reduce((s, r) => s + r.belopp, 0));
+    if (summa) throw new Error(`Verifikationen går inte jämnt ut (${summa} kr) — underlagets belopp går inte ihop. Rätta beloppen eller momsen först.`);
+  }
 
-  const text = [t.motpart, t.beskrivning].filter(Boolean).join(' — ') || null;
+  const text =[t.motpart, t.beskrivning].filter(Boolean).join(' — ') || null;
   const sparade: string[] = [];
   const angra = async () => { if (sparade.length) await supabase.from('verifikationer').delete().in('id', sparade); };
   for (const v of plan) {

@@ -296,7 +296,8 @@ async function provaTransaktion(
         verifikation = visa(rader);
         if (plan[1]) faktura = { datum: plan[0].datum, betalning: { datum: plan[1].datum, rader: visa(plan[1].rader) } };
         const summa = ore(rader.reduce((x, r) => x + r.belopp, 0));
-        if (Math.abs(summa) > 0.005) flaggor.push({ typ: 'balans', allvar: 'stopp', text: `Verifikationen går inte jämnt ut (${summa} kr).` });
+        // Ett underlag som inte går ihop har redan sin flagga (raknaMoms)
+        if (Math.abs(summa) > 0.005 && !flaggor.some((f) => f.typ === 'summa')) flaggor.push({ typ: 'balans', allvar: 'stopp', text: `Verifikationen går inte jämnt ut (${summa} kr).` });
       } catch (err) {
         fel = `Verifikationen gick inte att bygga: ${err instanceof Error ? err.message : err}`;
         flaggor.push({ typ: 'verifikation', allvar: 'stopp', text: fel });

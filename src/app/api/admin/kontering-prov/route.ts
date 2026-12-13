@@ -29,7 +29,7 @@ import { byggKundbild } from '@/lib/kontering/kundbild';
  *           information, som kvällsjobbet gör (alla: true tar alla, torrkorning: true sparar inget).
  *   PATCH   godkänn en gul kontering, eller ångra. { anvand: korning } bokför en jämförelse i stället.
  *           { radera: [{ id, fil, nr }] } raderar transaktionerna ur bokföringen.
- *           { id, fil, nr, redigera: { datum, beskrivning, motpart, belopp, konto, momssats } }
+ *           { id, fil, nr, redigera: { datum, beskrivning, motpart, belopp, konto, momssats, moms? } }
  *           ändrar transaktionen och bokför den med byråns val.
  *           { hanterad: { underlagIds } } räknar underlagen som körda utan att läsa dem,
  *           och svarar med vad de hade förut; { aterstall: [{ id, flode_at }] } ångrar det.

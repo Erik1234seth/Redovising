@@ -260,6 +260,8 @@ export interface Redigering {
   belopp: number;
   konto: string;
   momssats: number;
+  /** Momsen i kronor när byrån skrivit in den — annars underlagets, eller uträknad när belopp eller sats ändras. */
+  moms?: number | null;
 }
 
 const ore = (n: number) => Math.round(n * 100) / 100;
@@ -275,6 +277,10 @@ function konteringensSats(k: Resultat['filer'][number]['transaktioner'][number][
  * Kontering, och den gamla verifikationen ersätts. Det gamla står i
  * transaktionens anteckning. Byts konto, moms eller belopp blir det en
  * kontering med ett konto och en sats. Körs filen om ersätts ändringen.
+ *
+ * Har byrån ändrat belopp eller moms gäller byråns belopp: underlagets belopp
+ * exklusive moms prövas inte längre mot totalen (uppgifter.rattad_av_byran,
+ * se angivetNetto i ../kontera).
  */
 export async function redigeraProv(
   supabase: SupabaseClient, userId: string, radId: string, fil: string, nr: number, r: Redigering,
@@ -298,9 +304,11 @@ export async function redigeraProv(
   if (!slaUppKonto(konto)) throw new Error(`${konto || 'Kontot'} finns inte bland K1-kontona`);
   const beskrivning = String(r.beskrivning ?? '').trim();
   const motpart = String(r.motpart ?? '').trim();
+  const angivenMoms = r.moms === null || r.moms === undefined || String(r.moms).trim() === '' ? null : ore(Number(r.moms));
+  if (angivenMoms !== null && !(angivenMoms >= 0 && angivenMoms < belopp)) throw new Error('Momsen ska vara mellan 0 och beloppet');
 
   const { data: rad, error: tFel } = await supabase.from('transaktioner')
-    .select('datum, beskrivning, motpart, belopp, moms, anteckning').eq('id', t.transaktionId).eq('user_id', userId).maybeSingle();
+    .select('datum, beskrivning, motpart, belopp, moms, anteckning, uppgifter').eq('id', t.transaktionId).eq('user_id', userId).maybeSingle();
   if (tFel) throw new Error(`Kunde inte läsa transaktionen: ${tFel.message}`);
   if (!rad) throw new Error('Transaktionen finns inte längre i bokföringen — ladda om sidan');
 
@@ -308,9 +316,13 @@ export async function redigeraProv(
   const gammalSats = konteringensSats(k);
   const sammaKontering = k?.konto === konto && gammalSats === momssats;
   const sammaBelopp = Number(rad.belopp) === belopp;
-  // Underlagets moms står kvar så länge belopp och sats är desamma, annars räknas den fram
-  const moms = sammaKontering && sammaBelopp ? rad.moms : momssats ? ore((belopp * momssats) / (100 + momssats)) : null;
-  const momsdelar = sammaKontering && sammaBelopp ? k?.momsdelar ?? null : null;
+  const momsAndrad = angivenMoms !== null && momssats > 0 && angivenMoms !== ore(Number(rad.moms) || 0);
+  // Byråns moms gäller. Annars står underlagets kvar så länge belopp och sats är desamma, och räknas fram när de ändras.
+  const moms = !momssats ? null : momsAndrad ? angivenMoms
+    : sammaKontering && sammaBelopp ? rad.moms : ore((belopp * momssats) / (100 + momssats));
+  const momsdelar = sammaKontering && sammaBelopp && !momsAndrad ? k?.momsdelar ?? null : null;
+  const uppgifter = (rad.uppgifter ?? {}) as Record<string, unknown>;
+  const rattad = !sammaBelopp || momsAndrad || uppgifter.rattad_av_byran === true;
   const omvand = sammaKontering ? k?.omvand ?? null : null;
 
   const byten = ([
@@ -320,6 +332,7 @@ export async function redigeraProv(
     ['belopp', rad.belopp, belopp],
     ['konto', k?.konto, konto],
     ['moms', k ? `${gammalSats} %` : null, `${momssats} %`],
+    ['momsbelopp', rad.moms, moms],
   ] as [string, unknown, unknown][])
     .filter(([, fore, efter]) => String(fore ?? '') !== String(efter ?? ''))
     .map(([namn, fore, efter]) => `${namn} ${fore || '—'} → ${efter || '—'}`);
@@ -328,6 +341,7 @@ export async function redigeraProv(
 
   const { error: uFel } = await supabase.from('transaktioner').update({
     datum, beskrivning: beskrivning || null, motpart: motpart || null, belopp, moms,
+    ...(rattad ? { uppgifter: { ...uppgifter, rattad_av_byran: true } } : {}),
     anteckning: [rad.anteckning, logg].filter(Boolean).join('\n'),
   }).eq('id', t.transaktionId).eq('user_id', userId);
   if (uFel) throw new Error(`Kunde inte spara ändringen: ${uFel.message}`);
