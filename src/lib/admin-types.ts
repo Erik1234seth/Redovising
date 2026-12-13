@@ -554,7 +554,10 @@ export interface FlodeKund {
   userId: string;
   /** Nyckel till personkortet, e:<adress>. */
   key: string | null;
+  /** Personens namn; företaget bara om inget personnamn finns. */
   namn: string;
+  /** Företagsnamnet ur profilen. */
+  foretag?: string | null;
   epost: string | null;
   underlag: number;
   /** Underlag som "Kör nya" skulle köra: aldrig körda, eller nytt från kunden sedan dess. */

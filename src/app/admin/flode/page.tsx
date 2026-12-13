@@ -96,7 +96,7 @@ function FlodeSida() {
 
   const synliga = useMemo(() => {
     const q = sok.trim().toLowerCase();
-    return (kunder ?? []).filter((k) => !q || k.namn.toLowerCase().includes(q) || k.epost?.includes(q));
+    return (kunder ?? []).filter((k) => !q || k.namn.toLowerCase().includes(q) || k.foretag?.toLowerCase().includes(q) || k.epost?.includes(q));
   }, [kunder, sok]);
 
   const vald = kunder?.find((k) => k.userId === valdId) ?? null;
@@ -131,7 +131,7 @@ function FlodeSida() {
                 className={`w-full text-left px-3 py-3 md:py-2.5 transition ${k.userId === valdId ? 'bg-blue-50' : 'hover:bg-slate-50'}`}
               >
                 <div className="flex items-center gap-2">
-                  <span className={`text-sm truncate mr-auto ${k.userId === valdId ? 'text-blue-800 font-medium' : 'text-slate-900'}`}>{k.namn}</span>
+                  <span className={`text-sm truncate mr-auto ${k.userId === valdId ? 'text-blue-800 font-medium' : 'text-slate-900'}`} title={k.foretag && k.foretag !== k.namn ? k.foretag : undefined}>{k.namn}</span>
                   {k.nya > 0 && (
                     <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-blue-600 text-white text-[11px] font-bold leading-5 text-center tabular-nums" title="Nya underlag att köra">
                       {k.nya}
@@ -169,7 +169,10 @@ function FlodeSida() {
                   » Kunder{medNya > 0 && <span className="rounded-full bg-blue-600 text-white text-[10px] px-1.5 tabular-nums">{medNya}</span>}
                 </button>
               )}
-              <h2 className="w-full sm:w-auto text-xl font-semibold text-slate-900 truncate">{vald.namn}</h2>
+              <h2 className="w-full sm:w-auto text-xl font-semibold text-slate-900 truncate">
+                {vald.namn}
+                {vald.foretag && vald.foretag !== vald.namn && <span className="ml-2 text-base font-normal text-slate-400">{vald.foretag}</span>}
+              </h2>
               <Uppfyllt kund={vald} />
               {vald.key && (
                 <Link href={`/admin/person/${encodeURIComponent(vald.key)}`} className="text-sm text-blue-700 hover:underline">

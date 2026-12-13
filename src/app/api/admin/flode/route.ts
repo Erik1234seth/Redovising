@@ -41,6 +41,27 @@ async function lasKorningar(supabase: SupabaseClient): Promise<Map<string, Korni
   }
 }
 
+/**
+ * Namnet som det skrevs i en förfrågan, lite städat: bara delen före " | "
+ * (en del skriver en slogan efter), och ord med bara små bokstäver får stor
+ * första bokstav ("Thomas hahn" → "Thomas Hahn").
+ */
+function snyggtNamn(namn: string): string {
+  return namn.split(' | ')[0].trim().replace(/\s+/g, ' ')
+    .split(' ').map((o) => o === o.toLowerCase() ? o.charAt(0).toUpperCase() + o.slice(1) : o).join(' ');
+}
+
+/**
+ * Personens namn före företagets. Är personnamnet samma som företagsnamnet
+ * bortsett från stora och små bokstäver står profilens stavning.
+ */
+function valjNamn(fulltNamn: string | null | undefined, personnamn: string | null | undefined, foretag: string | null | undefined): string {
+  const f = foretag?.trim().replace(/\s+/g, ' ') || '';
+  const n = fulltNamn?.trim() || personnamn || '';
+  if (n && f && n.toLowerCase() === f.toLowerCase()) return f;
+  return n || f;
+}
+
 export async function GET() {
   try {
     const supabase = createServerClient();
@@ -74,12 +95,22 @@ export async function GET() {
     const ids = [...new Set([...profil.keys(), ...perKund.keys()])];
     if (!ids.length) return NextResponse.json({ kunder: [] });
 
-    const [nya, korningar, { data: banker }] = await Promise.all([
+    const [nya, korningar, { data: banker }, { data: forfragningar }, { data: moten }] = await Promise.all([
       Promise.all(ids.map((id) => perKund.has(id) ? underlagAttKora(supabase, id).then((l) => l.length).catch(() => 0) : 0)),
       lasKorningar(supabase),
       supabase.from('bank_kopplingar').select('user_id').in('user_id', ids).eq('status', 'aktiv').gt('giltig_till', new Date().toISOString()),
+      supabase.from('contact_requests').select('name, email').not('name', 'is', null).not('email', 'is', null).order('created_at'),
+      supabase.from('meetings').select('name, email').not('name', 'is', null).not('email', 'is', null).order('created_at'),
     ]);
     const medBank = new Set((banker ?? []).map((b) => b.user_id));
+    // Personens namn: profilen har oftast bara företaget, så som i personkortet
+    // gäller det första namnet från en förfrågan eller mötesbokning
+    const personnamn = new Map<string, string>();
+    for (const r of [...(forfragningar ?? []), ...(moten ?? [])]) {
+      const epost = r.email.trim().toLowerCase();
+      const namn = snyggtNamn(r.name);
+      if (namn && !personnamn.has(epost)) personnamn.set(epost, namn);
+    }
 
     const kunder: FlodeKund[] = ids.map((userId, i) => {
       const p = profil.get(userId);
@@ -87,7 +118,8 @@ export async function GET() {
       return {
         userId,
         key: epost ? `e:${epost}` : null,
-        namn: p?.full_name?.trim() || p?.company_name?.trim() || epost || 'Okänd kund',
+        namn: valjNamn(p?.full_name, epost ? personnamn.get(epost) : null, p?.company_name) || epost || 'Okänd kund',
+        foretag: p?.company_name?.trim().replace(/\s+/g, ' ') || null,
         epost,
         underlag: perKund.get(userId)?.underlag ?? 0,
         nya: nya[i],
