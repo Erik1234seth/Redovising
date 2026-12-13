@@ -273,7 +273,7 @@ function fragan(t: Tx): string | null {
   return null;
 }
 
-type Flik = 'verifikationer' | 'granska' | 'ovrigt' | 'underlag';
+type Flik = 'verifikationer' | 'granska' | 'ovrigt' | 'underlag' | 'bank';
 
 /** En verifikation i bokföringen — Flödes egen, SIE-filens eller annan (GET /api/admin/verifikationer). */
 interface Verif {
@@ -339,6 +339,16 @@ export function Flode({ userId, personKey }: { userId: string; /** Personkortets
   const [olasbara, setOlasbara] = useState<{ id: string; orsak: string }[]>([]);
   /** Kundens verifikationer, nyast först. Null tills de hämtats. */
   const [verifs, setVerifs] = useState<Verif[] | null>(null);
+  /** Kundens bank (GET /api/admin/bank). Hämtas en gång — banken synkas bara på morgonen. */
+  const [bank, setBank] = useState<Bankdata | null>(null);
+  useEffect(() => {
+    let aktuell = true;
+    setBank(null);
+    fetch(`/api/admin/bank?userId=${encodeURIComponent(userId)}`).then((r) => r.json())
+      .then((d) => { if (aktuell) setBank(d.error ? { kopplad: false, kopplingar: [], konton: [], transaktioner: [], fel: d.error } : d); })
+      .catch((err) => { if (aktuell) setBank({ kopplad: false, kopplingar: [], konton: [], transaktioner: [], fel: err instanceof Error ? err.message : String(err) }); });
+    return () => { aktuell = false; };
+  }, [userId]);
   const [nyVer, setNyVer] = useState(false);
 
   const ladda = useCallback(async () => {
@@ -506,7 +516,8 @@ export function Flode({ userId, personKey }: { userId: string; /** Personkortets
   const antal = (r: Rad[]) => r.reduce((n, g) => n + g.length, 0);
 
   // Första gången: Granska om något väntar där, annars verifikationerna
-  const vald: Flik = flik ?? (granskaRader.length ? 'granska' : 'verifikationer');
+  // Banken kan inte väljas när kunden inte kopplat någon — då gäller standardfliken
+  const vald: Flik = (flik === 'bank' && !bank?.kopplad ? null : flik) ?? (granskaRader.length ? 'granska' : 'verifikationer');
 
   const godkann = useCallback(async (plats: Plats, godkand: boolean) => {
     const res = await fetch('/api/admin/kontering-prov', {
@@ -748,11 +759,13 @@ export function Flode({ userId, personKey }: { userId: string; /** Personkortets
     return q.split(/\s+/).every((w) => hay.includes(w));
   };
 
-  const FLIKAR: { id: Flik; namn: string; antal: number; farg: string }[] = [
+  const FLIKAR: { id: Flik; namn: string; antal: number; farg: string; av?: string }[] = [
     { id: 'verifikationer', namn: 'Preliminära verifikationer', antal: (verifs?.length ?? 0) + utanVer.length + gamlaUtanVer.length, farg: 'bg-emerald-100 text-emerald-800' },
     { id: 'granska', namn: 'Granska', antal: antal(granskaRader) + granskaFiler.length, farg: 'bg-amber-100 text-amber-800' },
     { id: 'ovrigt', namn: 'Utan verifikationer', antal: utanTransaktioner.length, farg: 'bg-slate-100 text-slate-600' },
     { id: 'underlag', namn: 'Underlag', antal: attKora.length, farg: 'bg-blue-100 text-blue-800' },
+    // Grå tills banken hämtats, och när kunden inte kopplat någon bank
+    { id: 'bank', namn: 'Bank', antal: 0, farg: '', av: !bank ? 'Hämtar banken…' : !bank.kopplad ? (bank.fel ? `Kunde inte läsa banken: ${bank.fel}` : 'Kunden har inte kopplat sin bank') : undefined },
   ];
 
   const filterRad = (
@@ -781,8 +794,8 @@ export function Flode({ userId, personKey }: { userId: string; /** Personkortets
         {/* Rullar i sidled när flikarna inte får plats; linjen under ritas som skugga så att den inte klipps */}
         <div className="flex gap-5 sm:gap-6 mb-4 -mx-4 px-4 sm:mx-0 sm:px-0 overflow-x-auto [scrollbar-width:none] shadow-[inset_0_-1px_0_#e2e8f0]">
           {FLIKAR.map((f) => (
-            <button key={f.id} onClick={() => setFlik(f.id)}
-              className={`shrink-0 whitespace-nowrap py-2.5 text-sm border-b-2 transition flex items-center gap-1.5 ${vald === f.id ? 'border-slate-900 text-slate-900 font-medium' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>
+            <button key={f.id} onClick={() => setFlik(f.id)} disabled={!!f.av} title={f.av}
+              className={`shrink-0 whitespace-nowrap py-2.5 text-sm border-b-2 transition flex items-center gap-1.5 ${f.av ? 'border-transparent text-slate-300 cursor-not-allowed' : vald === f.id ? 'border-slate-900 text-slate-900 font-medium' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>
               {f.namn}
               {f.antal > 0 && <span className={`text-xs rounded-full px-2 py-px tabular-nums ${f.farg}`}>{f.id === 'underlag' ? `${f.antal} nya` : f.antal}</span>}
             </button>
@@ -991,6 +1004,8 @@ export function Flode({ userId, personKey }: { userId: string; /** Personkortets
             </ul>
           </div>
         )}
+
+        {vald === 'bank' && bank?.kopplad && <BankFlik bank={bank} />}
       </div>
      </Pending.Provider>
      </Egna.Provider>
@@ -1942,6 +1957,118 @@ function OsakraMejl({ userId, uppdaterad }: { userId: string; uppdaterad: unknow
         </>
       )}
       {fel && <p className="text-sm text-red-600">{fel}</p>}
+    </div>
+  );
+}
+
+interface Bankdata {
+  kopplad: boolean;
+  kopplingar: { bank: string; status: string; giltigTill: string | null; senastSynkad: string | null; fel: string | null }[];
+  konton: { hash: string; namn: string; iban: string | null; vald: boolean }[];
+  transaktioner: { id: string; konto: string; datum: string; belopp: number; valuta: string; text: string; motpart: string }[];
+  fel?: string;
+}
+
+const DAG = new Intl.DateTimeFormat('sv-SE', { day: 'numeric', month: 'short', year: 'numeric' });
+/** Så många rader visas åt gången — en kund kan ha flera tusen. */
+const BANK_SIDA = 300;
+
+/** Fliken Bank: kundens hämtade banktransaktioner, nyast först. Bara visning. */
+function BankFlik({ bank }: { bank: Bankdata }) {
+  const [sok, setSok] = useState('');
+  const [konto, setKonto] = useState('');
+  const [ar, setAr] = useState('');
+  const [visa, setVisa] = useState(BANK_SIDA);
+  const kontonamn = useMemo(() => new Map(bank.konton.map((k) => [k.hash, k.namn])), [bank.konton]);
+  const aren = useMemo(() => [...new Set(bank.transaktioner.map((t) => t.datum.slice(0, 4)).filter(Boolean))].sort().reverse(), [bank.transaktioner]);
+  // Kontona som har transaktioner — ovalda konton hämtas inte och har inga
+  const konton = useMemo(() => {
+    const med = new Set(bank.transaktioner.map((t) => t.konto));
+    return bank.konton.filter((k) => med.has(k.hash));
+  }, [bank.konton, bank.transaktioner]);
+  const flera = konton.length > 1;
+
+  const q = sok.trim().toLowerCase();
+  const rader = bank.transaktioner.filter((t) => {
+    if (konto && t.konto !== konto) return false;
+    if (ar && !t.datum.startsWith(ar)) return false;
+    if (!q) return true;
+    const hay = [t.datum, t.text, t.motpart, String(Math.abs(t.belopp)), kr.format(Math.abs(t.belopp))].join(' ').toLowerCase();
+    return q.split(/\s+/).every((w) => hay.includes(w));
+  });
+  const inSumma = rader.reduce((s, t) => s + (t.belopp > 0 ? t.belopp : 0), 0);
+  const utSumma = rader.reduce((s, t) => s + (t.belopp < 0 ? -t.belopp : 0), 0);
+
+  return (
+    <div>
+      {bank.kopplingar.map((k, i) => (
+        <p key={i} className={`mb-2 text-xs ${k.fel || k.status !== 'aktiv' ? 'text-amber-800' : 'text-slate-500'}`}>
+          {k.bank}{k.status !== 'aktiv' ? ` · ${k.status}` : ''}
+          {k.giltigTill ? ` · medgivandet gäller till ${DAG.format(new Date(k.giltigTill))}` : ''}
+          {k.senastSynkad ? ` · senast hämtad ${TID.format(new Date(k.senastSynkad))}` : ''}
+          {k.fel ? ` · ${k.fel}` : ''}
+        </p>
+      ))}
+      <div className="flex flex-wrap items-center gap-2 mb-3">
+        <input value={sok} onChange={(e) => { setSok(e.target.value); setVisa(BANK_SIDA); }} placeholder="Sök text, motpart eller belopp"
+          className="flex-1 min-w-48 border border-slate-300 rounded-lg px-3 py-1.5 text-sm text-slate-900 bg-white" />
+        {flera && (
+          <select value={konto} onChange={(e) => { setKonto(e.target.value); setVisa(BANK_SIDA); }} className="border border-slate-300 rounded-lg px-2 py-1.5 text-sm bg-white text-slate-900">
+            <option value="">Alla konton</option>
+            {konton.map((k) => <option key={k.hash} value={k.hash}>{k.namn}{k.vald ? '' : ' (hämtas inte längre)'}</option>)}
+          </select>
+        )}
+        <select value={ar} onChange={(e) => { setAr(e.target.value); setVisa(BANK_SIDA); }} className="border border-slate-300 rounded-lg px-2 py-1.5 text-sm bg-white text-slate-900">
+          <option value="">Alla år</option>
+          {aren.map((a) => <option key={a} value={a}>{a}</option>)}
+        </select>
+      </div>
+      <p className="mb-2 text-xs text-slate-500 tabular-nums">
+        {rader.length.toLocaleString('sv-SE')} transaktioner · in {kr.format(inSumma)} kr · ut {kr.format(utSumma)} kr
+      </p>
+      <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead className="text-xs text-slate-500 border-b border-slate-200">
+            <tr>
+              <th className="text-left font-medium px-4 py-2 whitespace-nowrap">Datum</th>
+              <th className="text-left font-medium px-2 py-2">Motpart och text</th>
+              {flera && <th className="text-left font-medium px-2 py-2">Konto</th>}
+              <th className="text-right font-medium px-4 py-2">Belopp</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100">
+            {rader.slice(0, visa).map((t) => {
+              // Banken upprepar ofta motparten i texten ("OPENAI · OpenAI") — då räcker motparten
+              const text = t.text && t.text.toLowerCase() !== t.motpart.toLowerCase() ? t.text : '';
+              return (
+              <tr key={t.id}>
+                <td className="px-4 py-2 whitespace-nowrap tabular-nums text-slate-600">{t.datum}</td>
+                <td className="px-2 py-2 text-slate-900">
+                  {t.motpart && <span className="font-medium">{t.motpart}</span>}
+                  {t.motpart && text && <span className="text-slate-400"> · </span>}
+                  {text && <span className="text-slate-600">{text}</span>}
+                  {!t.motpart && !text && <span className="text-slate-400">Ingen text</span>}
+                </td>
+                {flera && <td className="px-2 py-2 text-slate-500 whitespace-nowrap">{kontonamn.get(t.konto) ?? ''}</td>}
+                <td className={`px-4 py-2 text-right tabular-nums whitespace-nowrap ${t.belopp > 0 ? 'text-emerald-700' : 'text-slate-900'}`}>
+                  {t.belopp > 0 ? '+' : '−'}{kr.format(Math.abs(t.belopp))} {t.valuta === 'SEK' ? 'kr' : t.valuta}
+                </td>
+              </tr>
+              );
+            })}
+            {!rader.length && (
+              <tr><td colSpan={flera ? 4 : 3} className="px-4 py-4 text-slate-500">
+                {bank.transaktioner.length ? 'Inga transaktioner matchar.' : 'Banken är kopplad men inga transaktioner har hämtats än.'}
+              </td></tr>
+            )}
+          </tbody>
+        </table>
+        {rader.length > visa && (
+          <button onClick={() => setVisa((v) => v + BANK_SIDA)} className="w-full py-2.5 text-sm text-blue-700 hover:bg-slate-50 border-t border-slate-200">
+            Visa {Math.min(BANK_SIDA, rader.length - visa)} till ({(rader.length - visa).toLocaleString('sv-SE')} kvar)
+          </button>
+        )}
+      </div>
     </div>
   );
 }
