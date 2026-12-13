@@ -64,12 +64,14 @@ export async function GET() {
     const ids = [...perKund.keys()];
     if (!ids.length) return NextResponse.json({ kunder: [] });
 
-    const [{ data: profiler }, nya, korningar] = await Promise.all([
-      supabase.from('profiles').select('id, email, full_name, company_name').in('id', ids),
+    const [{ data: profiler }, nya, korningar, { data: banker }] = await Promise.all([
+      supabase.from('profiles').select('id, email, full_name, company_name, ombud_klart_at').in('id', ids),
       Promise.all(ids.map((id) => underlagAttKora(supabase, id).then((l) => l.length).catch(() => 0))),
       lasKorningar(supabase),
+      supabase.from('bank_kopplingar').select('user_id').in('user_id', ids).eq('status', 'aktiv').gt('giltig_till', new Date().toISOString()),
     ]);
     const profil = new Map((profiler ?? []).map((p) => [p.id, p]));
+    const medBank = new Set((banker ?? []).map((b) => b.user_id));
 
     const kunder: FlodeKund[] = ids.map((userId, i) => {
       const p = profil.get(userId);
@@ -83,6 +85,8 @@ export async function GET() {
         nya: nya[i],
         granska: antalIGranska(korningar.get(userId) ?? []),
         senast: perKund.get(userId)!.senast,
+        bank: medBank.has(userId),
+        ombud: !!p?.ombud_klart_at,
       };
     });
     kunder.sort((a, b) => b.nya - a.nya || b.granska - a.granska || b.senast.localeCompare(a.senast));

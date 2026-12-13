@@ -28,6 +28,31 @@ const LISTA_NYCKEL = 'flode-kundlista';
 
 const DATUM = new Intl.DateTimeFormat('sv-SE', { day: 'numeric', month: 'short' });
 
+/**
+ * Det kunden har gjort, som ikoner efter namnet: färgad när det är klart, grå
+ * när det saknas. Musen över ikonen säger vad den betyder.
+ */
+function Uppfyllt({ kund }: { kund: FlodeKund }) {
+  const krav = [
+    { klar: !!kund.bank, ja: 'Banken är kopplad', nej: 'Banken är inte kopplad', ikon: (
+      <path d="M3 10h18M5 10v8m4-8v8m6-8v8m4-8v8M3 21h18M12 3l9 5H3l9-5z" />
+    ) },
+    { klar: !!kund.ombud, ja: 'Vi är deklarationsombud', nej: 'Vi är inte deklarationsombud än', ikon: (
+      <path d="M9 12l2 2 4-4M12 3l7 3v5c0 4.5-3 8.5-7 10-4-1.5-7-5.5-7-10V6l7-3z" />
+    ) },
+  ];
+  return (
+    <span className="flex items-center gap-1.5">
+      {krav.map((k) => (
+        <span key={k.ja} title={k.klar ? k.ja : k.nej} aria-label={k.klar ? k.ja : k.nej}
+          className={`flex items-center justify-center w-7 h-7 rounded-full ${k.klar ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-400'}`}>
+          <svg viewBox="0 0 24 24" className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">{k.ikon}</svg>
+        </span>
+      ))}
+    </span>
+  );
+}
+
 function FlodeSida() {
   const router = useRouter();
   const pathname = usePathname();
@@ -140,6 +165,7 @@ function FlodeSida() {
                 </button>
               )}
               <h2 className="w-full sm:w-auto text-xl font-semibold text-slate-900 truncate">{vald.namn}</h2>
+              <Uppfyllt kund={vald} />
               {vald.key && (
                 <Link href={`/admin/person/${encodeURIComponent(vald.key)}`} className="text-sm text-blue-700 hover:underline">
                   Personkort →
