@@ -6,6 +6,7 @@ import { kunderMedAppdata, synkaAppdata } from '@/lib/underlag/appdata';
 import type { Provrad } from '@/lib/kontering/omgang/prov';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { FlodeKund } from '@/lib/admin-types';
+import { tolkaBetalsatt } from '@/lib/kontering/betalsatt';
 
 export const maxDuration = 60;
 
@@ -65,7 +66,7 @@ export async function GET() {
     if (!ids.length) return NextResponse.json({ kunder: [] });
 
     const [{ data: profiler }, nya, korningar, { data: banker }] = await Promise.all([
-      supabase.from('profiles').select('id, email, full_name, company_name, ombud_klart_at').in('id', ids),
+      supabase.from('profiles').select('id, email, full_name, company_name, ombud_klart_at, moms_period, redovisningsmetod, start_ar, verksamhet, har_foretagskonto').in('id', ids),
       Promise.all(ids.map((id) => underlagAttKora(supabase, id).then((l) => l.length).catch(() => 0))),
       lasKorningar(supabase),
       supabase.from('bank_kopplingar').select('user_id').in('user_id', ids).eq('status', 'aktiv').gt('giltig_till', new Date().toISOString()),
@@ -87,6 +88,13 @@ export async function GET() {
         senast: perKund.get(userId)!.senast,
         bank: medBank.has(userId),
         ombud: !!p?.ombud_klart_at,
+        saknas: [
+          !p?.moms_period && 'momsperiod',
+          !p?.redovisningsmetod && 'bokföringsmetod',
+          !p?.start_ar && 'startår',
+          !p?.verksamhet?.trim() && 'verksamhet',
+          !tolkaBetalsatt(p?.har_foretagskonto) && 'betalar via',
+        ].filter((x): x is string => !!x),
       };
     });
     kunder.sort((a, b) => b.nya - a.nya || b.granska - a.granska || b.senast.localeCompare(a.senast));

@@ -566,4 +566,6 @@ export interface FlodeKund {
   bank?: boolean;
   /** Kunden har lagt in oss som deklarationsombud (profiles.ombud_klart_at). */
   ombud?: boolean;
+  /** Kunduppgifter som saknas: momsperiod, bokföringsmetod, startår, verksamhet, betalar via. Tom när allt är ifyllt. */
+  saknas?: string[];
 }
