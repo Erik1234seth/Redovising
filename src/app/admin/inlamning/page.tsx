@@ -17,7 +17,8 @@ import { momsnrFranOrgnr } from '@/lib/momsnr';
  * laddar ner filen, lämnar in hos Skatteverket och laddar upp kvittensen här.
  * Kvittensen läses och jämförs med kunden — nummer, deklaration, period och
  * för momsen varje ruta. Stämmer allt sparas den och perioden blir inlämnad;
- * annars får man godkänna den själv. Sedan blir "Gå vidare" grön.
+ * annars får man godkänna den själv. Sedan blir "Gå vidare" grön. Har
+ * kunden lämnat in själv kan perioden markeras inlämnad utan kvittens.
  *
  * Kön kommer från /api/admin/inlamning/ko: allt som inte är inlämnat med
  * deadline inom 30 dagar, och det som är försenat. Vald typ ligger i adressen
@@ -366,6 +367,7 @@ function KvittensSteg({ typ, kund, period, orgNr, rutor, klar, onKlar }: {
   const [fel, setFel] = useState('');
   const [over, setOver] = useState(false);
   const [sparad, setSparad] = useState<string | null>(null);
+  const [utanKvittens, setUtanKvittens] = useState(false);
   const input = useRef<HTMLInputElement>(null);
 
   const kontroller = useMemo(() => (kvittens ? kontrollera(kvittens, typ, period, orgNr, rutor) : []), [kvittens, typ, period, orgNr, rutor]);
@@ -388,6 +390,26 @@ function KvittensSteg({ typ, kund, period, orgNr, rutor, klar, onKlar }: {
       setUpptagen('');
     }
   }, [kund.profileId, typ, period.period, onKlar]);
+
+  /** Inlämnad utan att vi har kvittensen, t.ex. när kunden lämnat in själv. */
+  const markeraUtanKvittens = async () => {
+    setUpptagen('Markerar som inlämnad…');
+    setFel('');
+    try {
+      const res = await fetch('/api/admin/inlamning', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ profileId: kund.profileId, typ, period: period.period }),
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(d.error || 'Kunde inte markera som inlämnad');
+      setUtanKvittens(true);
+      onKlar();
+    } catch (e) {
+      setFel(e instanceof Error ? e.message : 'Kunde inte markera som inlämnad');
+    } finally {
+      setUpptagen('');
+    }
+  };
 
   const las = async (f: File) => {
     setFil(f); setKvittens(null); setFel(''); setSparad(null);
@@ -415,7 +437,7 @@ function KvittensSteg({ typ, kund, period, orgNr, rutor, klar, onKlar }: {
   const valj = (f: File | undefined) => { if (f) { sparadRef.current = false; void las(f); } };
 
   if (klar && !kvittens) {
-    return <p className="text-sm text-emerald-700 font-medium">✓ Kvittensen är sparad{sparad ? `: ${sparad}` : ''}</p>;
+    return <p className="text-sm text-emerald-700 font-medium">{utanKvittens ? '✓ Markerad som inlämnad, utan kvittens' : `✓ Kvittensen är sparad${sparad ? `: ${sparad}` : ''}`}</p>;
   }
 
   return (
@@ -439,6 +461,12 @@ function KvittensSteg({ typ, kund, period, orgNr, rutor, klar, onKlar }: {
         </div>
       )}
       <input ref={input} type="file" accept="application/pdf,image/*" className="hidden" onChange={(e) => { valj(e.target.files?.[0]); e.target.value = ''; }} />
+
+      {!fil && !klar && !upptagen && (
+        <button onClick={() => void markeraUtanKvittens()} className="mt-3 text-sm text-slate-600 hover:text-slate-900 underline">
+          Redan inlämnad, utan kvittens (t.ex. av kunden själv)
+        </button>
+      )}
 
       {upptagen && <p className="text-sm text-blue-700 mt-3 animate-pulse">{upptagen}</p>}
       {fel && <p className="text-sm text-red-600 mt-3">{fel}</p>}
