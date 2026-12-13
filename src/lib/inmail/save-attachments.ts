@@ -39,6 +39,10 @@ export interface MailFileInfo {
   mimeType?: string;
   /** Kunden, när det är vi som skickat filen (sync-mail.gs). Sådana filer sparas inte längre. */
   customerEmail?: string;
+  /** En bild kunden klistrat in i mejltexten, inte bifogat (save-attachments.gs, getPastedImages). */
+  inklistrad?: boolean;
+  /** Engångskörningen bakåt (sparaInklistradeBilderBakat): sparas bara hos kunder med konto. */
+  bakat?: boolean;
 }
 
 function normalize(info: MailFileInfo) {
@@ -84,6 +88,30 @@ async function alreadySaved(supabase: SupabaseClient, messageId: string, fileNam
   return (data ?? []).length > 0;
 }
 
+/**
+ * En inklistrad bild som redan finns från samma avsändare, med samma namn och
+ * storlek: en logotyp i signaturen, eller samma kvitto inklistrat igen. Sparas
+ * inte en gång till. Är den uppladdad för hand och inte knuten till något mejl
+ * knyts den till det här, så att den syns i mejlkonversationen.
+ */
+async function sammaBildFinns(supabase: SupabaseClient, info: ReturnType<typeof normalize>) {
+  const { data, error } = await supabase
+    .from('bokforing_underlag')
+    .select('id, gmail_message_id')
+    .eq('sender_email', info.email)
+    .eq('file_name', info.fileName)
+    .eq('file_size', info.size)
+    .limit(1);
+  if (error) throw new Error(`Kunde inte läsa bokforing_underlag: ${error.message}`);
+  const rad = data?.[0];
+  if (!rad) return false;
+  if (!rad.gmail_message_id) {
+    const { error: fel } = await supabase.from('bokforing_underlag').update({ gmail_message_id: info.messageId }).eq('id', rad.id);
+    if (fel) console.error(`[inmail/underlag] kunde inte knyta ${info.fileName} till mejlet:`, fel.message);
+  }
+  return true;
+}
+
 function validate(info: MailFileInfo) {
   if (!info.senderEmail?.includes('@')) throw new Error('senderEmail krävs');
   if (!info.messageId) throw new Error('messageId krävs');
@@ -101,7 +129,8 @@ export async function prepareMailUpload(
   if (await alreadySaved(supabase, info.messageId, info.fileName, info.size)) return { status: 'exists' };
 
   const { userId, spara } = await agareFor(supabase, info);
-  if (!spara) return { status: 'skipped' };
+  if (!spara || (raw.bakat && !userId)) return { status: 'skipped' };
+  if (raw.inklistrad && await sammaBildFinns(supabase, info)) return { status: 'exists' };
   const safeName = info.fileName.replace(/[^a-zA-Z0-9.-]/g, '_').slice(0, 60) || 'bilaga';
   const path = `${folderFor(userId, info.email)}/${Date.now()}_${Math.random().toString(36).slice(2, 8)}_${safeName}`;
 

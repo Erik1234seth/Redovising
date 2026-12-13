@@ -192,8 +192,10 @@ function collectMailMessages(threads, owners, uploads) {
 
       var names = [];
       try {
+        // Kundens inklistrade bilder räknas som filer (save-attachments.gs), våra egna inte
         var atts = m.getAttachments({ includeInlineImages: false });
-        for (var a = 0; a < atts.length; a++) names.push(atts[a].getName());
+        var listade = outgoing ? atts : atts.concat(getPastedImages(m));
+        for (var a = 0; a < listade.length; a++) names.push(listade[a].getName());
         if (uploads && outgoing && atts.length) uploads.push({ message: m, from: from, customer: customer, files: atts });
       } catch (err) {
         console.warn('Kunde inte läsa bilagorna i ' + m.getId() + ': ' + err.message);

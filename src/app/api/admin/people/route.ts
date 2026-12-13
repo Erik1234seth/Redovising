@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { normalizePhone } from '@/lib/sms/phone';
-import type { Abonnemang, AdminMailMessage, AdminTransaktion, AdminVerifikation, BokslutData, MomsPeriod, Redovisningsmetod } from '@/lib/admin-types';
+import type { Abonnemang, AdminMailMessage, AdminTransaktion, InkorgFil, AdminVerifikation, BokslutData, MomsPeriod, Redovisningsmetod } from '@/lib/admin-types';
 import { importPendingSie } from '@/lib/sie/import';
 import { sieIngaendeBalans } from '@/lib/sie/ingaende-balans';
 import { build, getSupabase, locate, otherContacts, summary, toIso, type Built } from '@/lib/personer';
@@ -306,12 +306,13 @@ async function mailFor(p: Built): Promise<AdminMailMessage[]> {
 
   const { data, error } = await getSupabase()
     .from('mail_messages')
-    .select('id, gmail_thread_id, direction, from_email, subject, body, body_raw, attachment_names, sent_at')
+    .select('id, gmail_message_id, gmail_thread_id, direction, from_email, subject, body, body_raw, attachment_names, sent_at')
     .in('customer_email', emails)
     .order('sent_at', { ascending: false })
     .limit(1000);
   if (error) throw new Error(`Kunde inte läsa mail_messages: ${error.message}`);
 
+  const filer = await mejlensFiler((data ?? []).map((r) => r.gmail_message_id));
   return (data ?? []).reverse().map((r) => ({
     id: r.id,
     threadId: r.gmail_thread_id,
@@ -321,8 +322,30 @@ async function mailFor(p: Built): Promise<AdminMailMessage[]> {
     body: r.body ?? '',
     raw: r.body_raw ?? '',
     attachments: r.attachment_names ?? [],
+    files: filer.get(r.gmail_message_id) ?? [],
     at: r.sent_at,
   }));
+}
+
+/**
+ * Filerna som sparats från mejlen (bilagor och inklistrade bilder), per mejl,
+ * så att de går att se i konversationen. Går det inte visas bara namnen.
+ */
+async function mejlensFiler(ids: string[]): Promise<Map<string, InkorgFil[]>> {
+  const perMejl = new Map<string, InkorgFil[]>();
+  const unika = [...new Set(ids.filter(Boolean))];
+  for (let i = 0; i < unika.length; i += 200) {
+    const { data, error } = await getSupabase().from('bokforing_underlag')
+      .select('id, gmail_message_id, file_name, mime_type, file_size')
+      .in('gmail_message_id', unika.slice(i, i + 200)).not('file_path', 'is', null).order('created_at');
+    if (error) { console.error('[admin/people] mejlens filer:', error.message); return perMejl; }
+    for (const r of data ?? []) {
+      const lista = perMejl.get(r.gmail_message_id) ?? [];
+      lista.push({ id: r.id, namn: r.file_name || 'bilaga', typ: r.mime_type, storlek: r.file_size });
+      perMejl.set(r.gmail_message_id, lista);
+    }
+  }
+  return perMejl;
 }
 
 const METODER: Redovisningsmetod[] = ['faktureringsmetoden', 'kontantmetoden'];

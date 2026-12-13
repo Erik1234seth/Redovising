@@ -237,6 +237,8 @@ export interface AdminMailMessage {
   body: string;
   raw: string;
   attachments: string[];
+  /** Filerna från mejlet som är sparade hos oss (bilagor och inklistrade bilder). */
+  files: InkorgFil[];
   at: string;
 }
 

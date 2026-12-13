@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { felText, laddaUppUnderlag } from '@/lib/underlag/uppladdning';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import type { Abonnemang, AdminMailMessage, AdminTransaktion, AdminVerifikation, BokslutData, MomsPeriod, Person, PersonUnderlag, Redovisningsmetod, TimelineEvent } from '@/lib/admin-types';
+import type { Abonnemang, AdminMailMessage, AdminTransaktion, AdminVerifikation, BokslutData, InkorgFil, MomsPeriod, Person, PersonUnderlag, Redovisningsmetod, TimelineEvent } from '@/lib/admin-types';
 import { EVENT_STYLE, REDOVISNINGSMETODER, MOMSPERIODER, fullDate } from '../../_pipeline';
 import SmsComposer from '../../_sms-composer';
 import { formatPhone } from '@/lib/sms/phone';
@@ -1703,6 +1703,10 @@ export default function PersonPage() {
   );
 }
 
+/** Bilder som webbläsaren kan visa. HEIC och TIFF blir en länk i stället. */
+const arBild = (f: InkorgFil) =>
+  (!!f.typ?.startsWith('image/') && !/heic|heif|tiff/i.test(f.typ)) || /\.(png|jpe?g|gif|webp)$/i.test(f.namn);
+
 /**
  * Mejlarkivet, grupperat per Gmail-tråd med den senast aktiva tråden först.
  * Den översta tråden står öppen, resten fälls ut vid klick.
@@ -1743,7 +1747,11 @@ function MailThreads({ mail }: { mail: AdminMailMessage[] }) {
             <div className="px-4 pb-4 space-y-3">
               {messages.map((m) => {
                 const fromUs = m.direction === 'out';
-                const text = m.body.trim() || m.raw.trim();
+                const files = m.files ?? [];
+                // Bara en inklistrad bild och ett citat: visa bilden, citatet under "Visa hela mejlet"
+                const text = m.body.trim() || (files.length ? '' : m.raw.trim());
+                const sparade = new Set(files.map((f) => f.namn.trim().toLowerCase()));
+                const baraNamn = m.attachments.filter((n) => !sparade.has(n.trim().toLowerCase()));
                 return (
                   <div key={m.id} className={`flex ${fromUs ? 'justify-end' : 'justify-start'}`}>
                     <div className={`max-w-[85%] min-w-0 rounded-lg px-3 py-2 ${
@@ -1755,19 +1763,39 @@ function MailThreads({ mail }: { mail: AdminMailMessage[] }) {
                         </span>
                         <span className="text-slate-400 text-[11px] shrink-0">{fullDate(m.at)}</span>
                       </div>
-                      <p className="mt-1 text-sm text-slate-900 whitespace-pre-wrap break-words">
-                        {text || <span className="text-slate-500 italic">(ingen text)</span>}
-                      </p>
-                      {m.attachments.length > 0 && (
+                      {(text || !files.length) && (
+                        <p className="mt-1 text-sm text-slate-900 whitespace-pre-wrap break-words">
+                          {text || <span className="text-slate-500 italic">(ingen text)</span>}
+                        </p>
+                      )}
+                      {files.some(arBild) && (
+                        <div className="flex flex-wrap gap-2 mt-2">
+                          {files.filter(arBild).map((f) => (
+                            <a key={f.id} href={`/api/admin/underlag/${f.id}/ladda-ner?visa`} target="_blank" rel="noreferrer"
+                              title={`Öppna ${f.namn}`} className="block rounded-md overflow-hidden border border-slate-200 bg-white hover:shadow-md transition">
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img src={`/api/admin/underlag/${f.id}/ladda-ner?visa`} alt={f.namn} loading="lazy" className="block max-h-64 max-w-full object-contain" />
+                            </a>
+                          ))}
+                        </div>
+                      )}
+                      {(files.some((f) => !arBild(f)) || baraNamn.length > 0) && (
                         <div className="flex flex-wrap gap-1.5 mt-2">
-                          {m.attachments.map((name, j) => (
-                            <span key={j} className="px-1.5 py-0.5 rounded bg-blue-500/15 text-blue-700 text-[10px] font-semibold break-all">
+                          {files.filter((f) => !arBild(f)).map((f) => (
+                            <a key={f.id} href={`/api/admin/underlag/${f.id}/ladda-ner?visa`} target="_blank" rel="noreferrer"
+                              className="px-1.5 py-0.5 rounded bg-blue-500/15 text-blue-700 text-[10px] font-semibold break-all hover:bg-blue-500/25">
+                              📎 {f.namn}
+                            </a>
+                          ))}
+                          {baraNamn.map((name, j) => (
+                            <span key={j} title="Sparades aldrig hos oss, finns bara i Gmail"
+                              className="px-1.5 py-0.5 rounded bg-blue-500/15 text-blue-700 text-[10px] font-semibold break-all">
                               📎 {name}
                             </span>
                           ))}
                         </div>
                       )}
-                      {m.body.trim() && m.raw.trim() !== m.body.trim() && (
+                      {m.raw.trim() && m.raw.trim() !== text && (
                         <details className="mt-1.5">
                           <summary className="text-slate-400 text-[11px] cursor-pointer hover:text-slate-600">
                             Visa hela mejlet
