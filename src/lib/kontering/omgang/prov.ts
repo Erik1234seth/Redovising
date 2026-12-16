@@ -173,7 +173,12 @@ export async function uppdateraProv(supabase: SupabaseClient, rad: Provrad): Pro
   }
   const lev = leverantor(rad.modell);
   const svar = await lev.hamtaSvar(rad.openai_id);
-  if (!svar.klar) return;
+  if (!svar.klar) {
+    // OpenAI tappar ibland ett bakgrundsjobb: det står som queued för alltid och
+    // sidan väntar på det. Efter KO_GRANS avbryts det, och underlagen kan köras om.
+    if (svar.status === 'queued' && Date.now() - Date.parse(rad.created_at) > KO_GRANS_MS) await avbrytFastnad(supabase, rad);
+    return;
+  }
 
   // Ta raden — en annan flik kan fråga samtidigt
   const { data: tagen } = await supabase.from('kontering_prov').update({ status: 'tar-emot' }).eq('id', rad.id).eq('status', 'skickad').select('id');
@@ -204,6 +209,29 @@ export async function uppdateraProv(supabase: SupabaseClient, rad: Provrad): Pro
   } finally {
     await raderaFiler(lev.modell, rad.filer);
   }
+}
+
+/** Så länge ett svar får stå i kö hos leverantören innan det räknas som fastnat. */
+const KO_GRANS_MS = 60 * 60 * 1000;
+
+/**
+ * Avbryter en del som fastnat i leverantörens kö och sätter den som fel.
+ * Inget skrivs, så underlagen står som förut: nya kommer med i nästa Kör Flöde,
+ * redan körda får köras om.
+ */
+export async function avbrytFastnad(supabase: SupabaseClient, rad: Provrad): Promise<boolean> {
+  const { data: tagen } = await supabase.from('kontering_prov').update({ status: 'tar-emot' }).eq('id', rad.id).eq('status', 'skickad').select('id');
+  if (!tagen?.length) return false;
+  const lev = leverantor(rad.modell);
+  if (rad.openai_id) await lev.avbryt(rad.openai_id).catch((err) =>
+    console.error(`[kontering-prov] kunde inte avbryta ${rad.openai_id}:`, err instanceof Error ? err.message : err));
+  await raderaFiler(lev.modell, rad.filer ?? []);
+  const timmar = Math.round((Date.now() - Date.parse(rad.created_at)) / 3_600_000);
+  await supabase.from('kontering_prov').update({
+    status: 'fel', klar_at: new Date().toISOString(),
+    fel: `AI:n startade aldrig: svaret stod i kö i ${timmar === 1 ? '1 timme' : `${timmar} timmar`} och avbröts. Kör om underlagen.`,
+  }).eq('id', rad.id);
+  return true;
 }
 
 /**
