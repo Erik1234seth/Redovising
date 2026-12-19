@@ -10,6 +10,7 @@ import { BankradLista, type Bankrad, formatKr, kortIban } from '@/components/Ban
 import BankKoppla from '@/components/BankKoppla';
 import BankHamtar from '@/components/BankHamtar';
 import { BRAND } from '@/components/Logo';
+import { useFrageantal } from '@/components/useFrageantal';
 
 const NAV_BG = '#173b57';
 // Deklarationsombudet kunderna registrerar hos Skatteverket.
@@ -74,6 +75,22 @@ function hamtadText(iso: string | null) {
   const d = new Date(iso);
   const idag = new Date().toDateString() === d.toDateString();
   return `Hämtat ${idag ? 'i dag' : d.toLocaleDateString('sv-SE', { day: 'numeric', month: 'short' })} ${d.toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit' })}`;
+}
+
+// ---------- Frågorna vi har till kunden ----------
+
+function Fragerutan() {
+  const antal = useFrageantal();
+  if (!antal) return null;
+  return (
+    <section className="rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center gap-4" style={{ backgroundColor: BRAND.navy }}>
+      <div className="flex-1">
+        <h2 className="font-bold text-[18px] text-white">{antal === 1 ? 'Vi har en fråga till dig' : `Vi har ${antal} frågor till dig`}</h2>
+        <p className="mt-1 text-[15px] text-white/80">Vi behöver dina svar för att kunna bokföra några av dina kvitton och fakturor.</p>
+      </div>
+      <Link href="/fragor" className="text-center text-[15px] font-bold px-6 py-3 rounded-xl hover:opacity-90" style={{ backgroundColor: BRAND.accent, color: BRAND.navyDeep }}>Svara nu</Link>
+    </section>
+  );
 }
 
 // ---------- Checklistan ----------
@@ -407,6 +424,7 @@ export default function HomePage() {
       </div>
 
       <div className="px-4 sm:px-8 pt-6 pb-12 max-w-5xl w-full space-y-4">
+        <Fragerutan />
         {fel && <p className="text-sm text-rose-600">Kunde inte hämta översikten. Ladda om sidan för att försöka igen.</p>}
         {!data && !fel ? (
           <div className="flex items-center justify-center py-16">

@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
+import { useFrageantal } from './useFrageantal';
 
 const NAV_BG = '#173b57';
 const CORAL = '#E95C63';
@@ -23,6 +24,7 @@ export default function AppSidebar() {
   const pathname = usePathname();
   const router = useRouter();
   const { user, profile, signOut } = useAuth();
+  const fragor = useFrageantal();
 
   const isActive = (href: string) => pathname === href;
   const isRapporterActive = pathname.startsWith('/rapporter');
@@ -67,6 +69,17 @@ export default function AppSidebar() {
           </svg>
           Hem
         </Link>
+
+        {/* Frågorna vi har om kundens underlag. Syns bara när det finns några */}
+        {fragor > 0 && (
+          <Link href="/fragor" className={`${navItemBase} ${navItemInactive}`}>
+            <svg className="w-[18px] h-[18px] flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M8 10h8M8 14h5m-9 6l3-3h11a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v14z" />
+            </svg>
+            <span className="flex-1">Frågor till dig</span>
+            <span className="min-w-[20px] rounded-full bg-white text-[#173b57] text-xs font-bold leading-5 px-1.5 text-center tabular-nums">{fragor}</span>
+          </Link>
+        )}
 
         {/* Underlag (hette Bokföring; de manuella flödena under /bokforing hör hit) */}
         <Link

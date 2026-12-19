@@ -10,10 +10,11 @@ const NAV_BG = '#173b57';
 const CORAL = '#E95C63';
 
 // Fullskärmsflöden utan sidomeny (och utom den hårda låsningen)
-const BARE_PREFIXES = ['/auth', '/onboarding', '/betalning', '/valkommen', '/koppla-bank'];
+const BARE_PREFIXES = ['/auth', '/onboarding', '/betalning', '/valkommen', '/koppla-bank', '/fragor'];
 // Sidor utan låsning. /koppla-bank är sidan vi länkar kunderna till om
 // bankkopplingen; den ska synas även utloggad och sköter inloggningen själv.
-const OPEN_PREFIXES = ['/auth', '/koppla-bank'];
+// /fragor är frågorna vi mejlar kunden om: den loggar in och skickar tillbaka dit.
+const OPEN_PREFIXES = ['/auth', '/koppla-bank', '/fragor'];
 
 function hasActiveSubscription(status: string | null | undefined) {
   // 'invoice' = årskund som får tillgång direkt och faktureras i efterhand

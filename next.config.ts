@@ -17,7 +17,12 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     '/api/inmail': ['./src/lib/inmail/knowledge/**/*'],
     '/api/inmail/reply': ['./src/lib/inmail/knowledge/**/*'],
-    // PDF:er som bifogas i medarbetarens chatt läses och ritas med pdfjs
+    // PDF:er på kundens frågesida och i medarbetarens chatt läses och ritas med pdfjs
+    '/api/fragor/fil': [
+      './node_modules/pdfjs-dist/legacy/build/**/*',
+      './node_modules/@napi-rs/canvas/**/*',
+      './node_modules/@napi-rs/canvas-linux-x64-gnu/**/*',
+    ],
     '/api/admin/agent/fil': [
       './node_modules/pdfjs-dist/legacy/build/**/*',
       './node_modules/@napi-rs/canvas/**/*',

@@ -1,10 +1,11 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest, NextResponse, after } from 'next/server';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { anvandJamforelse, godkannProv, raderaProv, raderaTransaktioner, redigeraProv, startaProv, underlagAttKora, uppdateraProv, type Provrad, type Redigering } from '@/lib/kontering/omgang/prov';
 import { FLODESMODELLER, arFlodesmodell, type Flodesmodell } from '@/lib/kontering/omgang/leverantor';
 import { utanOmkorda } from '@/lib/kontering/omgang/korningar';
 import { olasbar } from '@/lib/kontering/omgang/filer';
 import { korOmPending, pendingInfo } from '@/lib/kontering/pending';
+import { forberedFragor } from '@/lib/kundfragor/skriv';
 import { byggKundbild } from '@/lib/kontering/kundbild';
 
 /**
@@ -151,6 +152,12 @@ export async function GET(request: NextRequest) {
     const { data: vantande } = await supabase.from('kontering_prov').select(RAD_KOLUMNER).eq('user_id', userId).eq('status', 'skickad');
     await Promise.all(((vantande ?? []) as Provrad[]).map((r) => uppdateraProv(supabase, r).catch((err) =>
       console.error(`[admin/kontering-prov] ${r.id}:`, err instanceof Error ? err.message : err))));
+    // Är körningen klar nu skrivs frågorna till kunden, som förslag att granska.
+    // Pågår en annan del gör det inget, och nästa hämtning prövar igen.
+    if (vantande?.length) {
+      after(() => forberedFragor(supabase, userId).catch((err) =>
+        console.error(`[admin/kontering-prov] frågorna för ${userId}:`, err instanceof Error ? err.message : err)));
+    }
 
     const [{ data: rader, error }, { data: underlag, error: uFel }, attKora, allaAttKora, { data: kopplingar }, pending, gamla, { data: egna, error: aFel }] = await Promise.all([
       supabase.from('kontering_prov').select(RAD_KOLUMNER).eq('user_id', userId).order('created_at', { ascending: false }).order('del').limit(100),

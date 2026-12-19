@@ -10,7 +10,7 @@ import { svenskDag } from '@/lib/dagskassa';
  * Finns ingen betaldag väntar fakturan: konteringen är klar men den blir ingen
  * verifikation (`planeradeVerifikationer` ger en verifikation med `vantar`).
  * Förfallodagen räknas aldrig som betaldag — har förfallodagen passerat utan
- * att betalningen syns frågas kunden i kl 18-mejlet (@/lib/transaktioner/fragemejl).
+ * att betalningen syns frågas kunden i appen (@/lib/kundfragor).
  *
  * Är fakturan obetald vid räkenskapsårets slut (31 december) tas den upp i
  * bokslutet: en verifikation på årets sista dag mot 1500 Kundfordringar

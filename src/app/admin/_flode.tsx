@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { momsText, type Momsdel, type Omvand } from '@/lib/kontering/momsdelar';
 import { kr } from './_verifikationer';
 import { KontoLank } from './_k1-konto';
+import { Kundfragor } from './_kundfragor';
 
 /**
  * Flöde — konteringen sedan 2026-11-07: en modell får kundens underlag och
@@ -243,7 +244,7 @@ type Rad = Post[];
 interface Koppling { underlag_id: string; transaktion_id: string }
 
 /** En transaktion som väntar på mer information (@/lib/kontering/pending). */
-interface PendingInfo { fragaSkickad: string | null; utkast: boolean; provadAt: string | null; omkorningar: number }
+interface PendingInfo { fragaSkickad: string | null; utkast: boolean; provadAt: string | null; omkorningar: number; /** Kundens svar på frågan i appen. */ svar: string | null }
 
 /** Pending-transaktionerna, efter transaktionens id. */
 const Pending = createContext<Record<string, PendingInfo>>({});
@@ -296,9 +297,9 @@ interface Verif {
 interface VantarBetalning {
   transaktionId: string;
   forfallodatum: string | null;
-  /** Dagen kunden frågas i kl 18-mejlet om betalningen inte syns före dess. */
+  /** Dagen kunden frågas om betalningen inte syns före dess. */
   fragaFran: string;
-  /** Frågan har gått ut i ett skickat mejl. */
+  /** Kunden har fått frågan. */
   fragad: boolean;
 }
 
@@ -855,7 +856,7 @@ export function Flode({ userId, personKey }: { userId: string; /** Personkortets
               <div className="mt-6">
                 <h3 className="text-sm font-medium text-slate-700 mb-1">Väntar på betalning <span className="text-xs font-normal text-slate-400">— kontantmetoden: fakturan bokförs den dag den betalas</span></h3>
                 <p className="text-xs text-slate-500 mb-2">
-                  Bokförs när betalningen syns i banken eller kunden svarar. Kunden frågas i kl 18-mejlet först när förfallodagen passerat
+                  Bokförs när betalningen syns i banken eller kunden svarar. Frågan till kunden läggs under Granska när förfallodagen passerat
                   {vantarInfo.some((v) => v.fragad) ? ` — ${vantarInfo.filter((v) => v.fragad).length} av ${vantarInfo.length} har kunden fått frågan om` : ''}.
                   {' '}Är fakturan obetald vid årsskiftet tas den upp på 1500/2440 den 31 december.
                 </p>
@@ -867,7 +868,7 @@ export function Flode({ userId, personKey }: { userId: string; /** Personkortets
 
         {vald === 'granska' && (
           <>
-            <OsakraMejl userId={userId} uppdaterad={rader} />
+            <Kundfragor userId={userId} uppdaterad={rader} onAndrad={ladda} />
             {granskaFiler.length > 0 && (
               <div className="mb-4">
                 <h3 className="text-sm font-semibold text-slate-800 mb-2">
@@ -1048,12 +1049,14 @@ function PendingMarke({ info }: { info: PendingInfo }) {
   return (
     <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
       <span className="font-medium text-sky-800 bg-sky-100 rounded-full px-2 py-px whitespace-nowrap">Väntar på information</span>
-      {info.fragaSkickad ? (
+      {info.svar ? (
+        <span className="text-slate-700">Kunden svarade: {info.svar}</span>
+      ) : info.fragaSkickad ? (
         <span className={`whitespace-nowrap ${gammal ? 'text-orange-700' : 'text-slate-600'}`}>
           ✉ Fråga skickad {DAGEN.format(new Date(info.fragaSkickad))}{gammal ? ` · ${dagar(info.fragaSkickad)} dagar utan svar` : ''}
         </span>
       ) : (
-        <span className="text-slate-500 whitespace-nowrap">{info.utkast ? 'Frågan ligger som utkast, inte skickad' : 'Ingen fråga skickad'}</span>
+        <span className="text-slate-500 whitespace-nowrap">{info.utkast ? 'Frågan är inte skickad än' : 'Ingen fråga skickad'}</span>
       )}
       {info.provadAt && <span className="text-slate-400 whitespace-nowrap">Prövad igen {DAGEN.format(new Date(info.provadAt))}</span>}
     </span>
@@ -1879,118 +1882,6 @@ function FilKort({ fil: f }: { fil: OvrigFil }) {
           </div>
         </div>
       )}
-    </div>
-  );
-}
-
-interface OsakraUtkast { id: string; till: string; amne: string; text: string }
-
-/**
- * Ett samlat mejl till kunden om de gula konteringarna som inte är godkända
- * (/api/admin/osakra-mejl). AI:n skriver det; det går ut först när man trycker
- * Skicka. Texten och ämnet går att ändra innan.
- */
-function OsakraMejl({ userId, uppdaterad }: { userId: string; uppdaterad: unknown }) {
-  const [info, setInfo] = useState<{ antal: number; nya: number; fragade: number; utkast: OsakraUtkast | null } | null>(null);
-  const [text, setText] = useState('');
-  const [amne, setAmne] = useState('');
-  const [arbetar, setArbetar] = useState<'' | 'skriver' | 'skickar' | 'slanger'>('');
-  const [fel, setFel] = useState('');
-  const [skickat, setSkickat] = useState('');
-
-  // Texten fylls bara i när ett nytt utkast visas, så att det man skrivit inte skrivs över när listan laddas om
-  const visatId = useRef<string | null>(null);
-  const visa = useCallback((u: OsakraUtkast | null) => {
-    if ((u?.id ?? null) === visatId.current) return;
-    visatId.current = u?.id ?? null;
-    setText(u?.text ?? '');
-    setAmne(u?.amne ?? '');
-  }, []);
-
-  const ladda = useCallback(async () => {
-    try {
-      const d = await (await fetch(`/api/admin/osakra-mejl?userId=${encodeURIComponent(userId)}`)).json();
-      if (d.error) throw new Error(d.error);
-      setInfo(d);
-      visa(d.utkast);
-    } catch (err) {
-      setFel(err instanceof Error ? err.message : String(err));
-    }
-  }, [userId, visa]);
-  useEffect(() => { ladda(); }, [ladda, uppdaterad]);
-
-  async function kor(steg: 'skriver' | 'skickar' | 'slanger') {
-    setArbetar(steg);
-    setFel('');
-    try {
-      if (steg === 'skriver') {
-        const d = await (await fetch('/api/admin/osakra-mejl', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ userId }),
-        })).json();
-        if (d.error) throw new Error(d.error);
-        setSkickat('');
-      } else {
-        const utkast = info?.utkast;
-        if (!utkast) return;
-        const d = await (await fetch('/api/admin/inkorg', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(steg === 'skickar' ? { action: 'skicka-mejl', id: utkast.id, text, amne } : { action: 'slang-mejl', id: utkast.id }),
-        })).json();
-        if (d.error) throw new Error(d.error);
-        if (steg === 'skickar') setSkickat(utkast.till);
-      }
-      await ladda();
-    } catch (err) {
-      setFel(err instanceof Error ? err.message : String(err));
-    } finally {
-      setArbetar('');
-    }
-  }
-
-  if (!info) return null;
-  const utkast = info.utkast;
-  if (!utkast && !info.antal && !skickat && !fel) return null;
-
-  return (
-    <div className="bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 space-y-3 mb-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <h3 className="font-medium text-slate-900 text-sm">Mejl till kunden</h3>
-        <span className="text-xs text-slate-500 mr-auto">
-          {utkast ? `Utkast till ${utkast.till}` : `${info.antal} ${info.antal === 1 ? 'fråga' : 'frågor'} att ställa`}
-        </span>
-        {!utkast && info.antal > 0 && (
-          <button onClick={() => kor('skriver')} disabled={!!arbetar}
-            className="bg-white border border-slate-300 hover:border-slate-400 text-slate-800 text-xs font-medium px-3 py-1.5 rounded-lg disabled:opacity-40">
-            {arbetar === 'skriver' ? 'AI:n skriver…' : 'Skriv utkast'}
-          </button>
-        )}
-      </div>
-      {!utkast && (info.fragade > 0 || skickat) && (
-        <p className="text-xs">
-          {info.fragade > 0 && <span className="text-amber-700">{info.fragade === info.antal ? (info.antal === 1 ? 'Den' : 'Alla') : `${info.fragade} av dem`} har frågats om förut utan svar. </span>}
-          {skickat && <span className="text-emerald-700">Mejlet skickades till {skickat}.</span>}
-        </p>
-      )}
-      {utkast && (
-        <>
-          {info.nya > 0 && <p className="text-xs text-amber-700">{info.nya} nya frågor sedan utkastet skrevs. Skriv om för att få med dem.</p>}
-          <input value={amne} onChange={(e) => setAmne(e.target.value)} placeholder="Ämne"
-            className="w-full border border-slate-300 rounded-lg px-3 py-1.5 text-sm text-slate-900 bg-white" />
-          <textarea value={text} onChange={(e) => setText(e.target.value)} rows={10}
-            className="w-full border border-slate-300 rounded-lg px-3 py-2 text-sm text-slate-900 bg-white font-sans leading-relaxed" />
-          <div className="flex flex-wrap items-center gap-2">
-            <button onClick={() => kor('skickar')} disabled={!!arbetar || !text.trim()}
-              className="bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium px-4 py-1.5 rounded-lg disabled:opacity-40">
-              {arbetar === 'skickar' ? 'Skickar…' : 'Skicka'}
-            </button>
-            <button onClick={() => kor('skriver')} disabled={!!arbetar} className="bg-white border border-slate-300 hover:border-slate-400 text-slate-800 text-xs font-medium px-3 py-1.5 rounded-lg disabled:opacity-40">
-              {arbetar === 'skriver' ? 'AI:n skriver…' : 'Skriv om'}
-            </button>
-            <button onClick={() => kor('slanger')} disabled={!!arbetar} className="ml-auto text-xs text-slate-500 hover:text-red-600 disabled:opacity-40">Släng</button>
-          </div>
-        </>
-      )}
-      {fel && <p className="text-sm text-red-600">{fel}</p>}
     </div>
   );
 }

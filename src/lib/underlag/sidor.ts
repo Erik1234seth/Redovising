@@ -14,7 +14,7 @@ import type { Definition } from './definiera';
  * huvudunderlaget läses ut, och då med alla sidor som ett dokument.
  *
  * Saknas en sida står den i `sidor_saknas` på huvudunderlaget. Frågemejlet kl 18 dagen efter ber kunden om
- * den (se `@/lib/transaktioner/fragemejl`).
+ * den (se `@/lib/kundfragor`).
  *
  * Underlag utan sidnummer berörs inte — de flesta har inget.
  */

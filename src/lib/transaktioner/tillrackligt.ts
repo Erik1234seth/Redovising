@@ -1,7 +1,7 @@
 /**
  * Bedömningen av om underlaget räcker för att bokföra transaktionen
  * (`transaktioner.tillrackligt`). Skrivs av Flöde (@/lib/kontering/omgang);
- * det som saknas tar frågemejlet upp med kunden (@/lib/transaktioner/fragemejl).
+ * det som saknas blir en fråga till kunden (@/lib/kundfragor).
  */
 
 export interface Saknad {

@@ -23,6 +23,10 @@
     {
       "path": "/api/cron/agent-morgon",
       "schedule": "0 5 * * *"
+    },
+    {
+      "path": "/api/cron/kundfragor",
+      "schedule": "0 8 * * *"
     }
   ],
   "functions": {
@@ -34,6 +38,9 @@
     },
     "src/app/api/queues/agent/route.ts": {
       "experimentalTriggers": [{ "type": "queue/v2beta", "topic": "agent" }]
+    },
+    "src/app/api/queues/kundsvar/route.ts": {
+      "experimentalTriggers": [{ "type": "queue/v2beta", "topic": "kundsvar" }]
     }
   }
 }

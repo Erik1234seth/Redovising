@@ -73,9 +73,14 @@ export async function GET(request: NextRequest) {
     console.error('[verifikationer] kunde inte läsa obetalda fakturor:', err);
     return [];
   });
+  // Frågan i appen (@/lib/kundfragor); t.fragad gäller de gamla frågemejlen
+  const { data: fragor } = vantar.length
+    ? await supabase.from('kundfragor').select('transaktion_ids').eq('user_id', userId).eq('kalla', 'betalning').in('status', ['skickad', 'besvarad']).limit(1000)
+    : { data: [] };
+  const fragade = new Set((fragor ?? []).flatMap((f) => f.transaktion_ids as string[]));
   return NextResponse.json({
     verifikationer: ut,
-    vantarBetalning: vantar.map((t) => ({ transaktionId: t.id, forfallodatum: t.kf.forfallodatum, fragaFran: t.fragaFran, fragad: t.fragad })),
+    vantarBetalning: vantar.map((t) => ({ transaktionId: t.id, forfallodatum: t.kf.forfallodatum, fragaFran: t.fragaFran, fragad: t.fragad || fragade.has(t.id) })),
   });
 }
 

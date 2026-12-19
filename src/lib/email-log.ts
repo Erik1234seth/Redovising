@@ -37,7 +37,9 @@ export type EmailKind =
   | 'kontakt_bekraftelse'
   | 'motebokning'
   | 'valkommen'
-  | 'nytt_losenord';
+  | 'nytt_losenord'
+  | 'kundfragor'
+  | 'kundfragor_paminnelse';
 
 /** Vem som faktiskt bar iväg mejlet. */
 export type EmailProvider = 'resend' | 'gmail';
