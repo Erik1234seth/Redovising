@@ -389,7 +389,7 @@ export default function Home() {
           texten och kanten försvinner.
       ══════════════════════════════════════════ */}
       <section className="relative overflow-hidden flex flex-col lg:block lg:h-[500px] xl:h-[540px]" style={{ backgroundColor: NAV_BG }}>
-        <div className="relative z-10 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-11 pb-10 sm:pt-14 sm:pb-12 lg:pt-[72px] xl:pt-20 lg:pb-0">
+        <div className="relative z-10 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-9 pb-6 sm:pt-14 sm:pb-12 lg:pt-[72px] xl:pt-20 lg:pb-0">
           <div className="w-14 lg:w-16 h-[5px] lg:h-1.5 rounded-full mb-6 lg:mb-7" style={{ backgroundColor: ACCENT }} />
 
           <h1 className="text-[34px] sm:text-[44px] lg:text-[46px] xl:text-[54px] font-bold leading-[1.1] tracking-[-0.02em] text-white">
@@ -434,7 +434,7 @@ export default function Home() {
         {/* Fotot: under texten på mobil, högra delen av heron från lg, med
             den mörkblå svängda kanten över sin vänstra sida. Fotot sitter
             bara i högra delen så att personen aldrig hamnar under kanten. */}
-        <div className="relative h-[280px] sm:h-[380px] lg:absolute lg:inset-y-0 lg:right-0 lg:h-auto lg:w-[56%]">
+        <div className="relative h-[230px] sm:h-[380px] lg:absolute lg:inset-y-0 lg:right-0 lg:h-auto lg:w-[56%]">
           <Image
             src="/bilder/hero-laptop-hd.jpg"
             alt="Företagare som arbetar vid datorn"
@@ -447,6 +447,11 @@ export default function Home() {
             className="object-cover object-[78%_30%] lg:object-[85%_30%]"
           />
           <Svang color={NAV_BG} className="hidden lg:block w-[30%]" />
+          {/* Mobil och platta: samma svängda kant, liggande. Den mörkblå ytan
+              går djupt ner till vänster och planar ut åt höger, som på dator. */}
+          <svg className="lg:hidden absolute -top-px inset-x-0 w-full h-12 sm:h-16" viewBox="0 0 100 20" preserveAspectRatio="none" aria-hidden="true">
+            <path d="M0 0H100C84 1.5 70 5 55 10.5C40 16 22 20 0 20Z" fill={NAV_BG} />
+          </svg>
         </div>
       </section>
 
@@ -454,7 +459,7 @@ export default function Home() {
           FÖRTROENDERAD
       ══════════════════════════════════════════ */}
       <section style={{ backgroundColor: SKY_SURFACE }}>
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 lg:py-10 flex flex-col lg:flex-row lg:items-center gap-6 lg:gap-0">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-5 sm:py-8 lg:py-10 grid grid-cols-3 sm:flex sm:flex-col lg:flex-row lg:items-center gap-2 sm:gap-6 lg:gap-0">
           {[
             {
               title: 'Fast pris',
@@ -495,13 +500,14 @@ export default function Home() {
           ].map((item, i) => (
             <div
               key={item.title}
-              className={`flex items-center gap-4 lg:flex-1 ${i > 0 ? 'lg:border-l lg:pl-8 xl:pl-12' : ''}`}
+              // Mobil: tre smala kolumner, ikon över rubrik, utan beskrivning.
+              className={`flex flex-col sm:flex-row items-center text-center sm:text-left gap-1.5 sm:gap-4 lg:flex-1 ${i > 0 ? 'lg:border-l lg:pl-8 xl:pl-12' : ''}`}
               style={{ borderColor: '#c6cfdc' }}
             >
-              <span className="flex-shrink-0 flex justify-center w-11" style={{ color: '#0c2340' }}>{item.icon}</span>
+              <span className="flex-shrink-0 flex justify-center w-11 scale-[0.8] sm:scale-100" style={{ color: '#0c2340' }}>{item.icon}</span>
               <div>
-                <p className="text-[17px] xl:text-[18px] leading-tight font-bold" style={{ color: '#10273f' }}>{item.title}</p>
-                <p className="text-[14px] xl:text-[15px] leading-snug mt-1" style={{ color: '#1b2f45' }}>{item.desc}</p>
+                <p className="text-[14px] sm:text-[17px] xl:text-[18px] leading-tight font-bold" style={{ color: '#10273f' }}>{item.title}</p>
+                <p className="hidden sm:block text-[14px] xl:text-[15px] leading-snug mt-1" style={{ color: '#1b2f45' }}>{item.desc}</p>
               </div>
             </div>
           ))}
@@ -514,8 +520,8 @@ export default function Home() {
           vänster priset, som följer med när man skrollar på dator; till höger
           det abonnemanget täcker.
       ══════════════════════════════════════════ */}
-      <section id="tjansten" className="py-20 sm:py-24 bg-white scroll-mt-16 lg:scroll-mt-[72px]">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] gap-12 lg:gap-20">
+      <section id="tjansten" className="pt-10 pb-14 sm:py-24 bg-white scroll-mt-16 lg:scroll-mt-[72px]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 grid lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] gap-7 sm:gap-12 lg:gap-20">
           <div className="lg:sticky lg:top-28 self-start">
             <h2 className="text-3xl sm:text-4xl font-extrabold leading-tight" style={{ color: NAV_BG }}>
               Det här ingår
@@ -524,7 +530,9 @@ export default function Home() {
               Ett abonnemang som täcker allt en enskild firma behöver under året – utan paket, tillval eller timarvoden.
             </p>
 
-            <div className="mt-8 rounded-2xl p-7" style={{ backgroundColor: SKY_SURFACE }}>
+            {/* Döljs på mobil: priset står redan i heron, och listan nedanför
+                är det besökaren skrollat hit för. */}
+            <div className="hidden sm:block mt-8 rounded-2xl p-7" style={{ backgroundColor: SKY_SURFACE }}>
               <p className="flex items-baseline gap-2" style={{ color: NAV_BG }}>
                 <span className="text-5xl font-extrabold tracking-tight">{packages[0].price}</span>
                 <span className="text-base font-semibold">kr/mån</span>
@@ -544,7 +552,7 @@ export default function Home() {
             </div>
           </div>
 
-          <ul className="grid sm:grid-cols-2 gap-x-10 gap-y-10">
+          <ul className="grid sm:grid-cols-2 gap-x-10 gap-y-6 sm:gap-y-10">
             {[
               {
                 title: 'Löpande bokföring',
