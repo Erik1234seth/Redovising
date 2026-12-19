@@ -8,12 +8,10 @@ Komma igång
 
 - Startsida: https://www.enklabokslut.se
   Använd när: När kunden vill läsa om Enkla Bokslut, tjänsten, paket eller priser.
-- Kvalificering: https://www.enklabokslut.se/kvalificera
-  Använd när: När kunden vill kontrollera om Enkla Bokslut passar verksamheten.
-- Skapa konto: https://www.enklabokslut.se/auth/signup
-  Använd när: När en ny kund vill registrera sig eller komma igång.
-- Logga in: https://www.enklabokslut.se/auth/login
-  Använd när: När kunden vill logga in via webbplatsen.
+- Bli kund: https://www.enklabokslut.se/?start=bli-kund&k=ai-mejl
+  Använd när: När en ny kund vill registrera sig, komma igång eller kontrollera om Enkla Bokslut passar verksamheten. Länken öppnar en kort ruta med tre frågor där kontot skapas direkt.
+- Logga in: https://app.enklabokslut.se/auth/login
+  Använd när: När kunden vill logga in i kundportalen.
 - Om oss: https://www.enklabokslut.se/om-oss
   Använd när: När kunden frågar vilka som står bakom Enkla Bokslut eller vilka verksamheter vi hjälper.
 

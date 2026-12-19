@@ -18,8 +18,13 @@ export async function sendWelcomeEmails(params: {
   name?: string;
   contactMethod?: string;
   planLabel: string;
+  /** Telefon och källa till notisen, när de finns (Bli kund-popupen). */
+  telefon?: string;
+  kalla?: string;
+  /** Stycke om priset i kundens mejl, t.ex. att fakturan kommer efter bokslutet. */
+  prisText?: string;
 }): Promise<void> {
-  const { email, name = '', contactMethod = 'email', planLabel } = params;
+  const { email, name = '', contactMethod = 'email', planLabel, telefon, kalla, prisText } = params;
   if (!email) return;
 
   const firstName = name.split(' ')[0];
@@ -27,10 +32,10 @@ export async function sendWelcomeEmails(params: {
   const emailHeader = `
     <table width="100%" style="max-width:560px;background-color:#ffffff;border-radius:12px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,0.08);">
       <tr>
-        <td style="background-color:#173b57;padding:28px 40px;text-align:center;">
+        <td style="background-color:#0a233d;padding:28px 40px;text-align:center;">
           <table cellpadding="0" cellspacing="0" style="margin:0 auto;">
             <tr>
-              <td style="background-color:#E95C63;border-radius:8px;width:36px;height:36px;text-align:center;vertical-align:middle;">
+              <td style="background-color:#71a3f2;border-radius:8px;width:36px;height:36px;text-align:center;vertical-align:middle;">
                 <span style="color:#ffffff;font-size:20px;font-weight:bold;line-height:36px;">✓</span>
               </td>
               <td style="padding-left:12px;color:#ffffff;font-size:20px;font-weight:700;vertical-align:middle;">Enkla Bokslut</td>
@@ -42,7 +47,7 @@ export async function sendWelcomeEmails(params: {
   const emailFooter = `
       <tr>
         <td style="background-color:#f8fafc;border-top:1px solid #e2e8f0;padding:20px 40px;text-align:center;">
-          <p style="margin:0;font-size:12px;color:#8fa3b1;">Enkla Bokslut · <a href="https://enklabokslut.se" style="color:#E95C63;text-decoration:none;">enklabokslut.se</a></p>
+          <p style="margin:0;font-size:12px;color:#8fa3b1;">Enkla Bokslut · <a href="https://enklabokslut.se" style="color:#2a72b5;text-decoration:none;">enklabokslut.se</a></p>
         </td>
       </tr>
     </table>`;
@@ -54,7 +59,7 @@ export async function sendWelcomeEmails(params: {
               <tr><td style="padding:20px;">
                 <p style="margin:0 0 8px;font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:0.05em;color:#8fa3b1;">Nästa steg – anmäl oss som ombud</p>
                 <p style="margin:0 0 12px;font-size:15px;color:#5a6a7a;line-height:1.7;">Nu kan du lägga till <strong style="color:#173b57;">Daniel Seth</strong>, personnummer <strong style="color:#173b57;">720607-2436</strong>, som ombud hos Skatteverket. Då kan vi sköta deklarationer och kontakten med Skatteverket åt dig.</p>
-                <p style="margin:0;font-size:15px;"><a href="https://www.enklabokslut.se/ombud" style="color:#E95C63;text-decoration:none;font-weight:600;">Så gör du, steg för steg &rarr;</a></p>
+                <p style="margin:0;font-size:15px;"><a href="https://www.enklabokslut.se/ombud" style="color:#2a72b5;text-decoration:none;font-weight:600;">Så gör du, steg för steg &rarr;</a></p>
               </td></tr>
             </table>`;
 
@@ -83,13 +88,14 @@ export async function sendWelcomeEmails(params: {
           <tr><td style="padding:40px;">
             <p style="margin:0 0 8px;font-size:24px;font-weight:700;color:#173b57;">Välkommen${firstName ? ', ' + firstName : ''}!</p>
             <p style="margin:0 0 16px;font-size:16px;color:#5a6a7a;line-height:1.6;">Tack för att du valt Enkla Bokslut — kul att du hoppade ombord!</p>
-            <p style="margin:0 0 16px;font-size:15px;color:#5a6a7a;line-height:1.7;">Nu är allt uppsatt och klart — du behöver inte göra något mer för att komma igång.</p>
-            <p style="margin:0 0 16px;font-size:15px;color:#5a6a7a;line-height:1.7;">Du loggar in på <a href="https://app.enklabokslut.se" style="color:#2a72b5;">app.enklabokslut.se</a> med din mejladress och ditt lösenord. Där fyller du också i företagsnamn och organisationsnummer.</p>
+            <p style="margin:0 0 16px;font-size:15px;color:#5a6a7a;line-height:1.7;">Nu är allt uppsatt och klart — du kan börja skicka in underlag direkt.</p>
+            ${prisText ? `<p style="margin:0 0 16px;font-size:15px;color:#5a6a7a;line-height:1.7;">${prisText}</p>` : ''}
+            <p style="margin:0 0 16px;font-size:15px;color:#5a6a7a;line-height:1.7;">Du loggar in på <a href="https://app.enklabokslut.se" style="color:#2a72b5;">app.enklabokslut.se</a> med din mejladress och ditt lösenord. Har du inte fyllt i ditt organisationsnummer än gör du det där.</p>
             <p style="margin:0 0 24px;font-size:15px;color:#5a6a7a;line-height:1.7;">Härifrån är det enkelt: mejla in dina underlag löpande, så tar vi hand om resten. Underlagen kan bestå av till exempel text, foton, kontoutdrag, pdf-filer eller excelfiler. Huvudsaken är att vi får de uppgifter vi behöver för att kunna kontera dem på ett säkert sätt.</p>
-            <table width="100%" cellpadding="0" cellspacing="0" style="background-color:#fdf3f3;border-radius:8px;border:1px solid #f5d7d9;margin-bottom:24px;">
+            <table width="100%" cellpadding="0" cellspacing="0" style="background-color:#ecf3fc;border-radius:8px;border:1px solid #9cc9ec;margin-bottom:24px;">
               <tr><td style="padding:20px;text-align:center;">
                 <p style="margin:0 0 6px;font-size:13px;font-weight:600;text-transform:uppercase;letter-spacing:0.05em;color:#8fa3b1;">Skicka dina underlag till</p>
-                <p style="margin:0;font-size:18px;font-weight:700;"><a href="mailto:erik@enklabokslut.se" style="color:#E95C63;text-decoration:none;">erik@enklabokslut.se</a></p>
+                <p style="margin:0;font-size:18px;font-weight:700;"><a href="mailto:erik@enklabokslut.se" style="color:#2a72b5;text-decoration:none;">erik@enklabokslut.se</a></p>
               </td></tr>
             </table>
             <p style="margin:0 0 16px;font-size:15px;color:#5a6a7a;line-height:1.7;">I början kommer vi säkert att ställa en del frågor:)</p>
@@ -114,6 +120,8 @@ export async function sendWelcomeEmails(params: {
         <h2>Ny prenumerant!</h2>
         <p><strong>Namn:</strong> ${name || '—'}</p>
         <p><strong>Email:</strong> ${email}</p>
+        ${telefon ? `<p><strong>Telefon:</strong> ${telefon}</p>` : ''}
+        ${kalla ? `<p><strong>Källa:</strong> ${kalla}</p>` : ''}
         <p><strong>Plan:</strong> ${planLabel}</p>
         <p><strong>Kontaktmetod:</strong> ${contactMethod === 'meeting' ? 'Möte' : 'Mail'}</p>
       `,

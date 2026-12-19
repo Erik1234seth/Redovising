@@ -14,6 +14,7 @@ import { BRAND } from '@/components/Logo';
 const NAV_BG = '#173b57';
 // Deklarationsombudet kunderna registrerar hos Skatteverket.
 const OMBUD_PNR = '720607-2436';
+const OMBUD_NAMN = 'Daniel Seth';
 
 /**
  * Startsidan: först det som är bra att göra (checklistan), sedan kundens
@@ -156,7 +157,8 @@ function Checklista({ punkter, onOmbud, onKopplaBank }: { punkter: Checkpunkt[];
                       gemensam siffra för alla. */}
                   <div className="rounded-lg bg-white border border-slate-200 px-4 py-3 mb-3">
                     <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Ditt tilldelade deklarationsombud</p>
-                    <div className="flex items-center justify-between gap-3 mt-1">
+                    <p className="font-semibold text-[15px] mt-1" style={{ color: NAV_BG }}>{OMBUD_NAMN}</p>
+                    <div className="flex items-center justify-between gap-3">
                       <span className="text-lg font-bold tabular-nums whitespace-nowrap" style={{ color: NAV_BG }}>{OMBUD_PNR}</span>
                       <button
                         type="button"

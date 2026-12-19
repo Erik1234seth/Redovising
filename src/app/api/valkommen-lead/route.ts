@@ -152,7 +152,9 @@ export async function POST(request: NextRequest) {
       });
     }
 
+    // Bara frågorna personen faktiskt fick: Jag vill veta mer ställer en av tre.
     const answerRows = questions
+      .filter((q) => answers?.[q.id] !== undefined)
       .map((q) => {
         const a = answers?.[q.id];
         const value = a === true ? 'Ja' : a === false ? 'Nej' : a === 'unknown' ? 'Vet inte' : '—';
@@ -187,7 +189,7 @@ export async function POST(request: NextRequest) {
         <p style="font-size:13px;color:${hasUnknownAnswer ? '#E95C63;font-weight:700;' : '#8fa3b1;'}">${
           hasUnknownAnswer
             ? 'Osäker på minst en fråga (se "Vet inte" ovan) — dubbelkolla innan du hör av dig.'
-            : 'Personen klarade alla frågor.'
+            : 'Personen klarade frågorna ovan.'
         } Svara direkt på det här mailet för att nå kunden.</p>
         ` : `
         <hr>
