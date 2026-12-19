@@ -12,6 +12,8 @@ import BankHamtar from '@/components/BankHamtar';
 import { BRAND } from '@/components/Logo';
 
 const NAV_BG = '#173b57';
+// Deklarationsombudet kunderna registrerar hos Skatteverket.
+const OMBUD_PNR = '720607-2436';
 
 /**
  * Startsidan: först det som är bra att göra (checklistan), sedan kundens
@@ -78,6 +80,7 @@ function hamtadText(iso: string | null) {
 function Checklista({ punkter, onOmbud, onKopplaBank }: { punkter: Checkpunkt[]; onOmbud: () => void; onKopplaBank: () => void }) {
   const mainSite = useMainSiteUrl();
   const [visaOmbud, setVisaOmbud] = useState(false);
+  const [kopierat, setKopierat] = useState(false);
   const TEXT: Record<Checkpunkt['id'], { titel: string; text: string; knapp: string; href?: string }> = {
     bank: { titel: 'Koppla ditt bankkonto', text: 'Transaktionerna hämtas varje morgon, så slipper du kontoutdrag', knapp: 'Koppla' },
     ombud: { titel: 'Registrera oss som ombud hos Skatteverket', text: 'Så kan vi lämna moms och deklaration åt dig', knapp: 'Visa hur' },
@@ -149,10 +152,26 @@ function Checklista({ punkter, onOmbud, onKopplaBank }: { punkter: Checkpunkt[];
               </div>
               {p.id === 'ombud' && !p.klar && visaOmbud && (
                 <div className="mt-3 ml-9 rounded-xl bg-slate-50 p-4 text-sm text-slate-600 leading-relaxed">
+                  {/* Ombudet visas som kundens egen handläggare, inte som en
+                      gemensam siffra för alla. */}
+                  <div className="rounded-lg bg-white border border-slate-200 px-4 py-3 mb-3">
+                    <p className="text-xs font-semibold uppercase tracking-wide text-slate-400">Ditt tilldelade deklarationsombud</p>
+                    <div className="flex items-center justify-between gap-3 mt-1">
+                      <span className="text-lg font-bold tabular-nums whitespace-nowrap" style={{ color: NAV_BG }}>{OMBUD_PNR}</span>
+                      <button
+                        type="button"
+                        onClick={() => { navigator.clipboard?.writeText(OMBUD_PNR); setKopierat(true); setTimeout(() => setKopierat(false), 2000); }}
+                        className="text-sm font-semibold px-3 py-1.5 rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50"
+                      >
+                        {kopierat ? 'Kopierat' : 'Kopiera'}
+                      </button>
+                    </div>
+                    <p className="text-[13px] text-slate-500 mt-1">Personen hos oss som har hand om din firma och lämnar in åt dig.</p>
+                  </div>
                   <ol className="list-decimal ml-4 space-y-1">
                     <li>Logga in på skatteverket.se med BankID</li>
                     <li>Gå till Mina sidor → Mina ombud och fullmakter</li>
-                    <li>Välj Lägg till ombud och lägg in Enkla Bokslut som deklarationsombud</li>
+                    <li>Välj Lägg till ombud och ange personnumret <span className="whitespace-nowrap">{OMBUD_PNR}</span> som deklarationsombud</li>
                   </ol>
                   <div className="flex flex-wrap gap-2 mt-3">
                     <a href={`${mainSite}/ombud`} target="_blank" rel="noreferrer" className="text-sm font-semibold px-4 py-2 rounded-xl border border-slate-200 bg-white text-slate-700 hover:bg-slate-100">Se guiden med video</a>
