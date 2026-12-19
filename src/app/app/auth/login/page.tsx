@@ -54,6 +54,7 @@ function LoginForm() {
         <input
           id="email"
           type="email"
+          autoComplete="email"
           required
           value={email}
           onChange={e => setEmail(e.target.value)}
@@ -70,6 +71,7 @@ function LoginForm() {
         <input
           id="password"
           type="password"
+          autoComplete="current-password"
           required
           value={password}
           onChange={e => setPassword(e.target.value)}
@@ -108,6 +110,11 @@ function LoginForm() {
   );
 }
 
+/** Den som kommer från mejlet om frågorna ska se att den är på rätt väg. */
+function Underrubrik() {
+  return useSearchParams().get('redirect') === '/fragor' ? 'Sedan kommer du direkt till frågorna' : 'Välkommen tillbaka';
+}
+
 export default function AppLoginPage() {
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col">
@@ -124,7 +131,7 @@ export default function AppLoginPage() {
         <div className="w-full max-w-md">
           <div className="text-center mb-6 sm:mb-8">
             <h1 className="text-[28px] sm:text-3xl font-extrabold tracking-tight mb-2" style={{ color: NAV_BG }}>Logga in</h1>
-            <p className="text-slate-600 text-[15px]">Välkommen tillbaka</p>
+            <p className="text-slate-600 text-[15px]"><Suspense fallback="Välkommen tillbaka"><Underrubrik /></Suspense></p>
           </div>
 
           <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-8" style={{ boxShadow: `0 24px 64px ${NAV_BG}12` }}>

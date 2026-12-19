@@ -69,6 +69,8 @@ export interface Kop {
 /** En fil som frågan gäller, på kundens sida. */
 export interface Fragefil {
   id: string;
+  /** Underlaget filen hör till: samma som köpets underlagId, också för sidor av det. */
+  underlagId: string;
   namn: string;
   typ: 'bild' | 'pdf' | 'annan';
   url: string | null;

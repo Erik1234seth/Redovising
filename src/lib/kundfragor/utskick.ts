@@ -17,18 +17,42 @@ const lankTillFragorna = () => (process.env.NODE_ENV === 'production' ? 'https:/
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
+const FONT = "'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif";
+
+/**
+ * Tabeller och inbäddade stilar, för att se likadant ut i Gmail, Outlook och
+ * mobilen. Inga bilder: de blockeras ofta och drar upp spampoängen.
+ */
 export function fragemejl(fornamn: string | null, antal: number, paminnelse: boolean): { subject: string; html: string } {
-  const fragor = antal === 1 ? 'en fråga' : `${antal} frågor`;
+  const en = antal === 1;
+  const fragor = en ? 'en fråga' : `${antal} frågor`;
+  const stor = en ? 'En fråga' : fragor;
+  const rubrik = paminnelse ? `${stor} väntar på svar` : `${stor} om din bokföring`;
   const rad = paminnelse
-    ? `Vi har fortfarande ${fragor} om dina kvitton och fakturor som vi behöver svar på för att kunna bokföra dem.`
-    : `Vi har gått igenom dina kvitton och fakturor och har ${fragor} till dig.`;
+    ? `Vi behöver fortfarande svar på ${fragor} för att kunna bokföra dina kvitton och fakturor.`
+    : `Vi har gått igenom dina kvitton och fakturor och behöver veta lite mer för att bokföra rätt.`;
+  const stycke = (text: string, marginal = 16) => `<p style="margin:0 0 ${marginal}px 0; font-size:16px; line-height:1.6; color:#33475c;">${text}</p>`;
   return {
-    subject: paminnelse ? `Påminnelse: ${fragor} om din bokföring` : `${antal === 1 ? 'En fråga' : `${antal} frågor`} om din bokföring`,
-    html: `<p>Hej${fornamn ? ` ${esc(fornamn)}` : ''},</p>
-<p>${rad} Du ser kvittot bredvid frågan och svarar för det mesta med ett tryck.</p>
-<p style="margin:22px 0;"><a href="${lankTillFragorna()}" style="display:inline-block; background-color:#0a233d; color:#ffffff; font-weight:700; font-size:16px; text-decoration:none; padding:14px 28px; border-radius:8px;">Svara på frågorna</a></p>
-<p>Du loggar in som vanligt och kommer direkt till frågorna. Vet du inte svaret på något kan du trycka på det också, så tar vi det därifrån.</p>
-${SIGNATURE_HTML}`,
+    subject: paminnelse ? `Påminnelse: ${fragor} om din bokföring` : rubrik,
+    html: `<!DOCTYPE html>
+<html lang="sv"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
+<body style="margin:0; padding:0; background-color:#eef2f7;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#eef2f7" style="background-color:#eef2f7; font-family:${FONT};"><tr><td align="center" style="padding:24px 12px;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px; text-align:left;">
+<tr><td bgcolor="#0a233d" style="background-color:#0a233d; border-radius:14px 14px 0 0; padding:20px 28px; font-size:20px; font-weight:800; letter-spacing:-0.8px; color:#ffffff;">Enkla Bokslut</td></tr>
+<tr><td bgcolor="#ffffff" style="background-color:#ffffff; border-radius:0 0 14px 14px; padding:32px 28px 30px 28px;">
+<h1 style="margin:0 0 18px 0; font-size:26px; line-height:1.25; font-weight:800; letter-spacing:-0.5px; color:#0a233d;">${rubrik}</h1>
+${stycke(`Hej${fornamn ? ` ${esc(fornamn)}` : ''}!`, 8)}
+${stycke(`${rad} Du ser underlaget bredvid ${en ? 'frågan' : 'varje fråga'} och svarar oftast med ett tryck.`, 26)}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td align="center" bgcolor="#0a233d" style="background-color:#0a233d; border-radius:10px;">
+<a href="${lankTillFragorna()}" style="display:block; padding:16px 24px; font-size:17px; font-weight:700; color:#ffffff; text-decoration:none;">${en ? 'Svara på frågan' : 'Svara på frågorna'}</a>
+</td></tr></table>
+<p style="margin:16px 0 0 0; font-size:14px; line-height:1.6; color:#5a6b7d;">Logga in som vanligt så kommer du direkt dit. Du hittar också frågorna på app.enklabokslut.se. Är det något du inte vet trycker du på "Jag vet inte", så löser vi det.</p>
+<div style="margin-top:28px; border-top:1px solid #dfe6ee; padding-top:4px;">${SIGNATURE_HTML}</div>
+</td></tr>
+</table>
+</td></tr></table>
+</body></html>`,
   };
 }
 

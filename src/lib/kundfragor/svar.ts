@@ -93,7 +93,7 @@ async function lasFiler(supabase: SupabaseClient, userId: string, ids: string[])
     const lank = new Map((lankar ?? []).map((l) => [l.path, l.signedUrl]));
     for (const f of rader) {
       const till = (f.del_av as string | null) && del.includes(f.del_av) ? f.del_av : f.id;
-      ut.set(till, [...(ut.get(till) ?? []), { id: f.id, namn: f.file_name, typ: filtyp(f.file_name, f.mime_type), url: lank.get(f.file_path) ?? null }]);
+      ut.set(till, [...(ut.get(till) ?? []), { id: f.id, underlagId: till, namn: f.file_name, typ: filtyp(f.file_name, f.mime_type), url: lank.get(f.file_path) ?? null }]);
     }
   }
   return ut;
