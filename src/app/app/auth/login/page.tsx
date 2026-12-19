@@ -77,6 +77,16 @@ function LoginForm() {
           style={{ '--tw-ring-color': BRAND.blue } as React.CSSProperties}
           placeholder="••••••••"
         />
+        {/* Under fältet, så att Tab går direkt från mejl till lösenord. */}
+        <div className="mt-2 text-right">
+          <Link
+            href={`/auth/glomt-losenord${email ? `#email=${encodeURIComponent(email)}` : ''}`}
+            className="text-sm font-semibold underline-offset-2 hover:underline"
+            style={{ color: BRAND.blue }}
+          >
+            Glömt lösenordet?
+          </Link>
+        </div>
       </div>
 
       <button

@@ -12,6 +12,8 @@ Komma igång
   Använd när: När en ny kund vill registrera sig, komma igång eller kontrollera om Enkla Bokslut passar verksamheten. Länken öppnar en kort ruta med tre frågor där kontot skapas direkt.
 - Logga in: https://app.enklabokslut.se/auth/login
   Använd när: När kunden vill logga in i kundportalen.
+- Glömt lösenord: https://app.enklabokslut.se/auth/glomt-losenord
+  Använd när: När kunden har glömt sitt lösenord eller inte kommer in på sitt konto.
 - Om oss: https://www.enklabokslut.se/om-oss
   Använd när: När kunden frågar vilka som står bakom Enkla Bokslut eller vilka verksamheter vi hjälper.
 

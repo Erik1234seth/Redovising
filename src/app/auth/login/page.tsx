@@ -96,6 +96,11 @@ function LoginForm() {
       </form>
 
       <div className="mt-6 text-center">
+        <p className="mb-3">
+          <a href="https://app.enklabokslut.se/auth/glomt-losenord" className="text-white underline underline-offset-4 text-sm font-semibold">
+            Glömt lösenordet?
+          </a>
+        </p>
         <p className="text-warm-400 text-sm">
           Har du inget konto?{' '}
           <Link href="/auth/signup" className="text-[#E95C63] hover:opacity-80 font-semibold">

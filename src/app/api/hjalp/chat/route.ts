@@ -173,6 +173,7 @@ Knapp "Kom igång!" på sista steget → sparar profil → omdirigerar till /
 - E-post + lösenord
 - Länk till "Skapa konto"
 - Felmeddelande: "Fel e-postadress eller lösenord"
+- Länk "Glömt lösenordet?" (/auth/glomt-losenord): skriv mejladressen, så kommer ett mejl med en länk för att välja ett nytt lösenord
 
 **Skapa konto** (/auth/signup eller /app/auth/signup):
 - Namn, E-post, Lösenord (minst 6 tecken)
