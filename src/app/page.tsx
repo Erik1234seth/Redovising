@@ -1,11 +1,10 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import Link from 'next/link';
 import Image from 'next/image';
 import { packages } from '@/data/packages';
 import { useAuth } from '@/contexts/AuthContext';
-import AdFunnel from '@/components/AdFunnel';
+import { oppnaKundflode } from '@/lib/kundflode';
 import { BRAND } from '@/components/Logo';
 import { BildSektion, Svang } from '@/components/BildSektion';
 import { baraArsbetalning } from '@/lib/arsbetalning';
@@ -286,9 +285,9 @@ function HomeContactSection() {
               ))}
 
               <div>
-                <label htmlFor="kontakt-telefon" className="flex items-center gap-1.5 text-sm font-semibold mb-1.5 text-slate-600">
+                <label htmlFor="kontakt-telefon" className="block text-sm font-semibold mb-1.5 text-slate-600">
                   Telefon
-                  <span className="font-normal text-slate-500">· Frivilligt</span>
+                  {' '}<span className="font-normal text-slate-500">· Frivilligt</span>
                 </label>
                 <input
                   id="kontakt-telefon"
@@ -302,9 +301,9 @@ function HomeContactSection() {
               </div>
 
               <div>
-                <label htmlFor="kontakt-anteckningar" className="flex items-center gap-1.5 text-sm font-semibold mb-1.5 text-slate-600">
+                <label htmlFor="kontakt-anteckningar" className="block text-sm font-semibold mb-1.5 text-slate-600">
                   Har du en fråga?
-                  <span className="font-normal text-slate-500">· Frivilligt, svaret står i mejlet</span>
+                  {' '}<span className="font-normal text-slate-500">· Frivilligt, svaret står i mejlet</span>
                 </label>
                 <textarea
                   id="kontakt-anteckningar"
@@ -344,15 +343,6 @@ export default function Home() {
   // Fram till och med april finns bara årsbetalning — då visas ingen växel.
   const endastAr = baraArsbetalning();
   const [billing, setBilling] = useState<'monthly' | 'yearly'>(endastAr ? 'yearly' : 'monthly');
-  const [showBrevPopup, setShowBrevPopup] = useState(false);
-  const [showFbPopup, setShowFbPopup] = useState(false);
-  const [showOrganicPopup, setShowOrganicPopup] = useState(false);
-  // Popupen som besökaren själv öppnar med "Kom igång" i hero:n. Samma flöde som
-  // de automatiska, men utan kroken — den har de redan läst på sidan.
-  const [showHeroPopup, setShowHeroPopup] = useState(false);
-  const [brevRef, setBrevRef] = useState<string | null>(null);
-  const [fbRef, setFbRef] = useState<string | null>(null);
-  const [popupVisitId, setPopupVisitId] = useState<number | null>(null);
   const fakeCountdown = useFakeCountdown();
 
   // Meta Pixel: landningssidan räknas som en produktvisning för årspaketet.
@@ -365,164 +355,33 @@ export default function Home() {
     });
   }, []);
 
-  // Log QR-code and ad landings (?ref=brev-a, ?ref=fb-pris).
-  // Once per browser session, per code.
+  // Landningar från QR-koder och annonser (?ref=brev-a, ?ref=fb-pris) loggas
+  // en gång per session och kod. Ingen popup öppnas av sig själv längre
+  // (2026-12-19): besökaren ser sidan och väljer Bli kund eller Jag vill veta
+  // mer. Koden sparas i sessionen så att popupen kan märka sitt besök med den.
   useEffect(() => {
     const ref = new URLSearchParams(window.location.search).get('ref');
-
-    // Lokalt visas popupen alltid, så den går att testa om och om igen utan att
-    // rensa localStorage. Gränsen går vid NODE_ENV och inte vid en bortkommenterad
-    // rad — testläget kan därför aldrig följa med till produktion.
-    const alwaysShow = process.env.NODE_ENV === 'development';
-
-    // The popup owns the visitor's first impression — the cookie banner would
-    // bury its CTA on mobile if both fought for the bottom of the screen at
-    // once. So the popup shows immediately, and CookieConsent (which flags
-    // itself as pending via window.__popupPending) waits until the popup is
-    // dismissed before appearing. See CookieConsent.tsx.
-
-    if (!ref) {
-      // På mobil öppnas ingen popup av sig själv (2026-12-19). 95 % av
-      // mobilbesökarna lämnade på den första rutan: de klickade på en annons
-      // och fick en ruta i stället för sidan. Sidan har en fast knapp i
-      // nederkant som öppnar samma flöde när besökaren själv vill.
-      if (window.matchMedia('(max-width: 640px)').matches) return;
-
-      // No ref at all — a direct/organic visit to enklabokslut.se. Show the
-      // exact same ad funnel as ?ref=fb-pris (same hook image and copy),
-      // minus the "Du kom hit via vår annons" pill since there's no ad.
-      const wantsOrganic = alwaysShow || !localStorage.getItem('organicPopupDismissed');
-      if (!wantsOrganic) return;
-
-      window.__popupPending = true;
-
-      // Log this popup impression so we can see how far organic visitors get.
-      fetch('/api/qr-track', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ref: 'organic', stage: 'hook' }),
-      })
-        .then((r) => r.json())
-        .then((data) => setPopupVisitId(data.id ?? null))
-        .catch(() => {});
-
-      const popupTimer = setTimeout(() => setShowOrganicPopup(true), 600);
-      return () => clearTimeout(popupTimer);
-    }
-
-    const code = ref.toLowerCase();
-
-    // Visitors from a physical letter (QR-code) get a popup tailored to
-    // "passar det min enskilda firma?"; visitors from a Facebook ad get the
-    // ad's next frame. Each is shown once per browser.
-    const wantsBrev = code.startsWith('brev-') && (alwaysShow || !localStorage.getItem('brevPopupDismissed'));
-    const wantsFb = code.startsWith('fb-') && (alwaysShow || !localStorage.getItem('fbPopupDismissed'));
-
-    const key = `qrTracked_${ref}`;
-    if (!sessionStorage.getItem(key)) {
-      sessionStorage.setItem(key, '1');
-      // Stage is only set when the popup will actually be shown — a code that
-      // was already dismissed still logs a raw landing, just without a stage.
-      fetch('/api/qr-track', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ref, stage: (wantsBrev || wantsFb) ? 'hook' : undefined }),
-      })
-        .then((r) => r.json())
-        .then((data) => { if (wantsBrev || wantsFb) setPopupVisitId(data.id ?? null); })
-        .catch(() => {});
-    }
-
-    if (!wantsBrev && !wantsFb) return;
-    if (wantsBrev) setBrevRef(code);
-    if (wantsFb) setFbRef(code);
-
-    window.__popupPending = true;
-
-    const popupTimer = setTimeout(() => {
-      if (wantsFb) setShowFbPopup(true);
-      else setShowBrevPopup(true);
-    }, 600);
-
-    return () => clearTimeout(popupTimer);
-  }, []);
-
-  // Lås sidan bakom popupen. overflow:hidden på body räcker inte i iOS
-  // Safari — den scrollar vidare ändå. position:fixed gör det, men nollställer
-  // scrollpositionen, så den sparas och återställs när popupen stängs.
-  const popupOpen = showBrevPopup || showFbPopup || showOrganicPopup || showHeroPopup;
-  useEffect(() => {
-    if (!popupOpen) return;
-
-    const scrollY = window.scrollY;
-    const { body } = document;
-    const prev = {
-      position: body.style.position,
-      top: body.style.top,
-      width: body.style.width,
-      overflow: body.style.overflow,
-    };
-
-    body.style.position = 'fixed';
-    body.style.top = `-${scrollY}px`;
-    body.style.width = '100%';
-    body.style.overflow = 'hidden';
-
-    return () => {
-      body.style.position = prev.position;
-      body.style.top = prev.top;
-      body.style.width = prev.width;
-      body.style.overflow = prev.overflow;
-      window.scrollTo(0, scrollY);
-    };
-  }, [popupOpen]);
-
-  // Popup is done (closed or completed) — let the cookie banner take the
-  // bottom of the screen now.
-  const releaseCookieBanner = () => {
-    window.__popupPending = false;
-    window.dispatchEvent(new Event('popup-resolved'));
-  };
-
-  const dismissBrevPopup = () => {
-    setShowBrevPopup(false);
-    try { localStorage.setItem('brevPopupDismissed', '1'); } catch {}
-    releaseCookieBanner();
-  };
-
-  const dismissFbPopup = () => {
-    setShowFbPopup(false);
-    try { localStorage.setItem('fbPopupDismissed', '1'); } catch {}
-    releaseCookieBanner();
-  };
-
-  const dismissOrganicPopup = () => {
-    setShowOrganicPopup(false);
-    try { localStorage.setItem('organicPopupDismissed', '1'); } catch {}
-    releaseCookieBanner();
-  };
-
-  // Ingen dismissed-flagga här: besökaren bad om popupen och ska kunna öppna den
-  // igen direkt efteråt.
-  const dismissHeroPopup = () => setShowHeroPopup(false);
-
-  // "Kom igång" i hero:n och den fasta knappen på mobil öppnar samma flöde.
-  // Besöket loggas som 'knapp' i qr_visits, så att det går att se hur långt de
-  // som själva valt att börja kommer — skilt från den automatiska popupen.
-  const openStartPopup = () => {
-    setShowHeroPopup(true);
+    if (!ref) return;
+    const code = ref.trim().toLowerCase().slice(0, 30);
+    try { sessionStorage.setItem('annonsRef', code); } catch {}
+    const key = `qrTracked_${code}`;
+    if (sessionStorage.getItem(key)) return;
+    sessionStorage.setItem(key, '1');
     fetch('/api/qr-track', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ref: 'knapp', stage: 'questions' }),
-    })
-      .then((r) => r.json())
-      .then((data) => setPopupVisitId(data.id ?? null))
-      .catch(() => {});
-  };
+      body: JSON.stringify({ ref: code }),
+    }).catch(() => {});
+  }, []);
 
   // Den fasta knappen på mobil syns först när hero:ns egen knapp scrollats ur bild.
   const [showStickyCta, setShowStickyCta] = useState(false);
+  // Plats under sidfoten (som ligger i layout.tsx) så att knappen inte täcker
+  // dess sista rad. Bara på startsidan — se .har-fast-knapp i globals.css.
+  useEffect(() => {
+    document.body.classList.add('har-fast-knapp');
+    return () => document.body.classList.remove('har-fast-knapp');
+  }, []);
   useEffect(() => {
     const onScroll = () => setShowStickyCta(window.scrollY > 520);
     onScroll();
@@ -582,28 +441,41 @@ export default function Home() {
           <div className="w-14 lg:w-16 h-[5px] lg:h-1.5 rounded-full mb-6 lg:mb-7" style={{ backgroundColor: ACCENT }} />
 
           <h1 className="text-[34px] sm:text-[44px] lg:text-[46px] xl:text-[54px] font-bold leading-[1.1] tracking-[-0.02em] text-white">
-            Bokföring och bokslut<br className="hidden sm:block" /> för enskild firma.
+            Din enskilda firma.<br />
+            <span style={{ color: ACCENT }}>Vi tar bokföringen.</span>
           </h1>
 
           <p className="mt-4 lg:mt-5 text-[17px] lg:text-[18px] xl:text-[20px] leading-relaxed text-white/85 max-w-[30rem] xl:max-w-[34rem]">
-            Vi sköter din löpande bokföring, ditt årsbokslut och din deklaration – enkelt, tryggt och till fast pris.
+            Mejla oss dina kvitton och fakturor. Vi sköter bokföring, moms, bokslut och deklaration åt dig.
           </p>
 
-          <div className="flex flex-row gap-3 mt-8 lg:mt-9">
+          {/* Priset och betalningen står direkt vid knapparna (mockupen 2026-12-19). */}
+          <div className="mt-6">
+            <p className="text-white">
+              <span className="text-[34px] lg:text-[38px] font-extrabold leading-none">399 kr</span>
+              <span className="ml-1.5 text-[16px] text-white/80">/ mån exkl. moms</span>
+            </p>
+            <p className="mt-1.5 text-[14px] lg:text-[15px] text-white/75 max-w-[30rem]">
+              4 788 kr för hela 2026. Du betalar först när bokslut och deklaration är klara.
+            </p>
+          </div>
+
+          <div className="flex flex-col sm:flex-row gap-3 mt-6 lg:mt-7 max-w-[30rem] sm:max-w-none">
             <button
               type="button"
-              onClick={openStartPopup}
-              className="flex-1 sm:flex-none flex items-center justify-center h-12 lg:h-[52px] sm:px-8 rounded-lg text-[16px] font-bold transition-colors duration-200 hover:bg-[#8db6f5]"
+              onClick={() => oppnaKundflode('bli-kund', 'hero')}
+              className="flex items-center justify-center h-12 lg:h-[52px] sm:px-9 rounded-lg text-[16px] font-bold transition-colors duration-200 hover:bg-[#8db6f5]"
               style={{ backgroundColor: ACCENT, color: NAV_BG }}
             >
-              Kom igång
+              Bli kund
             </button>
-            <a
-              href="#tjansten"
-              className="flex-1 sm:flex-none flex items-center justify-center h-12 lg:h-[52px] sm:px-7 rounded-lg border-2 border-white/80 text-white text-[16px] font-semibold transition-colors duration-200 hover:bg-white/10"
+            <button
+              type="button"
+              onClick={() => oppnaKundflode('veta-mer', 'hero')}
+              className="flex items-center justify-center h-12 lg:h-[52px] sm:px-7 rounded-lg border-2 border-white/80 text-white text-[16px] font-semibold transition-colors duration-200 hover:bg-white/10"
             >
-              Se vad som ingår
-            </a>
+              Jag vill veta mer
+            </button>
           </div>
         </div>
 
@@ -896,13 +768,15 @@ export default function Home() {
                 ))}
               </div>
 
-              <Link
-                href="/boka-mote"
+              {/* Frågor tas på mejl, inte möte (Erik 2026-12-19): formuläret
+                  längre ner svarar direkt i mejlet. */}
+              <a
+                href="#kontakta-oss"
                 className="inline-flex items-center gap-2 text-sm font-semibold underline underline-offset-4 decoration-1 hover:decoration-2"
                 style={{ color: BLUE }}
               >
-                Har du frågor? Boka ett gratis möte
-              </Link>
+                Har du frågor? Ställ dem här
+              </a>
             </div>
 
             {/* Right: pricing card — matchar stilen på /skaffa.
@@ -1024,13 +898,15 @@ export default function Home() {
                       ))}
                     </ul>
 
-                    <Link
-                      href={`/kvalificera?plan=${billing}`}
+                    {/* Samma Bli kund-popup som heron och den fasta knappen. */}
+                    <button
+                      type="button"
+                      onClick={() => oppnaKundflode('bli-kund', 'pris')}
                       className="block w-full text-center font-bold py-4 rounded-xl transition-colors duration-200 text-[15px] bg-white hover:bg-[#eaf2f8]"
                       style={{ color: NAV_BG }}
                     >
-                      Kom igång
-                    </Link>
+                      Bli kund
+                    </button>
 
                     <p className="text-center text-xs text-white/60 mt-4">
                       {billing === 'yearly' ? 'Ingen betalning idag • Faktura efter färdigställt bokslut' : 'Ingen bindningstid • Avsluta när du vill'}
@@ -1131,7 +1007,7 @@ export default function Home() {
 
       {/* Fast knapp på mobil: sidan är ett dussin skärmar lång och hero:ns
           knapp är borta efter första scrollen. */}
-      {!popupOpen && (
+      {(
         <div
           className={`sm:hidden fixed inset-x-0 bottom-0 z-[90] px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] bg-white/95 backdrop-blur border-t border-slate-200 transition-transform duration-300 ${
             showStickyCta ? 'translate-y-0' : 'translate-y-full'
@@ -1140,55 +1016,13 @@ export default function Home() {
         >
           <button
             type="button"
-            onClick={openStartPopup}
+            onClick={() => oppnaKundflode('bli-kund', 'fast-knapp')}
             tabIndex={showStickyCta ? 0 : -1}
             className="w-full h-12 rounded-lg text-[16px] font-bold"
             style={{ backgroundColor: NAV_BG, color: '#ffffff' }}
           >
-            Kom igång – 399 kr/mån
+            Bli kund – 399 kr/mån
           </button>
-        </div>
-      )}
-
-      {/* ══════════════════════════════════════════
-          BREV-, FACEBOOK- & ORGANISK POPUP — samma flöde (AdFunnel) för besökare
-          från utskicksbrevets QR-kod (?ref=brev-*), Facebook-annonsen (?ref=fb-*)
-          och de som bara skriver in enklabokslut.se utan någon ref alls.
-          Bara "source" skiljer dem åt: pillens text/ikon säger brev eller annons,
-          och syns inte alls för organiska besökare. Hela kvalificeringen bor i
-          AdFunnel; besökaren skickas aldrig vidare till en egen sida.
-      ══════════════════════════════════════════ */}
-      {(showBrevPopup || showFbPopup || showOrganicPopup || showHeroPopup) && (
-        <div
-          className="fixed inset-0 z-[110] flex items-center justify-center p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-label="Erbjudande från Enkla Bokslut"
-        >
-          {/* Overlayen fångar klicken utan att stänga: ett tryck bredvid
-              popupen på mobil träffade lätt fel och sidan bakom kom fram.
-              Krysset uppe i hörnet är vägen ut. */}
-          <div className="absolute inset-0 bg-[#061a2e]/65 backdrop-blur-sm animate-[fadeIn_0.2s_ease-out]" />
-
-          <div className="relative w-full sm:max-w-lg max-h-[90vh] overflow-y-auto animate-[popIn_0.28s_cubic-bezier(0.16,1,0.3,1)]">
-            {showHeroPopup ? (
-              <AdFunnel refCode={null} onClose={dismissHeroPopup} source="organic" skipHook visitId={popupVisitId} />
-            ) : showBrevPopup ? (
-              <AdFunnel refCode={brevRef} onClose={dismissBrevPopup} source="brev" visitId={popupVisitId} />
-            ) : showFbPopup ? (
-              <AdFunnel refCode={fbRef} onClose={dismissFbPopup} source="annons" visitId={popupVisitId} />
-            ) : (
-              <AdFunnel refCode={null} onClose={dismissOrganicPopup} source="organic" visitId={popupVisitId} />
-            )}
-          </div>
-
-          <style jsx>{`
-            @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
-            @keyframes popIn {
-              from { opacity: 0; transform: translateY(24px) scale(0.98); }
-              to { opacity: 1; transform: translateY(0) scale(1); }
-            }
-          `}</style>
         </div>
       )}
 

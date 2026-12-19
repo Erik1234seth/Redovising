@@ -204,15 +204,15 @@ export default function SaFungerarDetPage() {
               Det är allt. Du behöver inte kunna bokföring.
             </p>
             <div className="mt-5 w-full sm:w-auto flex flex-row gap-3">
-              <Link href="/kvalificera" className={`${PRIMAR} text-white hover:opacity-90`} style={{ backgroundColor: NAV_BG }}>
+              <Link href="/?start=bli-kund&k=sa-fungerar-det" className={`${PRIMAR} text-white hover:opacity-90`} style={{ backgroundColor: NAV_BG }}>
                 Kom igång
               </Link>
               <Link
-                href="/boka-mote"
+                href="/#kontakta-oss"
                 className="flex-1 sm:flex-none flex items-center justify-center h-12 lg:h-[52px] px-3 sm:px-7 rounded-lg border-2 text-[15px] sm:text-[16px] font-semibold whitespace-nowrap bg-white transition-colors duration-200 hover:bg-slate-50"
                 style={{ borderColor: NAV_BG, color: NAV_BG }}
               >
-                Boka gratis möte
+                Ställ en fråga
               </Link>
             </div>
           </div>
@@ -314,18 +314,18 @@ export default function SaFungerarDetPage() {
                 Lämna över bokföringen till oss
               </h2>
               <p className="mt-4 text-[17px] leading-relaxed text-white/85 max-w-[34rem]">
-                Svara på några frågor om din firma, eller boka ett gratis möte först. Ingen bindningstid.
+                Svara på några frågor om din firma, eller ställ en fråga först så får du svaret på mejlen. Ingen bindningstid.
               </p>
             </div>
             <div className="mt-8 lg:mt-0 lg:flex-shrink-0 flex flex-row gap-3">
-              <Link href="/kvalificera" className={`${PRIMAR} hover:bg-[#8db6f5]`} style={{ backgroundColor: ACCENT, color: NAV_BG }}>
+              <Link href="/?start=bli-kund&k=sa-fungerar-det" className={`${PRIMAR} hover:bg-[#8db6f5]`} style={{ backgroundColor: ACCENT, color: NAV_BG }}>
                 Kom igång
               </Link>
               <Link
-                href="/boka-mote"
+                href="/#kontakta-oss"
                 className="flex-1 sm:flex-none flex items-center justify-center h-12 lg:h-[52px] px-3 sm:px-7 rounded-lg border-2 border-white/80 text-white text-[15px] sm:text-[16px] font-semibold whitespace-nowrap transition-colors duration-200 hover:bg-white/10"
               >
-                Boka gratis möte
+                Ställ en fråga
               </Link>
             </div>
           </div>

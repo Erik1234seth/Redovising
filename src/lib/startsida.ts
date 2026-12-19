@@ -294,14 +294,14 @@ export async function arsoversikt(supabase: SupabaseClient, userId: string, idag
 // ---------- Checklistan ----------
 
 export interface Checkpunkt {
-  id: 'bank' | 'ombud' | 'underlag' | 'kassa';
+  id: 'foretag' | 'bank' | 'ombud' | 'underlag' | 'kassa';
   klar: boolean;
   valfri?: boolean;
 }
 
 export async function checklista(supabase: SupabaseClient, userId: string): Promise<Checkpunkt[]> {
   const [profil, bank, underlag, zettle, shopify, woo] = await Promise.all([
-    supabase.from('profiles').select('ombud_klart_at').eq('id', userId).maybeSingle(),
+    supabase.from('profiles').select('ombud_klart_at, company_name, org_nr').eq('id', userId).maybeSingle(),
     supabase.from('bank_kopplingar').select('session_id', { count: 'exact', head: true }).eq('user_id', userId),
     supabase.from('bokforing_underlag').select('id', { count: 'exact', head: true }).eq('user_id', userId).or('source.is.null,source.neq.appdata'),
     supabase.from('zettle_kopplingar').select('user_id', { count: 'exact', head: true }).eq('user_id', userId),
@@ -310,6 +310,9 @@ export async function checklista(supabase: SupabaseClient, userId: string): Prom
   ]);
   const p = profil.data;
   return [
+    // Bli kund-popupen (2026-12-19) frågar inte efter företagsuppgifterna,
+    // så de blir första punkten här.
+    { id: 'foretag', klar: !!p?.company_name && !!p?.org_nr },
     { id: 'bank', klar: (bank.count ?? 0) > 0 },
     { id: 'ombud', klar: !!p?.ombud_klart_at },
     { id: 'underlag', klar: (underlag.count ?? 0) > 0 },

@@ -165,7 +165,7 @@ function Priskort({ endastAr }: { endastAr: boolean }) {
         </div>
 
         <Link
-          href={endastAr ? '/kvalificera?plan=yearly' : '/kvalificera'}
+          href="/?start=bli-kund&k=priser"
           className="block w-full text-center font-bold py-4 rounded-xl transition-colors duration-200 text-[15px] bg-white hover:bg-[#eaf2f8]"
           style={{ color: NAV_BG }}
         >
@@ -245,17 +245,17 @@ export default function PriserPage() {
           </ul>
           <div className="flex flex-row gap-3 mt-8 lg:mt-9">
             <Link
-              href="/kvalificera"
+              href="/?start=bli-kund&k=priser"
               className="flex-1 sm:flex-none flex items-center justify-center h-12 lg:h-[52px] sm:px-8 rounded-lg text-[16px] font-bold transition-colors duration-200 hover:bg-[#8db6f5]"
               style={{ backgroundColor: ACCENT, color: NAV_BG }}
             >
               Kom igång
             </Link>
             <Link
-              href="/boka-mote"
+              href="/#kontakta-oss"
               className="flex-1 sm:flex-none flex items-center justify-center h-12 lg:h-[52px] px-3 sm:px-7 rounded-lg border-2 border-white/80 text-white text-[16px] font-semibold whitespace-nowrap transition-colors duration-200 hover:bg-white/10"
             >
-              Boka gratis möte
+              Ställ en fråga
             </Link>
           </div>
         </div>
@@ -379,7 +379,7 @@ export default function PriserPage() {
                 ))}
               </ul>
               <Link
-                href="/kvalificera"
+                href="/?start=bli-kund&k=priser"
                 className="mt-8 inline-flex items-center justify-center h-12 px-7 rounded-lg font-bold text-white transition-colors duration-200 hover:bg-[#123250]"
                 style={{ backgroundColor: NAV_BG }}
               >
@@ -401,9 +401,10 @@ export default function PriserPage() {
               </ul>
               <p className="mt-8 text-[15px] text-slate-600">
                 Osäker på om du passar?{' '}
-                <Link href="/boka-mote" className="font-semibold underline underline-offset-4" style={{ color: BLUE }}>
-                  Boka ett gratis möte
+                <Link href="/#kontakta-oss" className="font-semibold underline underline-offset-4" style={{ color: BLUE }}>
+                  Ställ en fråga
                 </Link>
+                , så får du svaret på mejlen direkt.
               </p>
             </div>
           </div>
@@ -420,14 +421,14 @@ export default function PriserPage() {
               Frågor om priset
             </h2>
             <p className="mt-4 text-slate-600 text-base sm:text-lg leading-relaxed max-w-md">
-              Hittar du inte svaret här kan du boka ett gratis möte, så går vi igenom din firma tillsammans.
+              Hittar du inte svaret här kan du ställa din fråga, så får du svaret på mejlen direkt.
             </p>
             <Link
-              href="/boka-mote"
+              href="/#kontakta-oss"
               className="mt-6 inline-flex items-center gap-2 text-[15px] font-semibold underline underline-offset-4 decoration-1 hover:decoration-2"
               style={{ color: BLUE }}
             >
-              Boka ett gratis möte
+              Ställ en fråga
             </Link>
             <Link
               href="/prisforklaring"
@@ -452,21 +453,21 @@ export default function PriserPage() {
             Lämna bokföringen till oss
           </h2>
           <p className="mt-4 text-[17px] lg:text-[18px] leading-relaxed text-white/85 max-w-[36rem]">
-            Svara på några korta frågor så ser du direkt om Enkla Bokslut passar din firma. Vill du hellre prata först kan du boka ett gratis möte.
+            Svara på några korta frågor så ser du direkt om Enkla Bokslut passar din firma. Har du en fråga först får du svaret på mejlen direkt.
           </p>
           <div className="flex flex-row gap-3 mt-8 lg:mt-9 max-w-md sm:max-w-none">
             <Link
-              href="/kvalificera"
+              href="/?start=bli-kund&k=priser"
               className="flex-1 sm:flex-none flex items-center justify-center h-12 lg:h-[52px] sm:px-8 rounded-lg text-[16px] font-bold transition-colors duration-200 hover:bg-[#8db6f5]"
               style={{ backgroundColor: ACCENT, color: NAV_BG }}
             >
               Kom igång
             </Link>
             <Link
-              href="/boka-mote"
+              href="/#kontakta-oss"
               className="flex-1 sm:flex-none flex items-center justify-center h-12 lg:h-[52px] px-3 sm:px-7 rounded-lg border-2 border-white/80 text-white text-[16px] font-semibold whitespace-nowrap transition-colors duration-200 hover:bg-white/10"
             >
-              Boka gratis möte
+              Ställ en fråga
             </Link>
           </div>
           <p className="mt-6 text-[14px] text-white/55">

@@ -81,7 +81,9 @@ export async function POST(request: NextRequest) {
     const hasAnswers = !!answers && Object.keys(answers).length > 0;
     const sourceWord =
       typeof ref === 'string' && ref.toLowerCase().startsWith('brev-') ? 'brev' :
-      ref === 'hemsida-kontakt' ? 'hemsidan' : 'annons';
+      ref === 'hemsida-kontakt' ? 'hemsidan' :
+      ref === 'kontaktsida' ? 'kontaktsidan' :
+      typeof ref === 'string' && ref.startsWith('veta-mer') ? 'Jag vill veta mer' : 'annons';
     const contactMethodLabel =
       hasMeeting ? `Bokat möte – ${formattedMeeting}` :
       contactMethod === 'phone' ? 'Ring mig' :
@@ -210,11 +212,22 @@ export async function POST(request: NextRequest) {
       const booking = meetingConfirmationEmail({ name, phone, date: meetingDate, time: meetingTime });
       await sendViaGmail({ to: email, subject: booking.subject, html: booking.html, kind: 'motebokning' });
     } else if (await isCustomer(supabase, email)) {
+      // Kunder som skriver en fråga (oftast via /kontakt) får ett kvitto på att
+      // den kommit fram. Själva frågan når oss i notisen ovan, med svara-till
+      // satt till kunden — samma väg som kontaktsidans gamla formulär.
+      const hej = `<p>Hej${fullName ? ' ' + escapeHtml(fullName.split(/\s+/)[0]) : ''},</p>`;
+      const fraga = typeof notes === 'string' ? notes.trim() : '';
       await sendViaGmail({
         to: email,
-        subject: 'Du har redan ett konto hos oss',
+        subject: fraga ? 'Vi har fått din fråga' : 'Du har redan ett konto hos oss',
         kind: 'lead_bekraftelse',
-        html: `<p>Hej${fullName ? ' ' + escapeHtml(fullName.split(/\s+/)[0]) : ''},</p>
+        html: fraga
+          ? `${hej}
+<p>Tack för ditt meddelande, det har kommit fram till oss:</p>
+<blockquote style="margin:0 0 14px 0; padding-left:12px; border-left:3px solid #9cc9ec; color:#475569;">${escapeHtml(fraga).replace(/\n/g, '<br>')}</blockquote>
+<p>Vill du lägga till något är det bara att svara på det här mejlet. Du loggar in på <a href="https://app.enklabokslut.se">app.enklabokslut.se</a>.</p>
+${SIGNATURE_HTML}`
+          : `${hej}
 <p>Du har redan ett konto hos EnklaBokslut med den här mejladressen. Du loggar in på <a href="https://app.enklabokslut.se">app.enklabokslut.se</a>.</p>
 <p>Har du en fråga är det bara att svara på det här mejlet.</p>
 ${SIGNATURE_HTML}`,

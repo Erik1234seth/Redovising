@@ -218,7 +218,7 @@ export function GuideAvslut({ rubrik, fler }: { rubrik: string; fler: GuideLank[
               </p>
               <div className="mt-auto pt-6">
                 <Link
-                  href="/kvalificera"
+                  href="/?start=bli-kund&k=guide"
                   className="flex items-center justify-center h-12 rounded-lg text-[16px] font-bold transition-colors duration-200 hover:bg-[#8db6f5]"
                   style={{ backgroundColor: ACCENT, color: NAV_BG }}
                 >

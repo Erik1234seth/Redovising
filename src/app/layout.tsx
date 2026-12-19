@@ -5,6 +5,7 @@ import Navigation from "@/components/Navigation";
 import Footer from "@/components/Footer";
 import { AuthProvider } from "@/contexts/AuthContext";
 import CookieConsent from "@/components/CookieConsent";
+import KundFlode from "@/components/KundFlode";
 import { headers } from "next/headers";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
@@ -154,6 +155,8 @@ export default async function RootLayout({
           </main>
           {!bare && <Footer />}
           {!bare && <CookieConsent />}
+          {/* Bli kund / Jag vill veta mer — öppnas av knappar på alla sidor */}
+          {!bare && <KundFlode />}
         </AuthProvider>
       </body>
     </html>

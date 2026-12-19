@@ -28,6 +28,18 @@ function SignupForm() {
   const mainSiteUrl = useMainSiteUrl();
   const redirectUrl = searchParams.get('redirect') || '/';
 
+  // Nya kunder registrerar sig i Bli kund-popupen på startsidan sedan
+  // 2026-12-19. Gamla länkar hit (mejl som redan gått ut) skickas dit, med
+  // mejladressen i #-delen. Bara länken med tidigare pris (?p=) stannar här,
+  // eftersom priset sparas via /betalning.
+  useEffect(() => {
+    if (searchParams.get('p')) return;
+    const { hostname, port, protocol, hash } = window.location;
+    const lokal = hostname === 'localhost' || hostname.endsWith('.localhost');
+    const start = lokal ? `${protocol}//localhost${port ? `:${port}` : ''}/` : 'https://www.enklabokslut.se/';
+    window.location.replace(`${start}?start=bli-kund&k=gammal-lank${hash}`);
+  }, [searchParams]);
+
   // Namn och mejl som besökaren redan skrivit, i popupen eller i mejlet med
   // länken. De ligger i #-delen (se signupUrl.ts) och fylls bara i tomma fält.
   useEffect(() => {

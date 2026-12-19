@@ -92,7 +92,7 @@ export default function OmOssPage() {
           </p>
           <div className="w-full sm:w-auto flex flex-row gap-3 mt-8 lg:mt-10">
             <Link
-              href="/kvalificera"
+              href="/?start=bli-kund&k=om-oss"
               className="flex-1 sm:flex-none flex items-center justify-center h-12 lg:h-[52px] sm:px-8 rounded-lg text-[16px] font-bold transition-colors duration-200 hover:bg-[#8db6f5]"
               style={{ backgroundColor: ACCENT, color: NAV_BG }}
             >
@@ -267,7 +267,7 @@ export default function OmOssPage() {
                 ))}
               </ul>
               <Link
-                href="/kvalificera"
+                href="/?start=bli-kund&k=om-oss"
                 className="mt-8 inline-flex items-center justify-center h-12 px-7 rounded-lg font-bold text-white transition-colors duration-200 hover:bg-[#123250]"
                 style={{ backgroundColor: NAV_BG }}
               >

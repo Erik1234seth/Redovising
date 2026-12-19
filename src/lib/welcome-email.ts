@@ -84,6 +84,7 @@ export async function sendWelcomeEmails(params: {
             <p style="margin:0 0 8px;font-size:24px;font-weight:700;color:#173b57;">Välkommen${firstName ? ', ' + firstName : ''}!</p>
             <p style="margin:0 0 16px;font-size:16px;color:#5a6a7a;line-height:1.6;">Tack för att du valt Enkla Bokslut — kul att du hoppade ombord!</p>
             <p style="margin:0 0 16px;font-size:15px;color:#5a6a7a;line-height:1.7;">Nu är allt uppsatt och klart — du behöver inte göra något mer för att komma igång.</p>
+            <p style="margin:0 0 16px;font-size:15px;color:#5a6a7a;line-height:1.7;">Du loggar in på <a href="https://app.enklabokslut.se" style="color:#2a72b5;">app.enklabokslut.se</a> med din mejladress och ditt lösenord. Där fyller du också i företagsnamn och organisationsnummer.</p>
             <p style="margin:0 0 24px;font-size:15px;color:#5a6a7a;line-height:1.7;">Härifrån är det enkelt: mejla in dina underlag löpande, så tar vi hand om resten. Underlagen kan bestå av till exempel text, foton, kontoutdrag, pdf-filer eller excelfiler. Huvudsaken är att vi får de uppgifter vi behöver för att kunna kontera dem på ett säkert sätt.</p>
             <table width="100%" cellpadding="0" cellspacing="0" style="background-color:#fdf3f3;border-radius:8px;border:1px solid #f5d7d9;margin-bottom:24px;">
               <tr><td style="padding:20px;text-align:center;">

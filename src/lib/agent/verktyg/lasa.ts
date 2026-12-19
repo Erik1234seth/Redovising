@@ -99,7 +99,7 @@ export async function kund(supabase: SupabaseClient, person: unknown) {
     ut.leads = leads ?? [];
     // Hade personen kontakt före prishöjningen gäller det tidigare priset, med en egen länk
     const prisRegel = p.emails.length ? await tidigarePrisRegel(supabase, p.emails) : '';
-    ut.registreringslank = prisRegel ? TIDIGARE_PRIS_LANK : 'https://www.enklabokslut.se/auth/signup';
+    ut.registreringslank = prisRegel ? TIDIGARE_PRIS_LANK : 'https://www.enklabokslut.se/?start=bli-kund&k=ai-mejl';
     if (prisRegel) ut.tidigare_pris = prisRegel.replace(/^- /, '');
     return ut;
   }

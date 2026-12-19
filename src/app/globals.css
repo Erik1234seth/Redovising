@@ -102,3 +102,10 @@ html {
   }
 }
 
+/* Startsidans fasta "Kom igång"-knapp på mobil (sm:hidden i page.tsx) täcker
+   annars sidfotens sista rad. */
+@media (max-width: 639px) {
+  body.har-fast-knapp {
+    padding-bottom: 76px;
+  }
+}

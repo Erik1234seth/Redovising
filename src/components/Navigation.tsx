@@ -6,6 +6,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useState, useEffect } from 'react';
 import { trackEvent, slugify } from '@/lib/track';
 import { Wordmark, BRAND } from '@/components/Logo';
+import { KUNDFLODE_EVENT } from '@/lib/kundflode';
 
 const navLinks = [
   { href: '/#tjansten', label: 'Tjänsten' },
@@ -20,6 +21,12 @@ export default function Navigation() {
   const pathname = usePathname();
   const { user, loading } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
+  // Bli kund-popupen öppnas ovanpå sidan; mobilmenyn ska inte ligga kvar öppen bakom.
+  useEffect(() => {
+    const stang = () => setMobileOpen(false);
+    window.addEventListener(KUNDFLODE_EVENT, stang);
+    return () => window.removeEventListener(KUNDFLODE_EVENT, stang);
+  }, []);
 
   const matchNavHref = () => {
     const current = pathname + (typeof window !== 'undefined' ? window.location.hash : '');
@@ -95,12 +102,12 @@ export default function Navigation() {
               </Link>
             )}
             <Link
-              href="/kvalificera"
-              onClick={() => trackNavClick('Kom igång', 'desktop')}
+              href="/?start=bli-kund&k=meny"
+              onClick={() => trackNavClick('Bli kund', 'desktop')}
               className="flex items-center justify-center h-10 px-5 rounded-full text-[15px] font-bold transition-colors duration-200 hover:bg-[#8db6f5]"
               style={{ backgroundColor: BRAND.accent, color: NAV_BG }}
             >
-              Kom igång
+              Bli kund
             </Link>
           </div>
 
@@ -154,12 +161,12 @@ export default function Navigation() {
               </Link>
             )}
             <Link
-              href="/kvalificera"
-              onClick={() => { trackNavClick('Kom igång', 'mobil'); setMobileOpen(false); }}
+              href="/?start=bli-kund&k=meny"
+              onClick={() => { trackNavClick('Bli kund', 'mobil'); setMobileOpen(false); }}
               className="block px-4 py-3 text-[16px] font-bold rounded-full text-center"
               style={{ backgroundColor: BRAND.accent, color: NAV_BG }}
             >
-              Kom igång
+              Bli kund
             </Link>
           </div>
         </div>

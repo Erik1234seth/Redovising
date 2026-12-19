@@ -179,7 +179,7 @@ export default function PrisforklaringPage() {
             Många byråer är byggda för aktiebolag och tar betalt därefter – även när kunden har en enskild firma. Vi är byggda för enskilda firmor från början. Därför räcker {MANAD} kr i månaden.
           </p>
           <div className="flex flex-row gap-3 mt-8 lg:mt-9">
-            <Link href="/kvalificera" className={PRIMAR} style={{ backgroundColor: ACCENT, color: NAV_BG }}>
+            <Link href="/?start=bli-kund&k=prisforklaring" className={PRIMAR} style={{ backgroundColor: ACCENT, color: NAV_BG }}>
               Kom igång
             </Link>
             <Link href="/priser" className={SEKUNDAR}>
@@ -397,9 +397,10 @@ export default function PrisforklaringPage() {
             </p>
             <p className="mt-6 text-[15px] text-slate-600">
               Osäker på om du passar?{' '}
-              <Link href="/boka-mote" className="font-semibold underline underline-offset-4" style={{ color: BLUE }}>
-                Boka ett gratis möte
+              <Link href="/#kontakta-oss" className="font-semibold underline underline-offset-4" style={{ color: BLUE }}>
+                Ställ en fråga
               </Link>
+              , så får du svaret på mejlen direkt.
             </p>
           </div>
           <ul className="rounded-2xl p-7 sm:p-9 space-y-4" style={{ backgroundColor: SKY_SURFACE }}>
@@ -439,11 +440,11 @@ export default function PrisforklaringPage() {
               </p>
             </div>
             <div className="flex flex-row gap-3 mt-8 lg:mt-0 lg:flex-shrink-0">
-              <Link href="/kvalificera" className={PRIMAR} style={{ backgroundColor: ACCENT, color: NAV_BG }}>
+              <Link href="/?start=bli-kund&k=prisforklaring" className={PRIMAR} style={{ backgroundColor: ACCENT, color: NAV_BG }}>
                 Kom igång
               </Link>
-              <Link href="/boka-mote" className={SEKUNDAR}>
-                Boka gratis möte
+              <Link href="/#kontakta-oss" className={SEKUNDAR}>
+                Ställ en fråga
               </Link>
             </div>
           </div>

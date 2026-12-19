@@ -110,7 +110,7 @@ export async function handleUnknownUser(params: {
   // till registreringen.
   // Hade vi kontakt före prishöjningen får de länken med det tidigare priset.
   const prisRegel = await tidigarePrisRegel(supabase, [senderEmail]);
-  const registrationLink = prisRegel ? TIDIGARE_PRIS_LANK : 'https://www.enklabokslut.se/auth/signup';
+  const registrationLink = prisRegel ? TIDIGARE_PRIS_LANK : 'https://www.enklabokslut.se/?start=bli-kund&k=ai-mejl';
 
   let reply: InitialReply;
   try {

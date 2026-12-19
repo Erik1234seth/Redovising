@@ -126,17 +126,17 @@ function Knappar({ className = '' }: { className?: string }) {
   return (
     <div className={`flex flex-row gap-3 ${className}`}>
       <Link
-        href="/kvalificera"
+        href="/?start=bli-kund&k=sa-skickar-du-in"
         className="flex-1 sm:flex-none flex items-center justify-center h-12 lg:h-[52px] sm:px-8 rounded-lg text-[16px] font-bold transition-colors duration-200 hover:bg-[#8db6f5]"
         style={{ backgroundColor: ACCENT, color: NAV_BG }}
       >
         Kom igång
       </Link>
       <Link
-        href="/boka-mote"
+        href="/#kontakta-oss"
         className="flex-1 sm:flex-none flex items-center justify-center h-12 lg:h-[52px] px-3 sm:px-7 rounded-lg border-2 border-white/80 text-white text-[15px] sm:text-[16px] font-semibold whitespace-nowrap transition-colors duration-200 hover:bg-white/10"
       >
-        Boka gratis möte
+        Ställ en fråga
       </Link>
     </div>
   );
@@ -342,7 +342,7 @@ export default function SaSkickarDuInPage() {
                 Du skickar underlagen. Vi sköter resten.
               </h2>
               <p className="mt-4 text-[17px] leading-relaxed text-white/85 max-w-[34rem]">
-                Börja med några frågor om din firma, eller boka ett gratis möte om du vill prata med oss först. Ingen bindningstid.
+                Börja med några frågor om din firma, eller ställ en fråga först så får du svaret på mejlen. Ingen bindningstid.
               </p>
             </div>
             <Knappar className="mt-8 lg:mt-0 lg:flex-shrink-0" />

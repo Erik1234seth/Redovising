@@ -55,7 +55,7 @@ export default function Footer() {
               {[
                 { href: '/priser', label: 'Priser' },
                 { href: '/sa-fungerar-det', label: 'Så fungerar det' },
-                { href: '/kvalificera', label: 'Skapa konto' },
+                { href: '/?start=bli-kund&k=sidfot', label: 'Bli kund' },
                 { href: '/kontakt', label: 'Kontakt' },
               ].map(({ href, label }) => (
                 <li key={href}>

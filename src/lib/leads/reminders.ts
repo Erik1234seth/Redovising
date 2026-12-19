@@ -170,6 +170,20 @@ export async function runLeadReminders(
       supabase.from('email_log').select('to_email, kind').in('kind', stegKinds)),
   ]);
 
+  // Bli kund-popupen (2026-12-19) sparar mejladressen i första steget utan att
+  // skicka något. Den som stannar där får samma uppföljning, räknat från när
+  // adressen lämnades; länken i utskicken öppnar popupen med adressen ifylld.
+  // Den som blir kund har en profiles-rad och sorteras bort som "har svarat".
+  const bliKund = await allRows<{ email: string; created_at: string }>(() =>
+    supabase
+      .from('contact_requests')
+      .select('email, created_at')
+      .eq('contact_method', 'bli-kund')
+      .lt('created_at', cutoff)
+      .order('created_at', { ascending: true }));
+  for (const r of bliKund) welcomed.push({ to_email: r.email, created_at: r.created_at });
+  welcomed.sort((x, y) => x.created_at.localeCompare(y.created_at));
+
   const empty: ReminderRun = { candidates: 0, emailed: 0, texted: 0, failed: 0, remaining: 0 };
   if (!welcomed.length) return options.dryRun ? { ...empty, dryRun: true, recipients: [] } : empty;
 

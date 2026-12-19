@@ -2,7 +2,12 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 
 // Coarse popup stages we care about — mirrors AdFunnel's `Stage` type.
-const STAGES = ['hook', 'how', 'questions', 'choose', 'signup', 'contact', 'done', 'fail'];
+const STAGES = [
+  'hook', 'how', 'questions', 'choose', 'signup', 'contact', 'done', 'fail',
+  // Bli kund- och Jag vill veta mer-popuperna (KundFlode.tsx, 2026-12-19)
+  'bk_epost', 'bk_fragor', 'bk_uppgifter', 'bk_klar', 'bk_nej',
+  'vm_fraga', 'vm_val', 'vm_mejl', 'vm_ring', 'vm_klar', 'vm_nej',
+];
 
 // How far into the contact form a visitor got before leaving. Ordered, but the
 // client is what enforces the ordering — the server only checks membership.
