@@ -78,7 +78,7 @@ function Checklista({ punkter, onOmbud, onKopplaBank }: { punkter: Checkpunkt[];
   const mainSite = useMainSiteUrl();
   const [visaOmbud, setVisaOmbud] = useState(false);
   const TEXT: Record<Checkpunkt['id'], { titel: string; text: string; knapp: string; href?: string }> = {
-    foretag: { titel: 'Fyll i företagsuppgifterna', text: 'Företagsnamn och organisationsnummer', knapp: 'Fyll i', href: '/konto' },
+    foretag: { titel: 'Fyll i ditt organisationsnummer', text: 'För enskild firma är det ditt personnummer', knapp: 'Fyll i', href: '/konto' },
     bank: { titel: 'Koppla ditt bankkonto', text: 'Transaktionerna hämtas varje morgon, så slipper du kontoutdrag', knapp: 'Koppla' },
     ombud: { titel: 'Registrera oss som ombud hos Skatteverket', text: 'Så kan vi lämna moms och deklaration åt dig', knapp: 'Visa hur' },
     underlag: { titel: 'Skicka in ditt första underlag', text: 'Mejla kvitton och fakturor till erik@enklabokslut.se eller ladda upp dem', knapp: 'Ladda upp', href: '/underlag' },

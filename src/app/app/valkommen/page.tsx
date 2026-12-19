@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
+import { createClient } from '@/lib/supabase';
 
 import { BRAND } from '@/components/Logo';
 
@@ -12,6 +13,9 @@ export default function ValkommenPage() {
   const router = useRouter();
   const { user, profile, refreshProfile } = useAuth();
   const [slow, setSlow] = useState(false);
+  const [orgNr, setOrgNr] = useState('');
+  const [sparar, setSparar] = useState(false);
+  const [orgFel, setOrgFel] = useState<string | null>(null);
 
   const active = profile?.subscription_status === 'active' || profile?.subscription_status === 'trialing' || profile?.subscription_status === 'invoice';
 
@@ -42,14 +46,33 @@ export default function ValkommenPage() {
     );
   }
 
-  // Klart: välkomstskärmen med nästa steg (Bli kund-popupen, 2026-12-19).
-  // Inget av stegen krävs för att komma in i portalen; de står här så att
-  // kunden vet vad som är kvar att göra.
-  const steg = [
-    { titel: 'Fyll i företagsuppgifterna', text: 'Företagsnamn och organisationsnummer.', href: '/konto', extern: false },
-    { titel: 'Anmäl oss som ombud', text: 'Så kan vi lämna in deklarationerna åt dig.', href: 'https://www.enklabokslut.se/ombud', extern: true },
-    { titel: 'Skicka in dina underlag', text: 'Mejla kvitton och fakturor till erik@enklabokslut.se.', href: '/skicka-in/underlag', extern: false },
-  ];
+  // Klart: välkomstskärmen (Bli kund-popupen, 2026-12-19). Det enda kunden
+  // gör här är organisationsnumret; resten (ombud, bank m.m.) står i portalens
+  // Kom igång-lista. Underlagsadressen är bara information.
+  const sparatOrgNr = profile?.org_nr ?? null;
+
+  async function sparaOrgNr(e: React.FormEvent) {
+    e.preventDefault();
+    if (!user) return;
+    // Personnummer för enskild firma: 10 siffror (12 med sekel godtas).
+    let d = orgNr.replace(/\D/g, '');
+    if (d.length === 12) d = d.slice(2);
+    if (d.length !== 10) { setOrgFel('Skriv tio siffror, till exempel 800101-1234.'); return; }
+    setOrgFel(null);
+    setSparar(true);
+    const supabase = createClient();
+    const { error } = await supabase
+      .from('profiles')
+      .update({
+        org_nr: `${d.slice(0, 6)}-${d.slice(6)}`,
+        ...(profile?.momsnr ? {} : { momsnr: `SE${d}01` }),
+      })
+      .eq('id', user.id);
+    setSparar(false);
+    if (error) { setOrgFel('Det gick inte att spara. Försök igen.'); return; }
+    await refreshProfile();
+  }
+
   return (
     <div className="fixed inset-0 z-50 bg-slate-50 overflow-y-auto">
       <div className="w-full max-w-md mx-auto px-5 pt-12 pb-10">
@@ -65,30 +88,61 @@ export default function ValkommenPage() {
           Ditt konto är klart. Du betalar 4 788 kr för 2026 först när bokslut och deklaration är klara.
         </p>
 
-        <h2 className="text-lg font-bold mb-3" style={{ color: NAV_BG }}>Nästa steg</h2>
-        <ol className="space-y-2.5 mb-8">
-          {steg.map((s, i) => (
-            <li key={s.titel}>
-              <a
-                href={s.href}
-                {...(s.extern ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
-                onClick={s.extern ? undefined : (e) => { e.preventDefault(); router.push(s.href); }}
-                className="flex items-center gap-3.5 bg-white border border-slate-200 rounded-xl px-4 py-3.5 hover:border-slate-300 transition-colors"
-              >
-                <span className="flex-shrink-0 w-8 h-8 rounded-full flex items-center justify-center text-sm font-bold" style={{ backgroundColor: BRAND.skySurface, color: BRAND.blue }}>
-                  {i + 1}
-                </span>
-                <span className="flex-1 min-w-0">
-                  <span className="block font-semibold text-[15px]" style={{ color: NAV_BG }}>{s.titel}</span>
-                  <span className="block text-sm text-slate-500 leading-snug">{s.text}</span>
-                </span>
-                <svg className="w-5 h-5 flex-shrink-0 text-slate-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2} aria-hidden="true">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+        {/* Organisationsnumret: det enda som behövs innan vi kan börja. */}
+        <div className="bg-white border border-slate-200 rounded-xl p-4 mb-4">
+          {sparatOrgNr ? (
+            <div className="flex items-center gap-3">
+              <span className="flex-shrink-0 w-8 h-8 rounded-full flex items-center justify-center" style={{ backgroundColor: BRAND.mintSurface }}>
+                <svg className="w-4 h-4" fill="none" stroke={BRAND.green} viewBox="0 0 24 24" aria-hidden="true">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
                 </svg>
-              </a>
-            </li>
-          ))}
-        </ol>
+              </span>
+              <span>
+                <span className="block font-semibold text-[15px]" style={{ color: NAV_BG }}>Organisationsnummer sparat</span>
+                <span className="block text-sm text-slate-500">{sparatOrgNr}</span>
+              </span>
+            </div>
+          ) : (
+            <form onSubmit={sparaOrgNr}>
+              <label htmlFor="v-orgnr" className="block font-semibold text-[15px] mb-0.5" style={{ color: NAV_BG }}>
+                Ditt organisationsnummer
+              </label>
+              <p className="text-sm text-slate-500 mb-3">För enskild firma är det ditt personnummer.</p>
+              <div className="flex gap-2">
+                <input
+                  id="v-orgnr"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="off"
+                  placeholder="ÅÅMMDD-XXXX"
+                  value={orgNr}
+                  onChange={(e) => setOrgNr(e.target.value)}
+                  className="flex-1 min-w-0 h-12 px-3.5 rounded-lg border border-slate-300 text-base focus:outline-none focus:border-[#2a72b5] focus:ring-2 focus:ring-[#9cc9ec]"
+                />
+                <button
+                  type="submit"
+                  disabled={sparar}
+                  className="h-12 px-5 rounded-lg font-bold text-white disabled:opacity-60"
+                  style={{ backgroundColor: BRAND.blue }}
+                >
+                  {sparar ? 'Sparar…' : 'Spara'}
+                </button>
+              </div>
+              {orgFel && <p className="text-sm mt-2" style={{ color: '#b42318' }}>{orgFel}</p>}
+            </form>
+          )}
+        </div>
+
+        {/* Bara information: så skickar kunden in underlag framöver. */}
+        <div className="flex gap-3 rounded-xl px-4 py-3.5 mb-8" style={{ backgroundColor: BRAND.skySurface }}>
+          <svg className="w-5 h-5 flex-shrink-0 mt-0.5" fill="none" stroke={BRAND.blue} viewBox="0 0 24 24" strokeWidth={1.8} aria-hidden="true">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M3 7l9 6 9-6M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z" />
+          </svg>
+          <p className="text-sm leading-relaxed" style={{ color: NAV_BG }}>
+            <span className="font-semibold">Så skickar du underlag:</span> mejla kvitton och fakturor till{' '}
+            <span className="font-semibold">erik@enklabokslut.se</span> när du har dem. Du behöver inte göra det nu.
+          </p>
+        </div>
 
         <button
           onClick={() => router.replace('/')}

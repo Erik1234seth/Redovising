@@ -312,7 +312,7 @@ export async function checklista(supabase: SupabaseClient, userId: string): Prom
   return [
     // Bli kund-popupen (2026-12-19) frågar inte efter företagsuppgifterna,
     // så de blir första punkten här.
-    { id: 'foretag', klar: !!p?.company_name && !!p?.org_nr },
+    { id: 'foretag', klar: !!p?.org_nr },
     { id: 'bank', klar: (bank.count ?? 0) > 0 },
     { id: 'ombud', klar: !!p?.ombud_klart_at },
     { id: 'underlag', klar: (underlag.count ?? 0) > 0 },
