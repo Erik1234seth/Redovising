@@ -3,7 +3,6 @@
 import { useState, useEffect } from 'react';
 import Image from 'next/image';
 import { packages } from '@/data/packages';
-import { useAuth } from '@/contexts/AuthContext';
 import { oppnaKundflode } from '@/lib/kundflode';
 import { BRAND } from '@/components/Logo';
 import { BildSektion, Svang } from '@/components/BildSektion';
@@ -40,31 +39,6 @@ const yearlyFeatures = [
   'Allt klart med en enda betalning',
 ];
 
-interface Countdown { days: number; hours: number; minutes: number; seconds: number; }
-
-function useFakeCountdown(): Countdown | null {
-  const [value, setValue] = useState<Countdown | null>(null);
-  useEffect(() => {
-    // Deadline = end of day, 7 days from now (23:59:59)
-    const deadline = new Date();
-    deadline.setDate(deadline.getDate() + 7);
-    deadline.setHours(23, 59, 59, 999);
-
-    const update = () => {
-      const diff = Math.max(deadline.getTime() - Date.now(), 0);
-      setValue({
-        days: Math.floor(diff / 86400000),
-        hours: Math.floor((diff % 86400000) / 3600000),
-        minutes: Math.floor((diff % 3600000) / 60000),
-        seconds: Math.floor((diff % 60000) / 1000),
-      });
-    };
-    update();
-    const id = setInterval(update, 1000);
-    return () => clearInterval(id);
-  }, []);
-  return value;
-}
 
 
 // Svaren är vanlig text så att de också kan gå ut som FAQPage-data till
@@ -339,11 +313,9 @@ function HomeContactSection() {
 }
 
 export default function Home() {
-  const { user, loading } = useAuth();
   // Fram till och med april finns bara årsbetalning — då visas ingen växel.
   const endastAr = baraArsbetalning();
   const [billing, setBilling] = useState<'monthly' | 'yearly'>(endastAr ? 'yearly' : 'monthly');
-  const fakeCountdown = useFakeCountdown();
 
   // Meta Pixel: landningssidan räknas som en produktvisning för årspaketet.
   // Bas-pixeln (init + PageView) laddas statiskt i layout.tsx.
@@ -388,26 +360,6 @@ export default function Home() {
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
-
-  useEffect(() => {
-    if (!loading && !user) {
-      const hasSeenPopup = sessionStorage.getItem('hasSeenInfoPopup');
-      if (!hasSeenPopup) {
-        let variant = sessionStorage.getItem('popupVariant');
-        if (!variant) {
-          variant = 'no-popup';
-          sessionStorage.setItem('popupVariant', variant);
-          let sessionId = sessionStorage.getItem('analyticsSessionId');
-          if (!sessionId) { sessionId = `s_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`; sessionStorage.setItem('analyticsSessionId', sessionId); }
-          fetch('/api/analytics/track', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ step: `ab_popup_${variant}`, sessionId }),
-          }).catch(() => {});
-        }
-      }
-    }
-  }, [loading, user]);
 
   return (
     <>

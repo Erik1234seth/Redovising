@@ -13,7 +13,6 @@ declare global {
   interface Window {
     dataLayer?: unknown[];
     __gaLoaded?: boolean;
-    __popupPending?: boolean;
     fbq?: (...args: unknown[]) => void;
   }
 }
@@ -43,18 +42,7 @@ export default function CookieConsent() {
     if (stored === 'accepted') {
       loadGoogleAnalytics();
     } else if (stored !== 'declined') {
-      // Banners och popups slåss om nederkanten av skärmen. Startsidans
-      // ref-popup sätter window.__popupPending synkront i sin egen effekt
-      // innan den visas, så en deferrad koll här (nästa tick) hinner alltid
-      // se flaggan oavsett i vilken ordning komponenternas effects kör.
-      const showIfNotBlocked = () => {
-        if (window.__popupPending) {
-          window.addEventListener('popup-resolved', () => setVisible(true), { once: true });
-        } else {
-          setVisible(true);
-        }
-      };
-      setTimeout(showIfNotBlocked, 0);
+      setVisible(true);
     }
 
     // Låt en "Hantera cookies"-knapp öppna bannern igen

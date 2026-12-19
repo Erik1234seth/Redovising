@@ -1,17 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 
-// Coarse popup stages we care about — mirrors AdFunnel's `Stage` type.
+// Stegen i Bli kund- och Jag vill veta mer-popuperna (KundFlode.tsx,
+// 2026-12-19). De gamla annonspopupens steg finns kvar i databasen för
+// historiken men skickas inte längre.
 const STAGES = [
-  'hook', 'how', 'questions', 'choose', 'signup', 'contact', 'done', 'fail',
-  // Bli kund- och Jag vill veta mer-popuperna (KundFlode.tsx, 2026-12-19)
   'bk_epost', 'bk_fragor', 'bk_uppgifter', 'bk_klar', 'bk_nej',
   'vm_fraga', 'vm_val', 'vm_mejl', 'vm_ring', 'vm_klar', 'vm_nej',
 ];
-
-// How far into the contact form a visitor got before leaving. Ordered, but the
-// client is what enforces the ordering — the server only checks membership.
-const CONTACT_PROGRESS = ['opened', 'name', 'email', 'method', 'phone', 'notes'];
 
 function getSupabase() {
   return createClient(
@@ -58,7 +54,7 @@ export async function POST(request: NextRequest) {
 // and anything unrecognised is dropped rather than written.
 export async function PATCH(request: NextRequest) {
   try {
-    const { id, stage, step, contactProgress, submitAttempts, isMobile, viewportH } = await request.json();
+    const { id, stage, isMobile } = await request.json();
 
     if (!id) return NextResponse.json({ ok: true });
 
@@ -68,22 +64,8 @@ export async function PATCH(request: NextRequest) {
       update.funnel_stage = stage;
       update.funnel_stage_at = new Date().toISOString();
     }
-    if (Number.isInteger(step) && step >= 0 && step < 50) {
-      update.funnel_step = step;
-    }
-    if (typeof contactProgress === 'string' && CONTACT_PROGRESS.includes(contactProgress)) {
-      update.contact_progress = contactProgress;
-    }
-    // The client sends a running total rather than a "+1", so a retried or
-    // duplicated request can't inflate the count.
-    if (Number.isInteger(submitAttempts) && submitAttempts >= 0 && submitAttempts < 100) {
-      update.submit_attempts = submitAttempts;
-    }
     if (typeof isMobile === 'boolean') {
       update.is_mobile = isMobile;
-    }
-    if (Number.isInteger(viewportH) && viewportH > 0 && viewportH < 20000) {
-      update.viewport_h = viewportH;
     }
 
     if (Object.keys(update).length === 0) return NextResponse.json({ ok: true });
