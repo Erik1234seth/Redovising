@@ -38,7 +38,7 @@ export function Arspris({
         <span className="text-5xl sm:text-6xl font-extrabold leading-none text-white">{manad}</span>
         <div className="mb-1">
           <p className="text-base font-semibold leading-none" style={{ color: accent }}>kr/mån</p>
-          <p className="text-xs text-white/40 mt-1">exkl. moms</p>
+          <p className="text-xs text-white/60 mt-1">exkl. moms</p>
         </div>
       </div>
 

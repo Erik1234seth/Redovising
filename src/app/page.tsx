@@ -267,12 +267,13 @@ function HomeContactSection() {
           ) : (
             <form onSubmit={submit} className="space-y-4">
               {[
-                { label: 'Namn', value: name, set: setName, type: 'text', autoComplete: 'name' },
-                { label: 'E-post', value: email, set: setEmail, type: 'email', autoComplete: 'email' },
+                { id: 'kontakt-namn', label: 'Namn', value: name, set: setName, type: 'text', autoComplete: 'name' },
+                { id: 'kontakt-epost', label: 'E-post', value: email, set: setEmail, type: 'email', autoComplete: 'email' },
               ].map((f) => (
                 <div key={f.label}>
-                  <label className="block text-sm font-semibold mb-1.5 text-slate-600">{f.label}</label>
+                  <label htmlFor={f.id} className="block text-sm font-semibold mb-1.5 text-slate-600">{f.label}</label>
                   <input
+                    id={f.id}
                     type={f.type}
                     value={f.value}
                     required
@@ -285,11 +286,12 @@ function HomeContactSection() {
               ))}
 
               <div>
-                <label className="flex items-center gap-1.5 text-sm font-semibold mb-1.5 text-slate-600">
+                <label htmlFor="kontakt-telefon" className="flex items-center gap-1.5 text-sm font-semibold mb-1.5 text-slate-600">
                   Telefon
-                  <span className="font-normal text-slate-400">· Frivilligt</span>
+                  <span className="font-normal text-slate-500">· Frivilligt</span>
                 </label>
                 <input
+                  id="kontakt-telefon"
                   type="tel"
                   value={phone}
                   autoComplete="tel"
@@ -300,11 +302,12 @@ function HomeContactSection() {
               </div>
 
               <div>
-                <label className="flex items-center gap-1.5 text-sm font-semibold mb-1.5 text-slate-600">
+                <label htmlFor="kontakt-anteckningar" className="flex items-center gap-1.5 text-sm font-semibold mb-1.5 text-slate-600">
                   Anteckningar
-                  <span className="font-normal text-slate-400">· Frivilligt</span>
+                  <span className="font-normal text-slate-500">· Frivilligt</span>
                 </label>
                 <textarea
+                  id="kontakt-anteckningar"
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   rows={3}
@@ -325,7 +328,7 @@ function HomeContactSection() {
                 {sending ? 'Skickar…' : 'Skicka — så hör vi av oss'}
               </button>
 
-              <p className="text-center text-xs text-slate-400 pt-1">
+              <p className="text-center text-xs text-slate-500 pt-1">
                 Ingen betalning nu · Ingen bindningstid
               </p>
             </form>
@@ -672,7 +675,7 @@ export default function Home() {
                 <span className="text-5xl font-extrabold tracking-tight">{packages[0].price}</span>
                 <span className="text-base font-semibold">kr/mån</span>
               </p>
-              <p className="mt-2 text-sm text-slate-500">
+              <p className="mt-2 text-sm text-slate-600">
                 {endastAr
                   ? <>Exkl. moms. För 2026 finns bara årsbetalning: {packages[0].yearlyPrice.toLocaleString('sv')} kr för hela året.</>
                   : <>Exkl. moms. Eller {packages[0].yearlyPrice.toLocaleString('sv')} kr per år. Ingen bindningstid.</>}
@@ -999,7 +1002,7 @@ export default function Home() {
                       Kom igång
                     </Link>
 
-                    <p className="text-center text-xs text-white/40 mt-4">
+                    <p className="text-center text-xs text-white/60 mt-4">
                       {billing === 'yearly' ? 'Ingen betalning idag • Faktura efter färdigställt bokslut' : 'Ingen bindningstid • Avsluta när du vill'}
                     </p>
                   </div>
@@ -1109,6 +1112,7 @@ export default function Home() {
           className="fixed inset-0 z-[110] flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
+          aria-label="Erbjudande från Enkla Bokslut"
         >
           {/* Overlayen fångar klicken utan att stänga: ett tryck bredvid
               popupen på mobil träffade lätt fel och sidan bakom kom fram.

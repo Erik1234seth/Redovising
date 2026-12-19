@@ -43,7 +43,7 @@ export default function Footer() {
                 Facebook
               </a>
             </div>
-            <p className="text-white/35 text-xs mt-4">
+            <p className="text-white/60 text-xs mt-4">
               Org.nr 559555-3586
             </p>
           </div>
@@ -111,11 +111,11 @@ export default function Footer() {
 
         {/* Bottom bar */}
         <div className="border-t border-white/10 pt-8 flex flex-col sm:flex-row items-center justify-between gap-4">
-          <p className="text-white/35 text-xs">
+          <p className="text-white/60 text-xs">
             © {new Date().getFullYear()} Enkla Bokslut. Alla rättigheter förbehållna.
           </p>
           {/* Namnet står som vanlig text så att sökmotorer kopplar Erik Seth till Enkla Bokslut */}
-          <p className="text-white/35 text-xs">
+          <p className="text-white/60 text-xs">
             Enkla Bokslut är en del av Sethapp Innovation, grundat av Erik Seth
           </p>
         </div>

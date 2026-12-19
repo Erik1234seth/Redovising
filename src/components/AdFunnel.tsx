@@ -399,7 +399,7 @@ export default function AdFunnel({ refCode, onClose, source = 'annons', visitId 
       {stage === 'hook' && (
         <div className="sm:flex-1 sm:flex sm:flex-col sm:min-h-0" style={{ backgroundColor: NAV_BG }}>
           <div className="relative h-40 sm:h-48 flex-shrink-0">
-            <Image src={variant.image} alt="" fill priority className={`object-cover ${variant.imagePosition}`} />
+            <Image src={variant.image} alt="" fill priority sizes="(min-width: 640px) 512px, 100vw" className={`object-cover ${variant.imagePosition}`} />
             <svg className="absolute -bottom-px inset-x-0 w-full h-9 sm:h-11" viewBox="0 0 100 20" preserveAspectRatio="none" aria-hidden="true">
               <path d="M0 20V3C17 3 30 7 46 13.5C61 19 78 20 100 20Z" fill={NAV_BG} />
             </svg>
@@ -660,7 +660,7 @@ export default function AdFunnel({ refCode, onClose, source = 'annons', visitId 
             ))}
           </div>
 
-          <p className="text-center text-xs sm:text-sm mt-5 sm:mt-6 text-slate-400">
+          <p className="text-center text-xs sm:text-sm mt-5 sm:mt-6 text-slate-500">
             {FOTRAD_BETALNING}
           </p>
         </div>
@@ -689,14 +689,15 @@ export default function AdFunnel({ refCode, onClose, source = 'annons', visitId 
 
           <form onSubmit={goToMeeting} className="space-y-2.5 sm:space-y-4">
             {([
-              { label: 'Namn', value: name, set: setName, type: 'text', autoComplete: 'name', progress: 'name' as const },
-              { label: 'E-post', value: email, set: setEmail, type: 'email', autoComplete: 'email', progress: 'email' as const },
+              { id: 'popup-namn', label: 'Namn', value: name, set: setName, type: 'text', autoComplete: 'name', progress: 'name' as const },
+              { id: 'popup-epost', label: 'E-post', value: email, set: setEmail, type: 'email', autoComplete: 'email', progress: 'email' as const },
             ]).map((f) => (
               <div key={f.label}>
-                <label className="flex items-center gap-1.5 text-xs sm:text-sm font-semibold mb-1 sm:mb-1.5 text-slate-600">
+                <label htmlFor={f.id} className="flex items-center gap-1.5 text-xs sm:text-sm font-semibold mb-1 sm:mb-1.5 text-slate-600">
                   {f.label}
                 </label>
                 <input
+                  id={f.id}
                   type={f.type}
                   value={f.value}
                   required
@@ -711,11 +712,12 @@ export default function AdFunnel({ refCode, onClose, source = 'annons', visitId 
             ))}
 
             <div>
-              <label className="flex items-center gap-1.5 text-xs sm:text-sm font-semibold mb-1 sm:mb-1.5 text-slate-600">
+              <label htmlFor="popup-telefon" className="flex items-center gap-1.5 text-xs sm:text-sm font-semibold mb-1 sm:mb-1.5 text-slate-600">
                 Telefon
-                <span className="font-normal text-slate-400">· Frivilligt</span>
+                <span className="font-normal text-slate-500">· Frivilligt</span>
               </label>
               <input
+                id="popup-telefon"
                 type="tel"
                 value={phone}
                 autoComplete="tel"
@@ -727,11 +729,12 @@ export default function AdFunnel({ refCode, onClose, source = 'annons', visitId 
             </div>
 
             <div>
-              <label className="flex items-center gap-1.5 text-xs sm:text-sm font-semibold mb-1 sm:mb-1.5 text-slate-600">
+              <label htmlFor="popup-anteckningar" className="flex items-center gap-1.5 text-xs sm:text-sm font-semibold mb-1 sm:mb-1.5 text-slate-600">
                 Anteckningar
-                <span className="font-normal text-slate-400">· Frivilligt</span>
+                <span className="font-normal text-slate-500">· Frivilligt</span>
               </label>
               <textarea
+                id="popup-anteckningar"
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 onBlur={() => { if (notes.trim()) markProgress('notes'); }}
@@ -755,7 +758,7 @@ export default function AdFunnel({ refCode, onClose, source = 'annons', visitId 
             </div>
           </form>
 
-          <p className="text-center text-xs sm:text-sm mt-1.5 sm:mt-2 text-slate-400">
+          <p className="text-center text-xs sm:text-sm mt-1.5 sm:mt-2 text-slate-500">
             {FOTRAD_BETALNING}
           </p>
         </div>
@@ -885,7 +888,7 @@ export default function AdFunnel({ refCode, onClose, source = 'annons', visitId 
             </button>
           </div>
 
-          <p className="text-center text-xs sm:text-sm mt-2 sm:mt-3 text-slate-400">
+          <p className="text-center text-xs sm:text-sm mt-2 sm:mt-3 text-slate-500">
             {FOTRAD_BETALNING}
           </p>
         </div>
