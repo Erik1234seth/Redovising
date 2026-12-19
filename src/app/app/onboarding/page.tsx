@@ -5,10 +5,11 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import { createClient } from '@/lib/supabase';
 import FlowCheckpoints from '@/components/FlowCheckpoints';
+import { BRAND, Wordmark } from '@/components/Logo';
 import { useMainSiteUrl } from '@/lib/useMainSiteUrl';
 
-const NAV_BG = '#173b57';
-const CORAL = '#E95C63';
+// Samma färger som startsidan (BRAND, ombrandningen 2026-12-05). Korallen är borta.
+const NAV_BG = BRAND.navy;
 
 type KontoTyp = 'foretagskonto' | 'privatkonto' | 'bada';
 
@@ -135,16 +136,9 @@ export default function OnboardingPage() {
 
       {/* Logo */}
       <div className="px-6 pt-8 pb-0">
-        <a href={mainSiteUrl} className="flex items-center gap-2.5 w-fit transition-opacity hover:opacity-80">
-          <div className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0" style={{ backgroundColor: CORAL }}>
-            <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.5}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-            </svg>
-          </div>
-          <span className="text-[15px] leading-none tracking-tight select-none">
-            <span className="font-medium" style={{ color: '#94a3b8' }}>Enkla </span>
-            <span className="font-extrabold text-slate-800">Bokslut</span>
-          </span>
+        {/* Textloggan, som i startsidans meny — här i marinblått på ljus botten. */}
+        <a href={mainSiteUrl} className="inline-block transition-opacity hover:opacity-80">
+          <Wordmark className="text-[22px]" color={NAV_BG} />
         </a>
       </div>
 
@@ -160,16 +154,16 @@ export default function OnboardingPage() {
         {step === 1 && (
           <div>
             <StepBadge current={1} total={totalSteps} />
-            <h1 className="text-3xl font-extrabold text-slate-800 tracking-tight mb-2">
+            <h1 className="text-[28px] sm:text-3xl font-extrabold tracking-tight mb-2" style={{ color: NAV_BG }}>
               Vad heter ditt företag?
             </h1>
-            <p className="text-slate-400 text-sm mb-8 leading-relaxed">
+            <p className="text-slate-600 text-[15px] mb-8 leading-relaxed">
               Fyll i ditt företagsnamn och organisationsnummer så vi kan använda det på rapporter och fakturor.
             </p>
 
             <div className="flex flex-col gap-4">
               <div>
-                <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5">
+                <label className="block text-sm font-semibold text-slate-700 mb-1.5">
                   Företagsnamn
                 </label>
                 <input
@@ -178,8 +172,8 @@ export default function OnboardingPage() {
                   value={companyName}
                   onChange={e => setCompanyName(e.target.value)}
                   placeholder="T.ex. Anna Svensson"
-                  className="w-full px-4 py-3 text-sm text-slate-700 bg-white border border-slate-200 rounded-xl placeholder-slate-400 focus:outline-none focus:ring-2 transition-shadow"
-                  style={{ '--tw-ring-color': NAV_BG } as React.CSSProperties}
+                  className="w-full px-4 py-3 text-base text-slate-800 bg-white border border-slate-300 rounded-lg placeholder-slate-400 focus:outline-none focus:ring-2 transition-shadow"
+                  style={{ '--tw-ring-color': BRAND.blue } as React.CSSProperties}
                 />
                 <p className="text-xs text-slate-400 mt-1.5">
                   För enskild firma är det oftast ditt eget namn
@@ -187,7 +181,7 @@ export default function OnboardingPage() {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5">
+                <label className="block text-sm font-semibold text-slate-700 mb-1.5">
                   Organisationsnummer
                 </label>
                 <input
@@ -196,10 +190,10 @@ export default function OnboardingPage() {
                   value={orgNr}
                   onChange={e => setOrgNr(formatOrgNr(e.target.value))}
                   placeholder="ÅÅMMDD-XXXX"
-                  className="w-full px-4 py-3 text-sm text-slate-700 bg-white border rounded-xl placeholder-slate-400 focus:outline-none focus:ring-2 transition-shadow"
+                  className="w-full px-4 py-3 text-base text-slate-800 bg-white border rounded-lg placeholder-slate-400 focus:outline-none focus:ring-2 transition-shadow"
                   style={{
-                    borderColor: orgNr.replace(/\D/g, '').length >= 10 && !isValidOrgNr(orgNr) ? '#ef4444' : '#e2e8f0',
-                    '--tw-ring-color': NAV_BG,
+                    borderColor: orgNr.replace(/\D/g, '').length >= 10 && !isValidOrgNr(orgNr) ? '#ef4444' : '#cbd5e1',
+                    '--tw-ring-color': BRAND.blue,
                   } as React.CSSProperties}
                 />
                 {orgNr.replace(/\D/g, '').length >= 10 && !isValidOrgNr(orgNr) ? (
@@ -218,7 +212,7 @@ export default function OnboardingPage() {
               <button
                 type="button"
                 onClick={() => router.back()}
-                className="flex-1 py-3 text-sm font-bold text-slate-600 bg-white border border-slate-200 rounded-xl hover:bg-slate-50 transition-colors"
+                className="flex-1 h-12 text-base font-bold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors"
               >
                 Tillbaka
               </button>
@@ -226,7 +220,7 @@ export default function OnboardingPage() {
                 type="button"
                 onClick={() => setStep(2)}
                 disabled={companyName.trim().length < 2 || !isValidOrgNr(orgNr)}
-                className="flex-1 py-3 text-sm font-bold text-white rounded-xl transition-opacity disabled:opacity-40"
+                className="flex-1 h-12 text-base font-bold text-white rounded-lg transition-opacity hover:opacity-90 disabled:opacity-40"
                 style={{ backgroundColor: NAV_BG }}
               >
                 Nästa
@@ -239,10 +233,10 @@ export default function OnboardingPage() {
         {step === 2 && (
           <div>
             <StepBadge current={2} total={totalSteps} />
-            <h1 className="text-3xl font-extrabold text-slate-800 tracking-tight mb-2">
+            <h1 className="text-[28px] sm:text-3xl font-extrabold tracking-tight mb-2" style={{ color: NAV_BG }}>
               Beskriv din verksamhet
             </h1>
-            <p className="text-slate-400 text-sm mb-8 leading-relaxed">
+            <p className="text-slate-600 text-[15px] mb-8 leading-relaxed">
               Berätta kort vad du säljer eller utför. Det hjälper oss bokföra rätt och ge bättre förslag.
             </p>
 
@@ -252,8 +246,8 @@ export default function OnboardingPage() {
               value={verksamhet}
               onChange={e => setVerksamhet(e.target.value)}
               placeholder="T.ex. jag driver en enskild firma där jag jobbar som frilansande grafisk designer och säljer logotyper och grafiskt material till företag."
-              className="w-full px-4 py-3 text-sm text-slate-700 bg-white border border-slate-200 rounded-xl placeholder-slate-400 focus:outline-none focus:ring-2 resize-none transition-shadow"
-              style={{ '--tw-ring-color': NAV_BG } as React.CSSProperties}
+              className="w-full px-4 py-3 text-base text-slate-800 bg-white border border-slate-300 rounded-lg placeholder-slate-400 focus:outline-none focus:ring-2 resize-none transition-shadow"
+              style={{ '--tw-ring-color': BRAND.blue } as React.CSSProperties}
             />
 
             {/* Följdfråga */}
@@ -326,7 +320,7 @@ export default function OnboardingPage() {
               <button
                 type="button"
                 onClick={() => setStep(1)}
-                className="flex-1 py-3 text-sm font-bold text-slate-600 bg-white border border-slate-200 rounded-xl hover:bg-slate-50 transition-colors"
+                className="flex-1 h-12 text-base font-bold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors"
               >
                 Tillbaka
               </button>
@@ -334,10 +328,10 @@ export default function OnboardingPage() {
                 type="button"
                 onClick={handleFinish}
                 disabled={verksamhet.trim().length < 5 || !intygat || saving}
-                className="flex-1 py-3 text-sm font-bold text-white rounded-xl transition-opacity disabled:opacity-40"
+                className="flex-1 h-12 text-base font-bold text-white rounded-lg transition-opacity hover:opacity-90 disabled:opacity-40"
                 style={{ backgroundColor: NAV_BG }}
               >
-                {saving ? 'Sparar...' : 'Till betalning →'}
+                {saving ? 'Sparar…' : 'Till betalning'}
               </button>
             </div>
           </div>
@@ -387,7 +381,7 @@ function StepBadge({ current, total }: { current: number; total: number }) {
   return (
     <div
       className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold mb-6"
-      style={{ backgroundColor: '#EFF6FF', color: '#2563EB' }}
+      style={{ backgroundColor: BRAND.skySurface, color: BRAND.blue }}
     >
       Steg {current} av {total}
     </div>

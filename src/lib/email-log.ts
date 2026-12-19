@@ -31,6 +31,8 @@ export const INTERNAL_NOTICE_TO = 'erik@enklabokslut.se';
 export type EmailKind =
   | 'lead_valkomst'
   | 'lead_paminnelse'
+  | 'lead_uppfoljning_3'
+  | 'lead_uppfoljning_7'
   | 'lead_bekraftelse'
   | 'kontakt_bekraftelse'
   | 'motebokning'

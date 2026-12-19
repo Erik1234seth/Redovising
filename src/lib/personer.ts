@@ -420,6 +420,7 @@ export async function build(): Promise<Map<string, Built>> {
           : r.kind === 'lead_booking' ? 'Bokningsbekräftelse via SMS'
           : r.kind === 'meeting_reminder' ? 'Påminnelse inför mötet'
           : r.kind === 'lead_paminnelse' ? 'Påminnelse till lead som inte svarat'
+          : r.kind === 'lead_uppfoljning_1' ? 'Uppföljning dag 1'
           : r.kind === 'manual' ? 'SMS du skrev själv'
           : 'SMS från oss'
         : 'SMS från personen',
@@ -440,6 +441,7 @@ export async function build(): Promise<Map<string, Built>> {
         : r.kind === 'lead_booking' ? 'Bokningsbekräftelse via SMS'
         : r.kind === 'meeting_reminder' ? 'Mötespåminnelse via SMS'
         : r.kind === 'lead_paminnelse' ? 'Påminnelse-SMS'
+        : r.kind === 'lead_uppfoljning_1' ? 'Uppföljnings-SMS'
         : r.kind === 'manual' ? 'SMS du skrev själv'
         : 'SMS';
       person(root).issues.push({ id: r.id, at: r.created_at, channel: 'sms', what, reason });

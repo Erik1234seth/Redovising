@@ -3,8 +3,9 @@ import { svaraPaAnteckning } from '@/lib/emails/anteckning-svar';
 import { Resend } from 'resend';
 import { INTERNAL_NOTICE_TO } from '@/lib/email-log';
 import { sendViaGmail } from '@/lib/emails/send-via-gmail';
+import { SIGNATURE_HTML } from '@/lib/emails/signature';
 import { websiteWelcomeEmail } from '@/lib/emails/lead-welcome';
-import { WELCOME_EMAIL_KIND, WELCOME_SMS, sendLeadSms } from '@/lib/sms/lead';
+import { WELCOME_EMAIL_KIND, welcomeSms, sendLeadSms } from '@/lib/sms/lead';
 import { normalizePhone } from '@/lib/sms/phone';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { questions } from '@/data/kvalificera-questions';
@@ -22,27 +23,15 @@ function escapeHtml(s: string) {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
-// Välkomstmejlet går bara till den som är ny för oss: det presenterar tjänsten
-// och priset, vilket blir fel för den som redan läst det eller redan är kund.
-async function shouldGetWelcomeEmail(supabase: SupabaseClient, email: string) {
-  const address = email.trim().toLowerCase();
-
-  const [{ count: welcomed }, { count: customers }] = await Promise.all([
-    supabase
-      .from('email_log')
-      .select('id', { count: 'exact', head: true })
-      .eq('to_email', address)
-      .eq('kind', WELCOME_EMAIL_KIND)
-      .eq('status', 'sent'),
-    supabase
-      .from('profiles')
-      .select('id', { count: 'exact', head: true })
-      // Understreck och procent är jokertecken i ilike, och understreck är
-      // vanligt i mejladresser.
-      .ilike('email', address.replace(/[\\%_]/g, '\\$&')),
-  ]);
-
-  return !welcomed && !customers;
+// Är personen redan kund? Då är "skapa ditt konto" fel mejl att få.
+async function isCustomer(supabase: SupabaseClient, email: string) {
+  const { count } = await supabase
+    .from('profiles')
+    .select('id', { count: 'exact', head: true })
+    // Understreck och procent är jokertecken i ilike, och understreck är
+    // vanligt i mejladresser.
+    .ilike('email', email.trim().toLowerCase().replace(/[\\%_]/g, '\\$&'));
+  return (count ?? 0) > 0;
 }
 
 // Välkomstmejlet, med AI:ns svar på anteckningen om personen skrivit något.
@@ -55,7 +44,7 @@ async function sendWelcomeEmail(params: {
   supabase: SupabaseClient;
   email: string;
   phone: unknown;
-  firstName: string;
+  name: string;
   answeredQuestions: boolean;
   notes: unknown;
 }) {
@@ -65,7 +54,8 @@ async function sendWelcomeEmail(params: {
       ? await svaraPaAnteckning({ supabase: params.supabase, email: params.email, anteckning })
       : null;
     const welcome = websiteWelcomeEmail({
-      firstName: params.firstName,
+      email: params.email,
+      namn: params.name,
       answeredQuestions: params.answeredQuestions,
       svar: svar?.svar,
       passar: svar?.passar,
@@ -73,7 +63,7 @@ async function sendWelcomeEmail(params: {
     const emailed = await sendViaGmail({ to: params.email, subject: welcome.subject, html: welcome.html, kind: WELCOME_EMAIL_KIND });
     if (emailed) {
       const phone = normalizePhone(typeof params.phone === 'string' ? params.phone : null);
-      await sendLeadSms(params.supabase, phone, WELCOME_SMS);
+      await sendLeadSms(params.supabase, phone, welcomeSms());
     }
   } catch (err) {
     console.error('[valkommen-lead] välkomstmejlet kunde inte skickas:', err instanceof Error ? err.message : err);
@@ -204,82 +194,34 @@ export async function POST(request: NextRequest) {
       `,
     });
 
-    // Confirmation to the visitor
+    // Mejlet till besökaren — alltid från erik@ via Gmail, aldrig från noreply@.
+    // Svarar besökaren landar svaret i inkorgen som mail-AI:n bevakar.
     //
-    // Går från erik@ via Gmail och inte från noreply@ via Resend, precis som
-    // välkomstmejlet i handleNewLead: svarar besökaren landar svaret i inkorgen
-    // som mail-AI:n bevakar, i stället för hos en adress ingen läser.
-    //
-    // Gmail-vägen kan inte schemalägga, så bekräftelsen går direkt. Den 20
-    // minuters fördröjning som Resends scheduledAt gav tidigare finns inte kvar.
-    const firstName = name ? String(name).split(' ')[0] : '';
+    // Inget mejl här lovar att vi hör av oss. Tack-mejlet ("vi hör av oss inom
+    // kort") är borttaget 2026-12-19: ingenting följde upp det automatiskt, och
+    // 9 av 21 som fick det hörde aldrig av oss. I stället får alla som inte är
+    // kunder det första mejlet, med hur det funkar, priset och en knapp för att
+    // skapa konto — också den som fått det förut, för det är fortfarande det
+    // mejl som svarar på det de bett om.
+    const fullName = typeof name === 'string' ? name.trim() : '';
 
-    // Bokade tider får samma mejl som /boka-mote skickar — kunden ska se
-    // exakt samma bekräftelse oavsett var på sajten hen bokade.
-    const booking = hasMeeting
-      ? meetingConfirmationEmail({ name, phone, date: meetingDate, time: meetingTime })
-      : null;
-
-    // Nya leads får välkomstmejlet i stället för Tack-mailet, så att det första
-    // de får faktiskt innehåller något. Samma märkning som Facebook-leads, så
-    // att påminnelsen efter 14 dagar gäller även de här. Tack-mailet finns kvar
-    // för den som redan läst välkomstmejlet eller redan är kund.
-    const newLead = !booking && (await shouldGetWelcomeEmail(supabase, email));
-    if (newLead) {
-      after(() => sendWelcomeEmail({ supabase, email, phone, firstName, answeredQuestions: hasAnswers, notes }));
+    if (hasMeeting) {
+      // Bokade tider får samma mejl som /boka-mote skickar.
+      const booking = meetingConfirmationEmail({ name, phone, date: meetingDate, time: meetingTime });
+      await sendViaGmail({ to: email, subject: booking.subject, html: booking.html, kind: 'motebokning' });
+    } else if (await isCustomer(supabase, email)) {
+      await sendViaGmail({
+        to: email,
+        subject: 'Du har redan ett konto hos oss',
+        kind: 'lead_bekraftelse',
+        html: `<p>Hej${fullName ? ' ' + escapeHtml(fullName.split(/\s+/)[0]) : ''},</p>
+<p>Du har redan ett konto hos EnklaBokslut med den här mejladressen. Du loggar in på <a href="https://app.enklabokslut.se">app.enklabokslut.se</a>.</p>
+<p>Har du en fråga är det bara att svara på det här mejlet.</p>
+${SIGNATURE_HTML}`,
+      });
+    } else {
+      after(() => sendWelcomeEmail({ supabase, email, phone, name: fullName, answeredQuestions: hasAnswers, notes }));
     }
-
-    if (!newLead) await sendViaGmail({
-      to: email,
-      subject: booking ? booking.subject : 'Tack — vi hör av oss inom kort',
-      kind: booking ? 'motebokning' : 'lead_bekraftelse',
-      html: booking ? booking.html : `
-        <!DOCTYPE html><html lang="sv"><head><meta charset="UTF-8"></head>
-        <body style="margin:0;padding:0;background-color:#f4f6f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;">
-          <table width="100%" cellpadding="0" cellspacing="0" style="background-color:#f4f6f9;padding:40px 16px;">
-            <tr><td align="center">
-              <table width="100%" style="max-width:560px;background-color:#ffffff;border-radius:12px;overflow:hidden;box-shadow:0 2px 8px rgba(0,0,0,0.08);">
-                <tr>
-                  <td style="background-color:${NAV_BG};padding:28px 40px;text-align:center;">
-                    <table cellpadding="0" cellspacing="0" style="margin:0 auto;">
-                      <tr>
-                        <td style="background-color:${CORAL};border-radius:8px;width:36px;height:36px;text-align:center;vertical-align:middle;">
-                          <span style="color:#ffffff;font-size:20px;font-weight:bold;line-height:36px;">&#10003;</span>
-                        </td>
-                        <td style="padding-left:12px;color:#ffffff;font-size:20px;font-weight:700;vertical-align:middle;">Enkla Bokslut</td>
-                      </tr>
-                    </table>
-                  </td>
-                </tr>
-                <tr><td style="padding:40px;">
-                  <p style="margin:0 0 8px;font-size:24px;font-weight:700;color:${NAV_BG};">Tack${firstName ? ', ' + firstName : ''}!</p>
-                  <p style="margin:0 0 24px;font-size:15px;color:#5a6a7a;line-height:1.7;">${hasAnswers ? 'Vi har tagit emot dina uppgifter och utifrån dina svar passar Enkla Bokslut din verksamhet. Vi hör av oss snarast.' : 'Vi har tagit emot din förfrågan. Vi hör av oss snarast.'}</p>
-                  <table width="100%" cellpadding="0" cellspacing="0" style="background-color:#f8fafc;border-radius:8px;border:1px solid #e2e8f0;margin-bottom:24px;">
-                    <tr><td style="padding:18px 20px;">
-                      <table cellpadding="0" cellspacing="0"><tr>
-                        <td style="background-color:${NAV_BG}1a;border-radius:8px;width:34px;height:34px;text-align:center;vertical-align:middle;">
-                          <span style="color:${NAV_BG};font-size:16px;line-height:34px;">&#9993;</span>
-                        </td>
-                        <td style="padding-left:14px;font-size:14px;color:${NAV_BG};line-height:1.5;">
-                          ${`Vi mejlar dig${email ? ' på <strong>' + escapeHtml(String(email)) + '</strong>' : ''} inom kort.`}
-                        </td>
-                      </tr></table>
-                    </td></tr>
-                  </table>
-                  <p style="margin:0 0 24px;font-size:15px;color:#5a6a7a;line-height:1.7;">Har du frågor redan nu? Svara direkt på det här mailet — vi läser det.</p>
-                  <p style="margin:0;font-size:15px;color:${NAV_BG};">Med vänlig hälsning,<br><strong>Erik</strong><br><span style="color:#8fa3b1;">Enkla Bokslut</span></p>
-                </td></tr>
-                <tr>
-                  <td style="background-color:#f8fafc;border-top:1px solid #e2e8f0;padding:20px 40px;text-align:center;">
-                    <p style="margin:0;font-size:12px;color:#8fa3b1;">Enkla Bokslut · <a href="https://enklabokslut.se" style="color:${CORAL};text-decoration:none;">enklabokslut.se</a></p>
-                  </td>
-                </tr>
-              </table>
-            </td></tr>
-          </table>
-        </body></html>
-      `,
-    });
 
     return NextResponse.json({ ok: true });
   } catch (error: any) {

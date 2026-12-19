@@ -10,9 +10,12 @@ import { createClient } from '@/lib/supabase';
 import { TIDIGARE_PRIS, TIDIGARE_PRIS_STORAGE } from '@/lib/tidigare-pris';
 import { baraArsbetalning } from '@/lib/arsbetalning';
 import { Arspris } from '@/components/Arspris';
+import { BRAND, Wordmark } from '@/components/Logo';
 
-const CORAL = '#E95C63';
-const NAV_BG = '#173b57';
+// Samma färger som startsidan (BRAND, ombrandningen 2026-12-05). Korallen är
+// borta; på det mörka kortet bär ljusblått (accent) knapp och bockar, som i heron.
+const NAV_BG = BRAND.navy;
+const ACCENT = BRAND.accent;
 
 const features = [
   'Mejla bara in dina underlag',
@@ -165,7 +168,7 @@ export default function BetalningPage() {
       style={{ boxShadow: '0 12px 32px rgba(23,59,87,0.10)' }}
     >
       <div className="flex items-center gap-2.5 mb-3">
-        <span className="w-1 h-4 rounded-full flex-shrink-0" style={{ backgroundColor: CORAL }} />
+        <span className="w-1 h-4 rounded-full flex-shrink-0" style={{ backgroundColor: BRAND.blue }} />
         <p className="text-sm font-bold" style={{ color: NAV_BG }}>Prisförklaring</p>
       </div>
 
@@ -197,20 +200,16 @@ export default function BetalningPage() {
     <div className="min-h-screen bg-slate-50 flex flex-col">
 
       {/* Brand bar */}
-      <div className="px-6 py-4" style={{ backgroundColor: NAV_BG }}>
+      <div className="px-5 py-4" style={{ backgroundColor: NAV_BG }}>
         <div className="max-w-md mx-auto">
-          <a href={mainSiteUrl} className="flex items-center gap-2.5 w-fit transition-opacity hover:opacity-80">
-            <div className="w-7 h-7 rounded-lg flex items-center justify-center" style={{ backgroundColor: CORAL }}>
-              <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.5}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-              </svg>
-            </div>
-            <span className="text-[15px] font-bold text-white tracking-tight">Enkla Bokslut</span>
+          {/* Textloggan, som i startsidans meny. */}
+          <a href={mainSiteUrl} className="inline-block transition-opacity hover:opacity-80">
+            <Wordmark className="text-[22px]" />
           </a>
         </div>
       </div>
 
-      <div className="flex-1 flex items-center justify-center px-4 py-12">
+      <div className="flex-1 flex items-start sm:items-center justify-center px-4 py-8 sm:py-12">
         <div className="w-full max-w-md">
 
           <div className="mb-8">
@@ -218,8 +217,8 @@ export default function BetalningPage() {
           </div>
 
           <div className="text-center mb-8">
-            <h1 className="text-3xl font-extrabold mb-2" style={{ color: NAV_BG }}>Starta din prenumeration</h1>
-            <p className="text-slate-500 text-sm">
+            <h1 className="text-[28px] sm:text-3xl font-extrabold tracking-tight mb-2" style={{ color: NAV_BG }}>Starta din prenumeration</h1>
+            <p className="text-slate-600 text-[15px]">
               {endastAr
                 ? 'Allt inkluderat. Du betalar inget nu – fakturan kommer när bokslutet är klart.'
                 : 'Allt inkluderat, ingen bindningstid. Avsluta när du vill.'}
@@ -257,7 +256,7 @@ export default function BetalningPage() {
                     style={billing === 'yearly' ? { backgroundColor: 'white', color: NAV_BG } : { color: 'rgba(255,255,255,0.5)' }}
                   >
                     Årsvis
-                    <span className="px-1.5 py-0.5 rounded text-[10px] font-bold" style={{ backgroundColor: billing === 'yearly' ? `${CORAL}20` : `${CORAL}40`, color: billing === 'yearly' ? CORAL : 'rgba(233,92,99,0.9)' }}>
+                    <span className="px-1.5 py-0.5 rounded text-[10px] font-bold" style={{ backgroundColor: billing === 'yearly' ? BRAND.skySurface : `${ACCENT}33`, color: billing === 'yearly' ? BRAND.blue : BRAND.sky }}>
                       Betala efter bokslut
                     </span>
                   </button>
@@ -274,7 +273,7 @@ export default function BetalningPage() {
                   {endastAr ? (
                     <>
                       <p className="text-sm font-bold text-white mb-3">Årsabonnemang</p>
-                      <Arspris manad={pkg.price} ar={pkg.yearlyPrice} accent={CORAL} />
+                      <Arspris manad={pkg.price} ar={pkg.yearlyPrice} accent={BRAND.sky} />
                       <p className="text-xs mt-3 text-white/35">Betala inget nu — vi fakturerar dig först när vi lämnat in ditt årsbokslut</p>
                     </>
                   ) : (
@@ -284,7 +283,7 @@ export default function BetalningPage() {
                       {(billing === 'monthly' ? pkg.price : pkg.yearlyPrice).toLocaleString('sv')}
                     </span>
                     <div className="mb-1">
-                      <p className="text-sm font-semibold leading-none" style={{ color: CORAL }}>
+                      <p className="text-sm font-semibold leading-none" style={{ color: BRAND.sky }}>
                         {billing === 'monthly' ? 'kr/månad' : 'kr/år'}
                       </p>
                       <p className="text-xs text-white/40 mt-1">(exkl. moms)</p>
@@ -300,8 +299,8 @@ export default function BetalningPage() {
                 <ul className="space-y-3 mb-8">
                   {features.filter((f) => !(endastAr && f === 'Ingen bindningstid')).map((feature) => (
                     <li key={feature} className="flex items-start gap-3">
-                      <div className="w-5 h-5 rounded-full flex items-center justify-center flex-shrink-0 mt-0.5" style={{ backgroundColor: `${CORAL}35` }}>
-                        <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" style={{ color: CORAL }}>
+                      <div className="w-5 h-5 rounded-full flex items-center justify-center flex-shrink-0 mt-0.5" style={{ backgroundColor: `${ACCENT}33` }}>
+                        <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" style={{ color: BRAND.sky }}>
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
                         </svg>
                       </div>
@@ -315,12 +314,12 @@ export default function BetalningPage() {
                 <button
                   onClick={handlePay}
                   disabled={submitting}
-                  className="block w-full text-center font-bold py-4 rounded-xl transition-all duration-200 hover:scale-[1.02] text-sm disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100"
-                  style={{ backgroundColor: CORAL, color: 'white', boxShadow: `0 8px 24px ${CORAL}50` }}
+                  className="block w-full text-center font-bold h-12 rounded-lg transition-opacity duration-200 hover:opacity-90 text-base disabled:opacity-50 disabled:cursor-not-allowed"
+                  style={{ backgroundColor: ACCENT, color: NAV_BG }}
                 >
                   {submitting
-                    ? (billing === 'yearly' ? 'Aktiverar...' : 'Öppnar betalning...')
-                    : (billing === 'yearly' ? 'Kom igång — betala efter bokslut →' : 'Gå till betalning →')}
+                    ? (billing === 'yearly' ? 'Aktiverar…' : 'Öppnar betalning…')
+                    : (billing === 'yearly' ? 'Kom igång – betala efter bokslut' : 'Gå till betalning')}
                 </button>
               </div>
             </div>
@@ -350,9 +349,9 @@ export default function BetalningPage() {
           <button
             type="button"
             onClick={() => router.push('/onboarding')}
-            className="block w-full mt-6 text-sm text-slate-400 hover:text-slate-600 transition-colors text-center"
+            className="block w-full mt-6 text-sm text-slate-500 hover:text-slate-700 transition-colors text-center"
           >
-            ← Tillbaka
+            Tillbaka
           </button>
 
         </div>

@@ -3,16 +3,26 @@ import { sendSms } from '../sms/twilio';
 import { normalizePhone } from '../sms/phone';
 import { sendViaGmail } from '../emails/send-via-gmail';
 import { leadReminderEmail, REMINDER_EMAIL_KIND } from '../emails/lead-reminder';
-import { LEAD_REMINDER_SMS, REMINDER_AFTER_DAYS, REMINDER_SMS_KIND } from '../sms/lead-reminder';
+import { LEAD_REMINDER_SMS, REMINDER_AFTER_DAYS } from '../sms/lead-reminder';
+import type { EmailKind } from '../email-log';
+import {
+  UPPFOLJNING_SMS_KIND,
+  UPPFOLJNING_3_KIND,
+  UPPFOLJNING_7_KIND,
+  uppfoljningSms,
+  uppfoljning3Email,
+  uppfoljning7Email,
+} from '../emails/lead-uppfoljning';
 
 /**
- * En påminnelse till leads som fick välkomstmejlet men aldrig hörde av sig.
+ * Uppföljningen till leads som fick det första mejlet men aldrig hörde av sig:
+ * SMS dag 1, mejl dag 3 och dag 7, mejl och SMS dag 14 (se STEG nedan och
+ * lead-uppfoljning.ts). Fram till 2026-12-19 fanns bara steget dag 14.
  *
- * En, aldrig fler. Det är hela poängen och det som styr uppbyggnaden nedan:
- * varje utskick märks med sin `kind` i email_log respektive sms_messages, och
- * samma märkning är spärren nästa gång jobbet körs. Kanalerna spärras var för
- * sig, så att ett mejl som fastnar hos Apps Script inte hindrar SMS:et — och
- * tvärtom.
+ * Varje steg går en gång, aldrig mer. Utskicken märks med stegets `kind` i
+ * email_log respektive sms_messages, och samma märkning är spärren nästa gång
+ * jobbet körs. Kanalerna spärras var för sig, så att ett mejl som fastnar hos
+ * Apps Script inte hindrar SMS:et — och tvärtom.
  *
  * Vem räknas som "har svarat"? Vi har ingen tabell över personer, så signalen
  * pusslas ihop av det vi faktiskt kan se:
@@ -26,7 +36,7 @@ import { LEAD_REMINDER_SMS, REMINDER_AFTER_DAYS, REMINDER_SMS_KIND } from '../sm
  *  - en person_aliases-rad som pekar på adressen: någon har kopplat ihop
  *    personen med en annan adress för hand, vilket bara görs när de hört av sig
  *
- * Signalen är medvetet generös. Att missa en påminnelse till någon som redan
+ * Signalen är medvetet generös. Att missa en uppföljning till någon som redan
  * svarat kostar oss ingenting; att skicka en till någon som just pratat med
  * Erik ser slarvigt ut.
  *
@@ -53,15 +63,8 @@ export interface ReminderRun {
   /** Kvar till nästa körning när taket slog i. */
   remaining: number;
   /** Bara vid torrkörning: vilka som hade fått påminnelsen. */
-  recipients?: { email: string; welcomedAt: string; sms: string | null }[];
+  recipients?: { email: string; welcomedAt: string; sms: string | null; steg: string; mejl: boolean }[];
   dryRun?: boolean;
-}
-
-interface Candidate {
-  email: string;
-  /** När välkomstmejlet gick ut. Bara för loggen och torrkörningen. */
-  welcomedAt: string;
-  phone: string | null;
 }
 
 /**
@@ -110,13 +113,48 @@ async function allRows<T>(build: () => Pageable<T>): Promise<T[]> {
   return out;
 }
 
+/** Ett steg i uppföljningen. Varje steg går en gång per person, aldrig mer. */
+interface Steg {
+  /** Märkningen i email_log och sms_messages — också spärren mot ett andra utskick. */
+  kind: string;
+  /** Dagar efter det första mejlet. */
+  dagar: number;
+  /**
+   * Hur länge steget fortfarande är värt att skicka. Missar kön en morgon tas
+   * det igen nästa, men ett lead från förra månaden ska inte få dag 1-SMS:et nu.
+   * Påminnelsen efter 14 dagar har ingen gräns: den gick att köra ikapp förut
+   * och gör det fortfarande.
+   */
+  senast: number;
+  mejl?: (email: string) => { subject: string; html: string };
+  sms?: () => string;
+}
+
+const STEG: Steg[] = [
+  { kind: UPPFOLJNING_SMS_KIND, dagar: 1, senast: 3, sms: uppfoljningSms },
+  { kind: UPPFOLJNING_3_KIND, dagar: 3, senast: 6, mejl: uppfoljning3Email },
+  { kind: UPPFOLJNING_7_KIND, dagar: 7, senast: 11, mejl: uppfoljning7Email },
+  {
+    kind: REMINDER_EMAIL_KIND,
+    dagar: REMINDER_AFTER_DAYS,
+    senast: Infinity,
+    mejl: () => leadReminderEmail(),
+    sms: () => LEAD_REMINDER_SMS,
+  },
+];
+
+const DAG_MS = 24 * 60 * 60 * 1000;
+
 export async function runLeadReminders(
   supabase: SupabaseClient,
   options: { dryRun?: boolean } = {},
 ): Promise<ReminderRun> {
-  const cutoff = new Date(Date.now() - REMINDER_AFTER_DAYS * 24 * 60 * 60 * 1000).toISOString();
+  // Det tidigaste steget är dag 1, så den som fått det första mejlet för mindre
+  // än ett dygn sedan är inte aktuell för något än.
+  const cutoff = new Date(Date.now() - DAG_MS).toISOString();
+  const stegKinds = STEG.map((s) => s.kind);
 
-  const [welcomed, reminded] = await Promise.all([
+  const [welcomed, mejlGjorda] = await Promise.all([
     allRows<{ to_email: string; created_at: string }>(() =>
       supabase
         .from('email_log')
@@ -125,11 +163,11 @@ export async function runLeadReminders(
         .eq('status', 'sent')
         .lt('created_at', cutoff)
         .order('created_at', { ascending: true })),
-    // Utan statusfilter: har vi en gång försökt påminna adressen är det gjort.
+    // Utan statusfilter: har vi en gång försökt skicka steget är det gjort.
     // Ett misslyckat utskick som ligger kvar i loggen syns i panelen, och det
     // är bättre än ett jobb som försöker om i all evighet.
-    allRows<{ to_email: string }>(() =>
-      supabase.from('email_log').select('to_email').eq('kind', REMINDER_EMAIL_KIND)),
+    allRows<{ to_email: string; kind: string }>(() =>
+      supabase.from('email_log').select('to_email, kind').in('kind', stegKinds)),
   ]);
 
   const empty: ReminderRun = { candidates: 0, emailed: 0, texted: 0, failed: 0, remaining: 0 };
@@ -169,8 +207,8 @@ export async function runLeadReminders(
         .order('created_at', { ascending: true })),
   ]);
 
+  // Har personen svarat, bokat eller skapat konto stoppas hela uppföljningen.
   const responded = new Set<string>([
-    ...reminded.map((r) => r.to_email.trim().toLowerCase()),
     ...(profiles ?? []).map((p) => (p.email as string).trim().toLowerCase()),
     ...(meetings ?? []).map((m) => (m.email as string).trim().toLowerCase()),
     ...(threads ?? []).map((t) => (t.state as string).split(':').slice(1).join(':').toLowerCase()),
@@ -198,20 +236,20 @@ export async function runLeadReminders(
   // Numren slås upp innan kandidatlistan sätts, för att ett inkommande SMS ska
   // hinna diskvalificera hela personen och inte bara SMS-kanalen. Den som
   // svarat "nej tack" i en tråd med SMS-AI:n har svarat, och ska inte få
-  // påminnelsemejlet heller.
+  // fler mejl heller.
   const numbers = [...new Set(phones.values())];
   const [{ data: optouts }, { data: smsSeen }] = await Promise.all([
     numbers.length
       ? supabase.from('sms_optouts').select('phone').in('phone', numbers)
       : Promise.resolve({ data: [] as { phone: string }[] }),
     // Två saker i en fråga: inkommande SMS (personen har svarat) och
-    // påminnelser vi redan skickat till numret.
+    // uppföljnings-SMS vi redan skickat till numret.
     numbers.length
       ? supabase
           .from('sms_messages')
           .select('phone, direction, kind')
           .in('phone', numbers)
-          .or(`direction.eq.in,kind.eq.${REMINDER_SMS_KIND}`)
+          .or(`direction.eq.in,kind.in.(${stegKinds.join(',')})`)
       : Promise.resolve({ data: [] as { phone: string; direction: string; kind: string }[] }),
   ]);
 
@@ -222,78 +260,94 @@ export async function runLeadReminders(
     if (answeredBySms.has(phone)) responded.add(email);
   }
 
-  // Avregistrerade nummer och nummer som redan fått påminnelsen stoppar bara
-  // SMS:et. Mejlet är en egen kanal med en egen spärr.
-  const blockedNumbers = new Set<string>([
-    ...(optouts ?? []).map((o) => o.phone as string),
-    ...(smsSeen ?? []).map((s) => s.phone as string),
-  ]);
+  const optedOut = new Set((optouts ?? []).map((o) => o.phone as string));
 
-  const candidates: Candidate[] = emails
-    .filter((email) => !responded.has(email) && !isInternalOrTest(email))
-    .map((email) => ({
-      email,
-      welcomedAt: firstWelcome.get(email)!,
-      phone: phones.get(email) ?? null,
-    }));
+  // Vad som redan gått, per steg och kanal. Kanalerna spärras var för sig, så
+  // att ett mejl som fastnar hos Apps Script inte hindrar SMS:et — och tvärtom.
+  const mejlGjort = new Set(mejlGjorda.map((r) => `${r.kind}|${r.to_email.trim().toLowerCase()}`));
+  const smsGjort = new Set(
+    (smsSeen ?? []).filter((s) => s.direction !== 'in').map((s) => `${s.kind}|${s.phone}`),
+  );
 
-  const due = candidates.slice(0, MAX_PER_RUN);
-  const remaining = Math.max(0, candidates.length - due.length);
+  const nu = Date.now();
+  type Utskick = { steg: Steg; email: string; welcomedAt: string; mejl: boolean; sms: string | null };
+  const utskick: Utskick[] = [];
+
+  for (const email of emails) {
+    if (responded.has(email) || isInternalOrTest(email)) continue;
+    const welcomedAt = firstWelcome.get(email)!;
+    const alder = (nu - new Date(welcomedAt).getTime()) / DAG_MS;
+    const phone = phones.get(email) ?? null;
+
+    // Bara det senaste steget som är aktuellt: missade steg skickas inte i
+    // efterhand, så ingen får dag 3- och dag 7-mejlet samma morgon.
+    const steg = [...STEG].reverse().find((s) => alder >= s.dagar && alder < s.senast);
+    if (!steg) continue;
+
+    // Har stegets mejl redan gått är steget gjort, också om SMS:et uteblev då
+    // (inget nummer, eller numret kom till senare). Ett SMS veckor efter mejlet
+    // det hör ihop med vore bara konstigt.
+    if (steg.mejl && mejlGjort.has(`${steg.kind}|${email}`)) continue;
+    const mejl = !!steg.mejl;
+    const sms = steg.sms && phone && !optedOut.has(phone) && !smsGjort.has(`${steg.kind}|${phone}`) ? phone : null;
+    if (mejl || sms) utskick.push({ steg, email, welcomedAt, mejl, sms });
+  }
+
+  const due = utskick.slice(0, MAX_PER_RUN);
+  const remaining = Math.max(0, utskick.length - due.length);
 
   if (options.dryRun) {
     return {
       dryRun: true,
-      candidates: candidates.length,
+      candidates: utskick.length,
       emailed: 0,
       texted: 0,
       failed: 0,
       remaining,
-      recipients: due.map((c) => ({
-        email: c.email,
-        welcomedAt: c.welcomedAt,
-        sms: c.phone && !blockedNumbers.has(c.phone) ? c.phone : null,
-      })),
+      recipients: due.map((u) => ({ email: u.email, welcomedAt: u.welcomedAt, sms: u.sms, steg: u.steg.kind, mejl: u.mejl })),
     };
   }
 
-  const { subject, html } = leadReminderEmail();
   let emailed = 0;
   let texted = 0;
   let failed = 0;
+  // Två adresser på samma nummer ska ändå bara ge ett SMS per steg.
+  const smsSkickade = new Set<string>();
 
-  for (const candidate of due) {
-    // Mejlet först, som i välkomstflödet: sendViaGmail loggar raden i email_log
-    // oavsett utfall, och det är den raden som spärrar nästa körning.
-    if (await sendViaGmail({ to: candidate.email, subject, html, kind: REMINDER_EMAIL_KIND })) {
-      emailed++;
-    } else {
-      failed++;
+  for (const u of due) {
+    // Mejlet först: sendViaGmail loggar raden i email_log oavsett utfall, och
+    // det är den raden som spärrar nästa körning.
+    if (u.mejl && u.steg.mejl) {
+      const { subject, html } = u.steg.mejl(u.email);
+      if (await sendViaGmail({ to: u.email, subject, html, kind: u.steg.kind as EmailKind })) emailed++;
+      else failed++;
     }
 
-    const phone = candidate.phone;
-    if (!phone || blockedNumbers.has(phone)) continue;
-    // Två adresser på samma nummer ska ändå bara ge ett SMS.
-    blockedNumbers.add(phone);
+    if (!u.sms || !u.steg.sms) continue;
+    const nyckel = `${u.steg.kind}|${u.sms}`;
+    if (smsSkickade.has(nyckel)) continue;
+    smsSkickade.add(nyckel);
 
+    const body = u.steg.sms();
     try {
-      const sid = await sendSms({ to: phone, body: LEAD_REMINDER_SMS });
+      const sid = await sendSms({ to: u.sms, body });
       await supabase.from('sms_messages').insert({
-        phone,
+        phone: u.sms,
         direction: 'out',
-        body: LEAD_REMINDER_SMS,
-        kind: REMINDER_SMS_KIND,
+        body,
+        kind: u.steg.kind,
         twilio_sid: sid,
         status: 'sent',
       });
       texted++;
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
-      console.error(`[lead-reminders] kunde inte skicka till ${phone}:`, message);
+      console.error(`[lead-uppfoljning] kunde inte skicka till ${u.sms}:`, message);
       await supabase.from('sms_messages').insert({
-        phone,
+        phone: u.sms,
         direction: 'out',
-        body: LEAD_REMINDER_SMS,
-        kind: REMINDER_SMS_KIND,
+        body,
+        kind: u.steg.kind,
         status: 'failed',
         error: message,
       });
@@ -302,8 +356,8 @@ export async function runLeadReminders(
   }
 
   console.log(
-    `[lead-reminders] ${candidates.length} i kö, ${emailed} mejl, ${texted} SMS, ${failed} misslyckade`,
+    `[lead-uppfoljning] ${utskick.length} i kö, ${emailed} mejl, ${texted} SMS, ${failed} misslyckade`,
   );
 
-  return { candidates: candidates.length, emailed, texted, failed, remaining };
+  return { candidates: utskick.length, emailed, texted, failed, remaining };
 }

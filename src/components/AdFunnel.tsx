@@ -16,15 +16,7 @@ const FOTRAD_BETALNING = ENDAST_AR
   : 'Ingen betalning nu · Ingen bindningstid';
 import { questions } from '@/data/kvalificera-questions';
 import { trackLeadConversion } from '@/lib/google-ads';
-import {
-  TIME_SLOTS,
-  isSlotBooked,
-  toDateStr,
-  firstBookableDate,
-  upcomingWeekdays,
-  minBookableDate,
-  formatMeetingDate,
-} from '@/lib/meetingSlots';
+import { signupUrl } from '@/lib/signupUrl';
 
 // Samma palett som startsidan (BRAND i Logo.tsx): mörkblått bär första rutan
 // precis som heron, ljusblå knapp på mörk botten, gröna bockar.
@@ -128,12 +120,6 @@ const VARIANTS: Record<string, Partial<Variant>> = {
   'fb-g': { image: '/vinkafacebook.png' },
 };
 
-const DAY_LABELS = ['Mån', 'Tis', 'Ons', 'Tor', 'Fre', 'Lör', 'Sön'];
-
-// Hur många dagar framåt datumraden i popupen erbjuder. Färre än på
-// /boka-mote — popupen ska gå att överblicka utan att bli en egen kalender.
-const POPUP_DAYS = 6;
-
 const howItWorks = [
   { t: 'Du mejlar in dina underlag', d: 'Kvitton och fakturor, precis som de ser ut.' },
   { t: 'Vi sköter resten', d: 'Bokföring, moms och bokslut — allt ingår.' },
@@ -163,7 +149,7 @@ function TopControl({ onClick, label, dark, children }: { onClick: () => void; l
   );
 }
 
-type Stage = 'hook' | 'how' | 'questions' | 'choose' | 'contact' | 'meeting' | 'done' | 'fail';
+type Stage = 'hook' | 'how' | 'questions' | 'choose' | 'contact' | 'done' | 'fail';
 
 // "Så funkar det"-steget är tillfälligt avstängt: hooken tappade sex gånger
 // fler besökare än kontaktformuläret, och ett mellansteg till innan frågorna
@@ -177,13 +163,15 @@ const SHOW_HOW_STAGE = false;
 const CONTACT_PROGRESS = ['opened', 'name', 'email', 'method', 'phone', 'notes'] as const;
 type ContactProgress = (typeof CONTACT_PROGRESS)[number];
 
-export default function AdFunnel({ refCode, onClose, source = 'annons', visitId = null, skipHook = false, offerSignup = false }: { refCode: string | null; onClose?: () => void; source?: 'annons' | 'brev' | 'organic'; visitId?: number | null; skipHook?: boolean; offerSignup?: boolean }) {
-  // skipHook: besökaren klickade sig hit från "Kom igång" i hero:n och har redan
-  // läst kroken på sidan bakom — att visa den igen hade bara blivit ett klick till.
-  // offerSignup: efter frågorna får besökaren välja själv — skapa konto direkt,
-  // boka ett möte eller få mer info på mailen. Den som klickat "Kom igång" vill
-  // ofta köra hela vägen, och ska inte behöva gå via ett samtal för att få det.
-  const afterQuestions: Stage = offerSignup ? 'choose' : 'contact';
+export default function AdFunnel({ refCode, onClose, source = 'annons', visitId = null, skipHook = false }: { refCode: string | null; onClose?: () => void; source?: 'annons' | 'brev' | 'organic'; visitId?: number | null; skipHook?: boolean }) {
+  // skipHook: besökaren klickade sig hit från "Kom igång" och har redan läst
+  // sidan bakom — att visa kroken igen hade bara blivit ett klick till.
+  //
+  // Efter frågorna finns två vägar ut, för alla: skapa konto direkt (så kom 6 av
+  // 8 nya kunder i november–december) eller få ett mejl med hur det funkar och
+  // en länk för att komma igång. Mötesvägen är borttagen (2026-12-19): ett
+  // mejl som redan gått iväg är smidigare än ett samtal som ska passa båda.
+  const afterQuestions: Stage = 'choose';
   const [stage, setStage] = useState<Stage>(skipHook ? 'questions' : 'hook');
   const [step, setStep] = useState(0);
   const [answers, setAnswers] = useState<Record<string, boolean | 'unknown'>>({});
@@ -214,9 +202,12 @@ export default function AdFunnel({ refCode, onClose, source = 'annons', visitId 
     // annonsens publik.
     if (stage === 'questions' || stage === 'fail') payload.step = step;
 
+    // Mobil eller dator följer med varje steg, inte bara kontaktsteget — annars
+    // går det inte att se var mobilbesökarna faller bort.
+    payload.isMobile = window.matchMedia('(max-width: 640px)').matches;
+
     if (stage === 'contact') {
       payload.contactProgress = 'opened';
-      payload.isMobile = window.matchMedia('(max-width: 640px)').matches;
       // Testar hypotesen att tangentbordet skymmer skicka-knappen.
       payload.viewportH = Math.round(window.innerHeight);
     }
@@ -246,38 +237,6 @@ export default function AdFunnel({ refCode, onClose, source = 'annons', visitId 
   const [sending, setSending] = useState(false);
   const [sendError, setSendError] = useState('');
 
-  // Mötet är standardvägen ut ur popupen: en tid ligger förvald redan när
-  // kontaktsteget öppnas, och besökaren får aktivt välja bort det.
-  const [wantsMeeting, setWantsMeeting] = useState(true);
-  const [bookedSlots, setBookedSlots] = useState<Record<string, string[]>>({});
-  const meetingDays = upcomingWeekdays(minBookableDate(), POPUP_DAYS);
-  const [meetingDate, setMeetingDate] = useState(() => {
-    const d = firstBookableDate(minBookableDate());
-    return toDateStr(d.getFullYear(), d.getMonth(), d.getDate());
-  });
-  const [meetingTime, setMeetingTime] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (stage !== 'contact' && stage !== 'meeting') return;
-    fetch('/api/booked-slots')
-      .then(r => r.json())
-      .then(d => setBookedSlots(d.slots ?? {}))
-      .catch(() => {});
-  }, [stage]);
-
-  const freeTimesOn = (dateStr: string) => TIME_SLOTS.filter(t => !isSlotBooked(dateStr, t, bookedSlots));
-
-  const bookingMeeting = wantsMeeting && !!meetingTime;
-  // Besökaren valde "mer info på mailen" i valsteget — då är kontaktsteget sista steget.
-  const mailOnly = offerSignup && !wantsMeeting;
-
-  // Förvälj första lediga tiden på vald dag — annars vore "boka möte" ett
-  // extra klick jämfört med att bara lämna sina uppgifter.
-  useEffect(() => {
-    const free = TIME_SLOTS.filter(t => !isSlotBooked(meetingDate, t, bookedSlots));
-    setMeetingTime(prev => (prev && free.includes(prev) ? prev : free[0] ?? null));
-  }, [meetingDate, bookedSlots]);
-
   const answer = (value: boolean) => {
     const q = questions[step];
     setAnswers({ ...answers, [q.id]: value });
@@ -300,23 +259,17 @@ export default function AdFunnel({ refCode, onClose, source = 'annons', visitId 
     else setStep(step + 1);
   };
 
-  // Valet gjordes redan i 'choose', så mejlvägen skickar direkt från
-  // kontaktsteget i stället för att gå via tidsvalet och dess växel.
-  const choose = (meeting: boolean) => {
-    setWantsMeeting(meeting);
-    setStage('contact');
-  };
-
-  // Skapa konto lämnar popupen: /skaffa väljer upplägg och skickar vidare till
-  // registreringen, samma väg som /kvalificera redan tar.
+  // Skapa konto lämnar popupen och går raka vägen till registreringen. Förut
+  // gick den via /skaffa, som visade priset en gång till med knappen långt ner
+  // på mobil — ett steg där folk som redan bestämt sig kunde tappas.
+  // Har besökaren hunnit skriva namn och mejl följer de med.
   const startSignup = () => {
     track({ stage: 'signup' });
-    window.location.href = '/skaffa';
+    window.location.href = signupUrl(ENDAST_AR ? 'yearly' : null, { email, namn: name });
   };
 
   const back = () => {
-    if (stage === 'meeting') setStage('contact');
-    else if (stage === 'contact' && offerSignup) setStage('choose');
+    if (stage === 'contact') setStage('choose');
     else if (stage === 'choose') setStage('questions');
     else if (stage === 'how') setStage('hook');
     // Utan kroken finns inget steg bakom första frågan att gå tillbaka till.
@@ -324,25 +277,14 @@ export default function AdFunnel({ refCode, onClose, source = 'annons', visitId 
     else if (stage === 'questions') setStep(step - 1);
   };
 
-  // Steg 1 skickar ingenting — uppgifterna bärs vidare till tidsvalet, som är
-  // det steg som faktiskt postar leadet.
-  const goToMeeting = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (mailOnly) submit(e);
-    else setStage('meeting');
-  };
-
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (wantsMeeting && !meetingTime) return;
     setSending(true);
     setSendError('');
     try {
       const res = await fetch('/api/valkommen-lead', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        // contactMethod följer vad besökaren faktiskt valde i formuläret:
-        // 'meeting' med tid, annars 'email' för den som bara vill ha info.
         body: JSON.stringify({
           name,
           email,
@@ -350,9 +292,7 @@ export default function AdFunnel({ refCode, onClose, source = 'annons', visitId 
           notes,
           ref: refCode,
           answers,
-          contactMethod: bookingMeeting ? 'meeting' : 'email',
-          meetingDate: bookingMeeting ? meetingDate : null,
-          meetingTime: bookingMeeting ? meetingTime : null,
+          contactMethod: 'email',
         }),
       });
       const data = await res.json();
@@ -367,7 +307,7 @@ export default function AdFunnel({ refCode, onClose, source = 'annons', visitId 
     }
   };
 
-  const showBack = stage === 'meeting' || stage === 'how' || stage === 'choose' || (stage === 'contact' && offerSignup) || (stage === 'questions' && !(skipHook && step === 0));
+  const showBack = stage === 'how' || stage === 'choose' || stage === 'contact' || (stage === 'questions' && !(skipHook && step === 0));
   const onPhoto = stage === 'hook';
   const variant: Variant = { ...DEFAULT_VARIANT, ...((refCode && VARIANTS[refCode]) || {}) };
 
@@ -562,6 +502,16 @@ export default function AdFunnel({ refCode, onClose, source = 'annons', visitId 
               {/* Förklaringen står synlig på alla skärmar; tidigare låg den
                   bakom ett frågetecken på dator, och hover finns inte på touch. */}
               <p className="text-[15px] sm:text-base leading-relaxed text-slate-600">{q.help}</p>
+              {q.items && (
+                <ul className="mt-2.5 space-y-1.5">
+                  {q.items.map((item) => (
+                    <li key={item} className="flex items-start gap-2.5 text-[15px] sm:text-base leading-snug" style={{ color: NAV_BG }}>
+                      <span className="mt-[7px] w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ backgroundColor: NAV_BG }} aria-hidden="true" />
+                      {item}
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
 
             <div className="sticky bottom-0 z-10 mt-6 pt-3 pb-1 bg-white border-t border-slate-100 sm:static sm:mt-auto sm:pt-8 sm:pb-0 sm:bg-transparent sm:border-t-0">
@@ -596,7 +546,7 @@ export default function AdFunnel({ refCode, onClose, source = 'annons', visitId 
         );
       })()}
 
-      {/* ── Valet: kör hela vägen själv, eller prata med oss först ── */}
+      {/* ── Valet: skapa konto direkt, eller få allt på mejlen först ── */}
       {stage === 'choose' && (
         <div className="px-6 sm:px-9 pt-14 sm:pt-16 pb-7 sm:pb-9 sm:flex-1 sm:flex sm:flex-col sm:justify-center">
           <div className="flex items-center gap-3 mb-3 sm:mb-4">
@@ -609,56 +559,50 @@ export default function AdFunnel({ refCode, onClose, source = 'annons', visitId 
             <h2 className="text-xl sm:text-3xl font-extrabold leading-tight" style={{ color: NAV_BG }}>Du passar!</h2>
           </div>
 
-          <p className="text-sm sm:text-base leading-relaxed mb-5 sm:mb-7 text-slate-500">
-            Hur vill du gå vidare?
+          <p className="text-sm sm:text-base leading-relaxed mb-5 sm:mb-7 text-slate-600">
+            Skapa ditt konto direkt, eller få allt på mejlen först och bestäm dig i lugn och ro.
           </p>
 
-          {/* Tre likvärdiga val — ingen av dem ska trycka undan de andra. */}
-          <div className="space-y-2.5 sm:space-y-3">
-            {[
-              {
-                onClick: startSignup,
-                title: 'Skapa konto',
-                desc: 'Kom igång direkt — tar under en minut',
-                icon: 'M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z',
-              },
-              {
-                onClick: () => choose(true),
-                title: 'Boka ett möte',
-                desc: 'Vi ringer och går igenom allt — kostnadsfritt',
-                icon: 'M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z',
-              },
-              {
-                onClick: () => choose(false),
-                title: 'Mer info via mail',
-                desc: 'Vi mejlar hur det funkar och vad det kostar',
-                icon: 'M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z',
-              },
-            ].map((o) => (
-              <button
-                key={o.title}
-                type="button"
-                onClick={o.onClick}
-                className="w-full flex items-center gap-4 text-left rounded-2xl px-4 sm:px-5 py-3.5 sm:py-4 bg-white border-2 border-slate-200 transition-colors hover:border-[#9cc9ec] hover:bg-[#f7faff]"
-              >
-                <span
-                  className="flex-shrink-0 w-10 h-10 sm:w-11 sm:h-11 rounded-full flex items-center justify-center"
-                  style={{ backgroundColor: NAV_TINT, color: NAV_BG }}
-                >
-                  <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                    <path strokeLinecap="round" strokeLinejoin="round" d={o.icon} />
-                  </svg>
-                </span>
-                <span className="flex-1 min-w-0">
-                  <span className="block text-[15px] sm:text-base font-bold leading-snug" style={{ color: NAV_BG }}>{o.title}</span>
-                  <span className="block text-xs sm:text-sm text-slate-500 leading-snug mt-0.5">{o.desc}</span>
-                </span>
-                <svg className="w-5 h-5 flex-shrink-0 text-slate-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2} aria-hidden="true">
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
-                </svg>
-              </button>
-            ))}
+          {/* Skapa konto är huvudvägen — så kommer de flesta nya kunder — och
+              får den fyllda knappen. Mejlet är reservvägen för den som vill läsa
+              på först. */}
+          <button
+            type="button"
+            onClick={startSignup}
+            className="w-full py-4 sm:py-5 rounded-lg font-bold text-white text-base sm:text-lg transition-colors duration-200 hover:bg-[#123250]"
+            style={{ backgroundColor: NAV_BG }}
+          >
+            Skapa konto
+          </button>
+          <p className="text-center text-xs sm:text-sm mt-2 text-slate-500">Tar under en minut</p>
+
+          <div className="flex items-center gap-3 my-5 sm:my-6" aria-hidden="true">
+            <span className="flex-1 h-px bg-slate-200" />
+            <span className="text-xs font-semibold text-slate-400">eller</span>
+            <span className="flex-1 h-px bg-slate-200" />
           </div>
+
+          <button
+            type="button"
+            onClick={() => setStage('contact')}
+            className="w-full flex items-center gap-4 text-left rounded-2xl px-4 sm:px-5 py-3.5 sm:py-4 bg-white border-2 border-slate-200 transition-colors hover:border-[#9cc9ec] hover:bg-[#f7faff]"
+          >
+            <span
+              className="flex-shrink-0 w-10 h-10 sm:w-11 sm:h-11 rounded-full flex items-center justify-center"
+              style={{ backgroundColor: NAV_TINT, color: NAV_BG }}
+            >
+              <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+              </svg>
+            </span>
+            <span className="flex-1 min-w-0">
+              <span className="block text-[15px] sm:text-base font-bold leading-snug" style={{ color: NAV_BG }}>Få info via mejl</span>
+              <span className="block text-xs sm:text-sm text-slate-500 leading-snug mt-0.5">Hur det funkar och vad det kostar, direkt i inkorgen</span>
+            </span>
+            <svg className="w-5 h-5 flex-shrink-0 text-slate-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.2} aria-hidden="true">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+            </svg>
+          </button>
 
           <p className="text-center text-xs sm:text-sm mt-5 sm:mt-6 text-slate-500">
             {FOTRAD_BETALNING}
@@ -677,17 +621,15 @@ export default function AdFunnel({ refCode, onClose, source = 'annons', visitId 
               <Check className="w-4 h-4 sm:w-6 sm:h-6 text-[#1d7a55]" />
             </span>
             <h2 className="text-xl sm:text-3xl font-extrabold leading-tight" style={{ color: NAV_BG }}>
-              {!offerSignup ? 'Du passar!' : mailOnly ? 'Vart ska vi mejla?' : 'Vem ringer vi?'}
+              Vart ska vi mejla?
             </h2>
           </div>
 
           <p className="text-sm sm:text-base leading-relaxed mb-3 sm:mb-7 text-slate-500">
-            {mailOnly
-              ? 'Du får ett mejl med hur allt fungerar och vad det kostar för just din firma. Inget säljsamtal.'
-              : 'Lämna dina uppgifter först — sen väljer du en tid när vi ringer upp dig. Kostnadsfritt, och du bestämmer i lugn och ro efteråt.'}
+            Mejlet kommer direkt, med hur allt fungerar, vad det kostar och en länk för att komma igång. Inget säljsamtal.
           </p>
 
-          <form onSubmit={goToMeeting} className="space-y-2.5 sm:space-y-4">
+          <form onSubmit={submit} className="space-y-2.5 sm:space-y-4">
             {([
               { id: 'popup-namn', label: 'Namn', value: name, set: setName, type: 'text', autoComplete: 'name', progress: 'name' as const },
               { id: 'popup-epost', label: 'E-post', value: email, set: setEmail, type: 'email', autoComplete: 'email', progress: 'email' as const },
@@ -713,8 +655,8 @@ export default function AdFunnel({ refCode, onClose, source = 'annons', visitId 
 
             <div>
               <label htmlFor="popup-telefon" className="flex items-center gap-1.5 text-xs sm:text-sm font-semibold mb-1 sm:mb-1.5 text-slate-600">
-                Telefon
-                <span className="font-normal text-slate-500">· Frivilligt</span>
+                Mobilnummer
+                <span className="font-normal text-slate-500">· Frivilligt, då får du länken på sms också</span>
               </label>
               <input
                 id="popup-telefon"
@@ -730,8 +672,8 @@ export default function AdFunnel({ refCode, onClose, source = 'annons', visitId 
 
             <div>
               <label htmlFor="popup-anteckningar" className="flex items-center gap-1.5 text-xs sm:text-sm font-semibold mb-1 sm:mb-1.5 text-slate-600">
-                Anteckningar
-                <span className="font-normal text-slate-500">· Frivilligt</span>
+                Har du en fråga?
+                <span className="font-normal text-slate-500">· Frivilligt, svaret står i mejlet</span>
               </label>
               <textarea
                 id="popup-anteckningar"
@@ -739,156 +681,26 @@ export default function AdFunnel({ refCode, onClose, source = 'annons', visitId 
                 onChange={(e) => setNotes(e.target.value)}
                 onBlur={() => { if (notes.trim()) markProgress('notes'); }}
                 rows={2}
-                placeholder="T.ex. något särskilt vi bör veta innan vi hör av oss"
+                placeholder="T.ex. Jag har en webbshop, funkar det?"
                 className="w-full px-4 py-2.5 sm:py-3.5 rounded-lg text-base outline-none transition-colors bg-white border border-slate-300 focus:border-[#2a72b5] focus:ring-2 focus:ring-[#2a72b5]/20 placeholder:text-slate-300 resize-none"
                 style={{ color: NAV_BG }}
               />
             </div>
 
             <div className="sticky bottom-0 z-10 pt-2 pb-1 space-y-2 bg-white border-t border-slate-100 sm:static sm:pt-0 sm:pb-0 sm:space-y-0 sm:bg-transparent sm:border-t-0">
-              {mailOnly && sendError && <p className="text-sm text-center sm:mb-2" style={{ color: ERROR }}>{sendError}</p>}
+              {sendError && <p className="text-sm text-center sm:mb-2" style={{ color: ERROR }}>{sendError}</p>}
               <button
                 type="submit"
                 disabled={sending}
                 className="w-full py-3.5 sm:py-5 rounded-lg font-bold text-white text-[15px] sm:text-base transition-colors duration-200 hover:bg-[#123250] disabled:opacity-50"
                 style={{ backgroundColor: NAV_BG }}
               >
-                {!mailOnly ? 'Fortsätt — välj en tid' : sending ? 'Skickar…' : 'Skicka — så mejlar vi dig'}
+                {sending ? 'Skickar…' : 'Skicka mejlet till mig'}
               </button>
             </div>
           </form>
 
           <p className="text-center text-xs sm:text-sm mt-1.5 sm:mt-2 text-slate-500">
-            {FOTRAD_BETALNING}
-          </p>
-        </div>
-      )}
-
-      {/* ── Boka tid ── */}
-      {stage === 'meeting' && (
-        <div className="px-6 sm:px-9 pt-10 sm:pt-14 pb-5 sm:pb-9 sm:flex-1 sm:flex sm:flex-col sm:justify-center">
-          {/* Växeln högst upp: mötet är förvalt, mejlet finns för den som inte
-              vill prata med någon än. Två lika breda halvor — men bara den
-              valda halvan är fylld, så förvalet syns direkt. */}
-          <div className="flex gap-1 p-1 rounded-xl bg-slate-100 mb-4 sm:mb-6">
-            {[
-              { value: true, label: 'Boka ett möte' },
-              { value: false, label: 'Mer info på mailen' },
-            ].map(({ value, label }) => {
-              const active = wantsMeeting === value;
-              return (
-                <button
-                  key={label}
-                  type="button"
-                  onClick={() => { setWantsMeeting(value); markProgress('method'); }}
-                  className="flex-1 py-2 sm:py-2.5 rounded-lg text-xs sm:text-sm font-bold transition-all duration-150"
-                  style={
-                    active
-                      ? { backgroundColor: 'white', color: NAV_BG, boxShadow: '0 1px 3px rgba(15,23,42,0.12)' }
-                      : { color: '#94a3b8' }
-                  }
-                >
-                  {label}
-                </button>
-              );
-            })}
-          </div>
-
-          <h2 className="text-xl sm:text-3xl font-extrabold leading-tight mb-2 sm:mb-3" style={{ color: NAV_BG }}>
-            {wantsMeeting ? 'När passar det att vi ringer?' : 'Vi mejlar dig mer info'}
-          </h2>
-          <p className="text-sm sm:text-base leading-relaxed mb-4 sm:mb-6 text-slate-500">
-            {wantsMeeting
-              ? 'Vi går igenom hur allt fungerar och vad det kostar för just din firma. Kostnadsfritt och tar ett kvart.'
-              : 'Du får ett mejl med hur allt fungerar och vad det kostar. Vill du hellre prata med oss kan du byta till ett möte här ovanför.'}
-          </p>
-
-          {wantsMeeting && (
-            <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 sm:p-4">
-              <p className="text-xs sm:text-sm font-semibold mb-2.5 first-letter:uppercase" style={{ color: NAV_BG }}>
-                Vi ringer dig {formatMeetingDate(meetingDate)}{meetingTime ? ` kl. ${meetingTime}` : ''}
-              </p>
-
-              <div className="flex gap-1.5 overflow-x-auto pb-1 -mx-1 px-1" style={{ scrollbarWidth: 'none' }}>
-                {meetingDays.map(d => {
-                  const dateStr = toDateStr(d.getFullYear(), d.getMonth(), d.getDate());
-                  const isSelected = meetingDate === dateStr;
-                  const free = freeTimesOn(dateStr).length;
-                  return (
-                    <button
-                      key={dateStr}
-                      type="button"
-                      disabled={free === 0}
-                      onClick={() => { setMeetingDate(dateStr); markProgress('method'); }}
-                      className="flex-shrink-0 w-[54px] py-1.5 rounded-lg text-center transition-all duration-150"
-                      style={
-                        isSelected
-                          ? { backgroundColor: NAV_BG, color: 'white', border: `1.5px solid ${NAV_BG}` }
-                          : free === 0
-                          ? { backgroundColor: '#f1f5f9', color: '#cbd5e1', border: '1.5px solid transparent' }
-                          : { backgroundColor: 'white', color: NAV_BG, border: '1.5px solid #e2e8f0' }
-                      }
-                    >
-                      <span className="block text-[10px] font-semibold uppercase tracking-wide opacity-70">
-                        {DAY_LABELS[(d.getDay() + 6) % 7]}
-                      </span>
-                      <span className="block text-base font-extrabold leading-tight">{d.getDate()}</span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div className="grid grid-cols-3 gap-1.5 sm:gap-2 mt-2 sm:mt-2.5">
-                {TIME_SLOTS.map(t => {
-                  const booked = isSlotBooked(meetingDate, t, bookedSlots);
-                  const isSelected = meetingTime === t;
-                  return (
-                    <button
-                      key={t}
-                      type="button"
-                      disabled={booked}
-                      onClick={() => { setMeetingTime(t); markProgress('method'); }}
-                      className="py-2 sm:py-2.5 rounded-lg text-sm font-bold transition-all duration-150"
-                      style={
-                        booked
-                          ? { backgroundColor: '#f1f5f9', color: '#cbd5e1', textDecoration: 'line-through', border: '1.5px solid transparent' }
-                          : isSelected
-                          ? { backgroundColor: NAV_BG, color: 'white', border: `1.5px solid ${NAV_BG}`, boxShadow: `0 3px 10px ${NAV_BG}33` }
-                          : { backgroundColor: 'white', color: NAV_BG, border: '1.5px solid #e2e8f0' }
-                      }
-                    >
-                      <span className="inline-flex items-center justify-center gap-1">
-                        {isSelected && <Check className="w-3 h-3" />}
-                        {t}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-
-          <div className="sticky bottom-0 z-10 mt-4 sm:mt-6 pt-2 pb-1 space-y-2 bg-white border-t border-slate-100 sm:static sm:pt-0 sm:pb-0 sm:space-y-0 sm:bg-transparent sm:border-t-0">
-            {sendError && <p className="text-sm text-center" style={{ color: ERROR }}>{sendError}</p>}
-
-            <button
-              type="button"
-              onClick={submit}
-              disabled={sending || (wantsMeeting && !meetingTime)}
-              className="w-full py-3.5 sm:py-5 rounded-lg font-bold text-white text-[15px] sm:text-base transition-colors duration-200 hover:bg-[#123250] disabled:opacity-50"
-              style={{ backgroundColor: NAV_BG }}
-            >
-              {sending
-                ? 'Skickar…'
-                : wantsMeeting
-                ? meetingTime
-                  ? `Boka ${DAY_LABELS[(new Date(meetingDate + 'T12:00:00').getDay() + 6) % 7].toLowerCase()} kl. ${meetingTime}`
-                  : 'Välj en tid'
-                : 'Skicka — så mejlar vi dig'}
-            </button>
-          </div>
-
-          <p className="text-center text-xs sm:text-sm mt-2 sm:mt-3 text-slate-500">
             {FOTRAD_BETALNING}
           </p>
         </div>
@@ -904,47 +716,36 @@ export default function AdFunnel({ refCode, onClose, source = 'annons', visitId 
             <Check className="w-7 h-7 sm:w-8 sm:h-8 text-[#1d7a55]" />
           </span>
           <h2 className="text-2xl sm:text-3xl font-extrabold mb-2.5" style={{ color: NAV_BG }}>Tack{name ? `, ${name.split(' ')[0]}` : ''}!</h2>
-          <p className="text-sm sm:text-base leading-relaxed mb-5 text-slate-500">
-            {bookingMeeting
-              ? 'Din tid är bokad — vi hörs snart.'
-              : 'Vi har tagit emot din förfrågan och går igenom dina svar.'}
+          <p className="text-sm sm:text-base leading-relaxed mb-5 text-slate-600">
+            Mejlet är på väg till dig.
           </p>
 
-          <div className="flex items-start gap-3 text-left rounded-xl px-4 py-3.5 mb-7 bg-slate-50 border border-slate-200">
+          {/* Skärmen säger bara det som redan har hänt — inget "vi hör av oss".
+              Mejlet och sms:et skickas av servern direkt efter svaret hit. */}
+          <div className="flex items-start gap-3 text-left rounded-xl px-4 py-3.5 mb-6 bg-slate-50 border border-slate-200">
             <span
               className="flex-shrink-0 w-9 h-9 rounded-full flex items-center justify-center"
               style={{ backgroundColor: NAV_TINT, color: NAV_BG }}
             >
-              {/* Bokat möte lovar ett samtal; utan bokning lovar vi bara mejl
-                  — telefonnumret i sig är ingen utlovad ringning. Samma besked
-                  som API:t ger i bekräftelsemailet, så skärmen och mailet
-                  aldrig säger olika. */}
-              {bookingMeeting ? (
-                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z" />
-                </svg>
-              ) : (
-                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
-                </svg>
-              )}
+              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
+              </svg>
             </span>
             <p className="text-sm sm:text-base leading-relaxed" style={{ color: NAV_BG }}>
-              {bookingMeeting ? (
-                <>
-                  Vi ringer dig <span className="font-semibold">{formatMeetingDate(meetingDate)} kl. {meetingTime}</span>{phone ? <> på <span className="font-semibold">{phone}</span></> : ''}.
-                  <span className="block text-xs sm:text-sm mt-1.5 text-slate-400">
-                    En bekräftelse{email ? <> till {email}</> : ''} är på väg — kolla gärna skräpposten.
-                  </span>
-                </>
-              ) : (
-                <>
-                  Vi mejlar dig{email ? <> på <span className="font-semibold">{email}</span></> : ''} inom kort.
-                  <span className="block text-xs sm:text-sm mt-1.5 text-slate-400">Kolla gärna skräpposten om du inte ser något.</span>
-                </>
-              )}
+              Vi har skickat ett mejl till <span className="font-semibold break-all">{email}</span> med hur allt fungerar, vad det kostar och en länk för att skapa ditt konto.
+              {phone.trim() && <> Länken kommer också på sms.</>}
+              <span className="block text-xs sm:text-sm mt-1.5 text-slate-500">Ser du det inte inom några minuter, kolla skräpposten.</span>
             </p>
           </div>
+
+          <button
+            type="button"
+            onClick={startSignup}
+            className="w-full py-3.5 sm:py-4 mb-3 rounded-lg font-bold text-white text-[15px] sm:text-base transition-colors duration-200 hover:bg-[#123250]"
+            style={{ backgroundColor: NAV_BG }}
+          >
+            Skapa konto direkt
+          </button>
           {onClose ? (
             <button
               onClick={onClose}

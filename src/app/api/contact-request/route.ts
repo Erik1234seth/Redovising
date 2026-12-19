@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { Resend } from 'resend';
 import { sendAndLog, INTERNAL_NOTICE_TO } from '@/lib/email-log';
 import { createClient } from '@supabase/supabase-js';
+import { sendViaGmail } from '@/lib/emails/send-via-gmail';
 
 const resend = new Resend(process.env.RESEND_API_KEY);
 
@@ -154,13 +155,13 @@ export async function POST(request: NextRequest) {
     `;
 
     // Send confirmation to customer
-    await sendAndLog(resend, {
-      from: 'Enkla Bokslut <noreply@enklabokslut.se>',
-      replyTo: 'erik@enklabokslut.se',
+    // Från Eriks Gmail, inte noreply@ — inga mejl till kunder går från noreply.
+    await sendViaGmail({
       to: email,
       subject: contactMethod === 'meeting' ? `Möte bokat – ${formattedMeeting}` : 'Välkommen – ett par snabba frågor',
       html: customerHtml,
-    }, 'kontakt_bekraftelse');
+      kind: 'kontakt_bekraftelse',
+    });
 
     return NextResponse.json({ ok: true });
   } catch (error: any) {

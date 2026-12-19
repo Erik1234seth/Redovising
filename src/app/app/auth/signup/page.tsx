@@ -5,13 +5,15 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { useAuth } from '@/contexts/AuthContext';
 import FlowCheckpoints from '@/components/FlowCheckpoints';
+import { BRAND, Wordmark } from '@/components/Logo';
 import { useMainSiteUrl } from '@/lib/useMainSiteUrl';
 import { parsePlan } from '@/lib/signupUrl';
 import { TIDIGARE_PRIS, TIDIGARE_PRIS_KOD, TIDIGARE_PRIS_STORAGE } from '@/lib/tidigare-pris';
 import { baraArsbetalning } from '@/lib/arsbetalning';
 
-const CORAL = '#E95C63';
-const NAV_BG = '#173b57';
+// Samma färger som startsidan och popupen (BRAND, ombrandningen 2026-12-05):
+// marinblått bär sidan, ljusblått märker bockar och länkar. Korallen är borta.
+const NAV_BG = BRAND.navy;
 
 function SignupForm() {
   const [email, setEmail] = useState('');
@@ -25,6 +27,16 @@ function SignupForm() {
   const searchParams = useSearchParams();
   const mainSiteUrl = useMainSiteUrl();
   const redirectUrl = searchParams.get('redirect') || '/';
+
+  // Namn och mejl som besökaren redan skrivit, i popupen eller i mejlet med
+  // länken. De ligger i #-delen (se signupUrl.ts) och fylls bara i tomma fält.
+  useEffect(() => {
+    const hash = new URLSearchParams(window.location.hash.slice(1));
+    const prefillEmail = hash.get('email');
+    const prefillNamn = hash.get('namn');
+    if (prefillEmail) setEmail((v) => v || prefillEmail);
+    if (prefillNamn) setFullName((v) => v || prefillNamn);
+  }, []);
 
   // Upplägget kunden valde på webbplatsen kommer hit som ?plan=. Härifrån och
   // fram till /betalning är vi på samma origin, så det får ligga i sessionStorage
@@ -105,7 +117,7 @@ function SignupForm() {
       )}
 
       <div>
-        <label htmlFor="fullName" className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5">
+        <label htmlFor="fullName" className="block text-sm font-semibold text-slate-700 mb-1.5">
           Namn
         </label>
         <input
@@ -114,14 +126,14 @@ function SignupForm() {
           required
           value={fullName}
           onChange={e => setFullName(e.target.value)}
-          className="w-full px-4 py-3 text-sm text-slate-700 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:bg-white transition placeholder-slate-400"
-          style={{ '--tw-ring-color': NAV_BG } as React.CSSProperties}
+          className="w-full px-4 py-3 text-base text-slate-800 bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:border-transparent transition placeholder-slate-400"
+          style={{ '--tw-ring-color': BRAND.blue } as React.CSSProperties}
           placeholder="För- och efternamn"
         />
       </div>
 
       <div>
-        <label htmlFor="email" className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5">
+        <label htmlFor="email" className="block text-sm font-semibold text-slate-700 mb-1.5">
           E-postadress
         </label>
         <input
@@ -130,14 +142,14 @@ function SignupForm() {
           required
           value={email}
           onChange={e => setEmail(e.target.value)}
-          className="w-full px-4 py-3 text-sm text-slate-700 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:bg-white transition placeholder-slate-400"
-          style={{ '--tw-ring-color': NAV_BG } as React.CSSProperties}
+          className="w-full px-4 py-3 text-base text-slate-800 bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:border-transparent transition placeholder-slate-400"
+          style={{ '--tw-ring-color': BRAND.blue } as React.CSSProperties}
           placeholder="din@epost.se"
         />
       </div>
 
       <div>
-        <label htmlFor="password" className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5">
+        <label htmlFor="password" className="block text-sm font-semibold text-slate-700 mb-1.5">
           Lösenord
         </label>
         <input
@@ -146,8 +158,8 @@ function SignupForm() {
           required
           value={password}
           onChange={e => setPassword(e.target.value)}
-          className="w-full px-4 py-3 text-sm text-slate-700 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:bg-white transition placeholder-slate-400"
-          style={{ '--tw-ring-color': NAV_BG } as React.CSSProperties}
+          className="w-full px-4 py-3 text-base text-slate-800 bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:border-transparent transition placeholder-slate-400"
+          style={{ '--tw-ring-color': BRAND.blue } as React.CSSProperties}
           placeholder="Minst 6 tecken"
         />
       </div>
@@ -161,17 +173,17 @@ function SignupForm() {
           className="mt-0.5 w-4 h-4 flex-shrink-0 rounded border-slate-300 cursor-pointer"
           style={{ accentColor: NAV_BG }}
         />
-        <span className="text-xs text-slate-500 leading-relaxed">
+        <span className="text-[13px] text-slate-600 leading-relaxed">
           Jag godkänner{' '}
-          <a href={`${mainSiteUrl}/allmanna-villkor`} target="_blank" rel="noopener noreferrer" className="font-semibold hover:opacity-80" style={{ color: NAV_BG }}>
+          <a href={`${mainSiteUrl}/allmanna-villkor`} target="_blank" rel="noopener noreferrer" className="font-semibold underline underline-offset-2 hover:opacity-80" style={{ color: BRAND.blue }}>
             Allmänna villkor
           </a>
           ,{' '}
-          <a href={`${mainSiteUrl}/pub`} target="_blank" rel="noopener noreferrer" className="font-semibold hover:opacity-80" style={{ color: NAV_BG }}>
+          <a href={`${mainSiteUrl}/pub`} target="_blank" rel="noopener noreferrer" className="font-semibold underline underline-offset-2 hover:opacity-80" style={{ color: BRAND.blue }}>
             Personuppgiftsbiträdesavtal
           </a>
           {' '}och{' '}
-          <a href={`${mainSiteUrl}/integritetspolicy`} target="_blank" rel="noopener noreferrer" className="font-semibold hover:opacity-80" style={{ color: NAV_BG }}>
+          <a href={`${mainSiteUrl}/integritetspolicy`} target="_blank" rel="noopener noreferrer" className="font-semibold underline underline-offset-2 hover:opacity-80" style={{ color: BRAND.blue }}>
             Integritetspolicy
           </a>
           .
@@ -181,15 +193,15 @@ function SignupForm() {
       <button
         type="submit"
         disabled={loading || !acceptedTerms}
-        className="w-full py-4 rounded-xl font-bold text-sm text-white transition-all duration-200 disabled:opacity-40 disabled:cursor-not-allowed hover:scale-[1.01] mt-1"
-        style={{ backgroundColor: CORAL, boxShadow: `0 8px 20px ${CORAL}40` }}
+        className="w-full h-12 rounded-lg font-bold text-base text-white transition-opacity duration-200 hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed mt-1"
+        style={{ backgroundColor: NAV_BG }}
       >
-        {loading ? 'Skapar konto...' : 'Skapa konto →'}
+        {loading ? 'Skapar konto…' : 'Skapa konto'}
       </button>
 
       <p className="text-center text-sm text-slate-500">
         Har du redan ett konto?{' '}
-        <Link href="/auth/login" className="font-semibold hover:opacity-80" style={{ color: CORAL }}>
+        <Link href="/auth/login" className="font-semibold underline-offset-2 hover:underline" style={{ color: BRAND.blue }}>
           Logga in
         </Link>
       </p>
@@ -203,32 +215,28 @@ export default function AppSignupPage() {
     <div className="min-h-screen bg-slate-50 flex flex-col">
 
       {/* Brand bar */}
-      <div className="px-6 py-4" style={{ backgroundColor: NAV_BG }}>
+      <div className="px-5 py-4" style={{ backgroundColor: NAV_BG }}>
         <div className="max-w-md mx-auto">
-          <a href={mainSiteUrl} className="flex items-center gap-2.5 w-fit transition-opacity hover:opacity-80">
-            <div className="w-7 h-7 rounded-lg flex items-center justify-center" style={{ backgroundColor: CORAL }}>
-              <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.5}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-              </svg>
-            </div>
-            <span className="text-[15px] font-bold text-white tracking-tight">Enkla Bokslut</span>
+          {/* Textloggan, som i startsidans meny. */}
+          <a href={mainSiteUrl} className="inline-block transition-opacity hover:opacity-80">
+            <Wordmark className="text-[22px]" />
           </a>
         </div>
       </div>
 
-      <div className="flex-1 flex items-center justify-center px-4 py-12">
+      <div className="flex-1 flex items-start sm:items-center justify-center px-4 py-8 sm:py-12">
         <div className="w-full max-w-md">
 
-          <div className="mb-8">
+          <div className="mb-6 sm:mb-8">
             <FlowCheckpoints current={1} />
           </div>
 
-          <div className="text-center mb-8">
-            <h1 className="text-3xl font-extrabold mb-2" style={{ color: NAV_BG }}>Skapa ditt konto</h1>
-            <p className="text-slate-500 text-sm">Det tar under en minut att komma igång.</p>
+          <div className="text-center mb-6 sm:mb-8">
+            <h1 className="text-[28px] sm:text-3xl font-extrabold tracking-tight mb-2" style={{ color: NAV_BG }}>Skapa ditt konto</h1>
+            <p className="text-slate-600 text-[15px]">Det tar under en minut att komma igång.</p>
           </div>
 
-          <div className="bg-white rounded-2xl border border-slate-200 p-8" style={{ boxShadow: `0 24px 64px ${NAV_BG}12` }}>
+          <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-8" style={{ boxShadow: `0 24px 64px ${NAV_BG}12` }}>
             <Suspense fallback={<div className="flex flex-col gap-4 animate-pulse"><div className="h-12 bg-slate-100 rounded-xl" /><div className="h-12 bg-slate-100 rounded-xl" /><div className="h-12 bg-slate-100 rounded-xl" /><div className="h-12 bg-slate-100 rounded-xl" /></div>}>
               <SignupForm />
             </Suspense>
@@ -241,8 +249,8 @@ export default function AppSignupPage() {
               'Trygg & säker',
               'Fokus på enskilda firmor',
             ].map((item) => (
-              <div key={item} className="flex items-center gap-1.5 text-xs text-slate-500">
-                <svg className="w-3.5 h-3.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" style={{ color: CORAL }}>
+              <div key={item} className="flex items-center gap-1.5 text-[13px] text-slate-600">
+                <svg className="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24" style={{ color: BRAND.green }}>
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
                 </svg>
                 {item}

@@ -77,14 +77,22 @@ export default function CookieConsent() {
   if (!visible) return null;
 
   return (
-    <div className="fixed inset-x-0 bottom-0 z-[100] px-4 pb-4 sm:px-6 sm:pb-6">
+    // På mobil en smal rad längst ner i stället för ett block som täcker en
+    // tredjedel av skärmen: det är det första en annonsbesökare ser.
+    <div className="fixed inset-x-0 bottom-0 z-[100] px-3 pb-3 sm:px-6 sm:pb-6">
       <div
-        className="mx-auto max-w-3xl rounded-2xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center gap-4 sm:gap-6"
+        className="mx-auto max-w-3xl rounded-xl sm:rounded-2xl p-3.5 sm:p-6 flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-6"
         style={{ backgroundColor: NAV_BG, boxShadow: '0 20px 50px rgba(0,0,0,0.35)' }}
       >
         <div className="flex-1">
-          <p className="text-white font-bold text-sm mb-1">Vi använder cookies 🍪</p>
-          <p className="text-white/60 text-[13px] leading-relaxed">
+          <p className="hidden sm:block text-white font-bold text-sm mb-1">Vi använder cookies 🍪</p>
+          <p className="sm:hidden text-white/80 text-[13px] leading-snug">
+            Analyscookies bara om du säger ja.{' '}
+            <Link href="/cookiepolicy" className="underline" style={{ color: SKY }}>
+              Läs mer
+            </Link>
+          </p>
+          <p className="hidden sm:block text-white/60 text-[13px] leading-relaxed">
             Nödvändiga cookies krävs för att sajten ska fungera. Vi vill även gärna använda
             analyscookies för att förbättra tjänsten – men bara om du säger ja. Läs mer i vår{' '}
             <Link href="/cookiepolicy" className="underline hover:text-white transition-colors" style={{ color: SKY }}>
@@ -94,17 +102,17 @@ export default function CookieConsent() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5 flex-shrink-0">
+        <div className="flex items-center gap-2 sm:gap-2.5 flex-shrink-0">
           <button
             onClick={decline}
-            className="px-4 py-2.5 rounded-xl text-[13px] font-semibold text-white/80 transition-colors hover:text-white"
+            className="flex-1 sm:flex-none px-4 py-2.5 rounded-xl text-[13px] font-semibold text-white/80 transition-colors hover:text-white"
             style={{ backgroundColor: 'rgba(255,255,255,0.08)' }}
           >
             Endast nödvändiga
           </button>
           <button
             onClick={accept}
-            className="px-5 py-2.5 rounded-xl text-[13px] font-bold bg-white text-[#173b57] transition-colors hover:bg-[#eaf2f8]"
+            className="flex-1 sm:flex-none px-5 py-2.5 rounded-xl text-[13px] font-bold bg-white text-[#173b57] transition-colors hover:bg-[#eaf2f8]"
           >
             Acceptera alla
           </button>

@@ -1,9 +1,11 @@
 'use client';
 
 import { Fragment } from 'react';
+import { BRAND } from '@/components/Logo';
 
-const NAV_BG = '#173b57';
-const CORAL = '#E95C63';
+// Klara steg i grönt som bockarna på startsidan, aktivt steg i marinblått.
+const NAV_BG = BRAND.navy;
+const DONE = BRAND.green;
 
 const STEPS = [
   { n: 1, label: 'Skapa konto' },
@@ -24,7 +26,7 @@ export default function FlowCheckpoints({ current }: { current: 1 | 2 | 3 | 4 })
               <div
                 className="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold transition-colors duration-300"
                 style={{
-                  backgroundColor: done ? CORAL : active ? NAV_BG : '#e2e8f0',
+                  backgroundColor: done ? DONE : active ? NAV_BG : '#e2e8f0',
                   color: done || active ? 'white' : '#94a3b8',
                 }}
               >
@@ -46,7 +48,7 @@ export default function FlowCheckpoints({ current }: { current: 1 | 2 | 3 | 4 })
 
             {i < STEPS.length - 1 && (
               <div className="flex-1 h-0.5 rounded-full mt-4 transition-colors duration-300"
-                style={{ backgroundColor: s.n < current ? CORAL : '#e2e8f0' }}
+                style={{ backgroundColor: s.n < current ? DONE : '#e2e8f0' }}
               />
             )}
           </Fragment>

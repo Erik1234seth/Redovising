@@ -223,7 +223,7 @@ function HomeContactSection() {
           Har du frågor eller är intresserad?
         </h2>
         <p className="text-slate-600 text-base leading-relaxed mb-8 max-w-xl">
-          Lämna dina uppgifter så hör vi av oss — vi svarar vanligtvis inom en arbetsdag.
+          Lämna dina uppgifter så får du ett mejl direkt med hur allt fungerar och vad det kostar. Skriv din fråga i fältet, så står svaret i mejlet.
         </p>
 
         <div className="rounded-2xl p-6 sm:p-9 bg-white shadow-[0_8px_30px_rgba(10,35,61,0.08)]">
@@ -235,8 +235,8 @@ function HomeContactSection() {
                 </svg>
               </div>
               <h3 className="text-xl font-extrabold mb-2" style={{ color: NAV_BG }}>Tack{name ? `, ${name.split(' ')[0]}` : ''}!</h3>
-              <p className="text-slate-500 text-sm mb-5">
-                Vi har tagit emot din förfrågan.
+              <p className="text-slate-600 text-sm mb-5">
+                Mejlet är på väg till dig.
               </p>
 
               <div className="flex items-start gap-3 text-left rounded-xl px-4 py-3.5 mb-6 bg-white border border-slate-200">
@@ -244,15 +244,15 @@ function HomeContactSection() {
                   className="flex-shrink-0 w-9 h-9 rounded-full flex items-center justify-center"
                   style={{ backgroundColor: `${NAV_BG}14`, color: NAV_BG }}
                 >
-                  {/* Alltid mejl härifrån — telefonnumret är bara extra
-                      kontaktväg för oss, inget löfte om ett samtal. */}
+                  {/* Bara det som redan har hänt: mejlet skickas direkt av
+                      servern. Inget "vi hör av oss" — se valkommen-lead. */}
                   <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                     <path strokeLinecap="round" strokeLinejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
                   </svg>
                 </span>
                 <p className="text-sm leading-relaxed" style={{ color: NAV_BG }}>
-                  Vi mejlar dig{email ? <> på <span className="font-semibold">{email}</span></> : ''} inom kort. Då berättar vi mer om hur allt fungerar och svarar på dina frågor.
-                  <span className="block text-xs mt-1.5 text-slate-400">Kolla gärna skräpposten om du inte ser något.</span>
+                  Vi har skickat ett mejl till <span className="font-semibold break-all">{email}</span> med hur allt fungerar, vad det kostar och en länk för att skapa ditt konto.
+                  <span className="block text-xs mt-1.5 text-slate-500">Ser du det inte inom några minuter, kolla skräpposten.</span>
                 </p>
               </div>
 
@@ -303,15 +303,15 @@ function HomeContactSection() {
 
               <div>
                 <label htmlFor="kontakt-anteckningar" className="flex items-center gap-1.5 text-sm font-semibold mb-1.5 text-slate-600">
-                  Anteckningar
-                  <span className="font-normal text-slate-500">· Frivilligt</span>
+                  Har du en fråga?
+                  <span className="font-normal text-slate-500">· Frivilligt, svaret står i mejlet</span>
                 </label>
                 <textarea
                   id="kontakt-anteckningar"
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
                   rows={3}
-                  placeholder="T.ex. något särskilt vi bör veta innan vi hör av oss"
+                  placeholder="T.ex. Jag har en webbshop, funkar det?"
                   className="w-full px-4 py-3 rounded-xl text-base outline-none transition-colors bg-white border border-slate-300 focus:border-[#2a72b5] focus:ring-2 focus:ring-[#2a72b5]/20 placeholder:text-slate-300 resize-none"
                   style={{ color: NAV_BG }}
                 />
@@ -325,7 +325,7 @@ function HomeContactSection() {
                 className="w-full py-4 rounded-xl font-bold text-white text-[15px] transition-all duration-200 hover:opacity-90 disabled:opacity-50"
                 style={{ backgroundColor: NAV_BG, boxShadow: `0 10px 24px ${NAV_BG}40` }}
               >
-                {sending ? 'Skickar…' : 'Skicka — så hör vi av oss'}
+                {sending ? 'Skickar…' : 'Skicka mejlet till mig'}
               </button>
 
               <p className="text-center text-xs text-slate-500 pt-1">
@@ -382,6 +382,12 @@ export default function Home() {
     // dismissed before appearing. See CookieConsent.tsx.
 
     if (!ref) {
+      // På mobil öppnas ingen popup av sig själv (2026-12-19). 95 % av
+      // mobilbesökarna lämnade på den första rutan: de klickade på en annons
+      // och fick en ruta i stället för sidan. Sidan har en fast knapp i
+      // nederkant som öppnar samma flöde när besökaren själv vill.
+      if (window.matchMedia('(max-width: 640px)').matches) return;
+
       // No ref at all — a direct/organic visit to enklabokslut.se. Show the
       // exact same ad funnel as ?ref=fb-pris (same hook image and copy),
       // minus the "Du kom hit via vår annons" pill since there's no ad.
@@ -500,6 +506,30 @@ export default function Home() {
   // igen direkt efteråt.
   const dismissHeroPopup = () => setShowHeroPopup(false);
 
+  // "Kom igång" i hero:n och den fasta knappen på mobil öppnar samma flöde.
+  // Besöket loggas som 'knapp' i qr_visits, så att det går att se hur långt de
+  // som själva valt att börja kommer — skilt från den automatiska popupen.
+  const openStartPopup = () => {
+    setShowHeroPopup(true);
+    fetch('/api/qr-track', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ref: 'knapp', stage: 'questions' }),
+    })
+      .then((r) => r.json())
+      .then((data) => setPopupVisitId(data.id ?? null))
+      .catch(() => {});
+  };
+
+  // Den fasta knappen på mobil syns först när hero:ns egen knapp scrollats ur bild.
+  const [showStickyCta, setShowStickyCta] = useState(false);
+  useEffect(() => {
+    const onScroll = () => setShowStickyCta(window.scrollY > 520);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
   useEffect(() => {
     if (!loading && !user) {
       const hasSeenPopup = sessionStorage.getItem('hasSeenInfoPopup');
@@ -562,7 +592,7 @@ export default function Home() {
           <div className="flex flex-row gap-3 mt-8 lg:mt-9">
             <button
               type="button"
-              onClick={() => setShowHeroPopup(true)}
+              onClick={openStartPopup}
               className="flex-1 sm:flex-none flex items-center justify-center h-12 lg:h-[52px] sm:px-8 rounded-lg text-[16px] font-bold transition-colors duration-200 hover:bg-[#8db6f5]"
               style={{ backgroundColor: ACCENT, color: NAV_BG }}
             >
@@ -1099,6 +1129,27 @@ export default function Home() {
         </div>
       </section>
 
+      {/* Fast knapp på mobil: sidan är ett dussin skärmar lång och hero:ns
+          knapp är borta efter första scrollen. */}
+      {!popupOpen && (
+        <div
+          className={`sm:hidden fixed inset-x-0 bottom-0 z-[90] px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] bg-white/95 backdrop-blur border-t border-slate-200 transition-transform duration-300 ${
+            showStickyCta ? 'translate-y-0' : 'translate-y-full'
+          }`}
+          aria-hidden={!showStickyCta}
+        >
+          <button
+            type="button"
+            onClick={openStartPopup}
+            tabIndex={showStickyCta ? 0 : -1}
+            className="w-full h-12 rounded-lg text-[16px] font-bold"
+            style={{ backgroundColor: NAV_BG, color: '#ffffff' }}
+          >
+            Kom igång – 399 kr/mån
+          </button>
+        </div>
+      )}
+
       {/* ══════════════════════════════════════════
           BREV-, FACEBOOK- & ORGANISK POPUP — samma flöde (AdFunnel) för besökare
           från utskicksbrevets QR-kod (?ref=brev-*), Facebook-annonsen (?ref=fb-*)
@@ -1121,13 +1172,13 @@ export default function Home() {
 
           <div className="relative w-full sm:max-w-lg max-h-[90vh] overflow-y-auto animate-[popIn_0.28s_cubic-bezier(0.16,1,0.3,1)]">
             {showHeroPopup ? (
-              <AdFunnel refCode={null} onClose={dismissHeroPopup} source="organic" skipHook offerSignup visitId={popupVisitId} />
+              <AdFunnel refCode={null} onClose={dismissHeroPopup} source="organic" skipHook visitId={popupVisitId} />
             ) : showBrevPopup ? (
               <AdFunnel refCode={brevRef} onClose={dismissBrevPopup} source="brev" visitId={popupVisitId} />
             ) : showFbPopup ? (
               <AdFunnel refCode={fbRef} onClose={dismissFbPopup} source="annons" visitId={popupVisitId} />
             ) : (
-              <AdFunnel refCode={null} onClose={dismissOrganicPopup} source="organic" offerSignup visitId={popupVisitId} />
+              <AdFunnel refCode={null} onClose={dismissOrganicPopup} source="organic" visitId={popupVisitId} />
             )}
           </div>
 

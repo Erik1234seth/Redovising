@@ -4,9 +4,10 @@ import { useState, Suspense } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { useAuth } from '@/contexts/AuthContext';
+import { BRAND, Wordmark } from '@/components/Logo';
 
-const CORAL = '#E95C63';
-const NAV_BG = '#173b57';
+// Samma färger som startsidan (BRAND, ombrandningen 2026-12-05). Korallen är borta.
+const NAV_BG = BRAND.navy;
 
 function LoginForm() {
   const [email, setEmail] = useState('');
@@ -47,7 +48,7 @@ function LoginForm() {
       )}
 
       <div>
-        <label htmlFor="email" className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5">
+        <label htmlFor="email" className="block text-sm font-semibold text-slate-700 mb-1.5">
           E-postadress
         </label>
         <input
@@ -56,14 +57,14 @@ function LoginForm() {
           required
           value={email}
           onChange={e => setEmail(e.target.value)}
-          className="w-full px-4 py-3 text-sm text-slate-700 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:bg-white transition placeholder-slate-400"
-          style={{ '--tw-ring-color': NAV_BG } as React.CSSProperties}
+          className="w-full px-4 py-3 text-base text-slate-800 bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:border-transparent transition placeholder-slate-400"
+          style={{ '--tw-ring-color': BRAND.blue } as React.CSSProperties}
           placeholder="din@epost.se"
         />
       </div>
 
       <div>
-        <label htmlFor="password" className="block text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1.5">
+        <label htmlFor="password" className="block text-sm font-semibold text-slate-700 mb-1.5">
           Lösenord
         </label>
         <input
@@ -72,8 +73,8 @@ function LoginForm() {
           required
           value={password}
           onChange={e => setPassword(e.target.value)}
-          className="w-full px-4 py-3 text-sm text-slate-700 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:bg-white transition placeholder-slate-400"
-          style={{ '--tw-ring-color': NAV_BG } as React.CSSProperties}
+          className="w-full px-4 py-3 text-base text-slate-800 bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:border-transparent transition placeholder-slate-400"
+          style={{ '--tw-ring-color': BRAND.blue } as React.CSSProperties}
           placeholder="••••••••"
         />
       </div>
@@ -81,15 +82,15 @@ function LoginForm() {
       <button
         type="submit"
         disabled={loading}
-        className="w-full py-4 rounded-xl font-bold text-sm text-white transition-all duration-200 disabled:opacity-40 disabled:cursor-not-allowed hover:scale-[1.01] mt-1"
-        style={{ backgroundColor: CORAL, boxShadow: `0 8px 20px ${CORAL}40` }}
+        className="w-full h-12 rounded-lg font-bold text-base text-white transition-opacity duration-200 hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed mt-1"
+        style={{ backgroundColor: NAV_BG }}
       >
-        {loading ? 'Loggar in...' : 'Logga in →'}
+        {loading ? 'Loggar in…' : 'Logga in'}
       </button>
 
       <p className="text-center text-sm text-slate-500">
         Inget konto?{' '}
-        <Link href="/auth/signup" className="font-semibold hover:opacity-80" style={{ color: CORAL }}>
+        <Link href="/auth/signup" className="font-semibold underline-offset-2 hover:underline" style={{ color: BRAND.blue }}>
           Skapa konto
         </Link>
       </p>
@@ -102,26 +103,21 @@ export default function AppLoginPage() {
     <div className="min-h-screen bg-slate-50 flex flex-col">
 
       {/* Brand bar */}
-      <div className="px-6 py-4" style={{ backgroundColor: NAV_BG }}>
-        <div className="max-w-md mx-auto flex items-center gap-2.5">
-          <div className="w-7 h-7 rounded-lg flex items-center justify-center" style={{ backgroundColor: CORAL }}>
-            <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.5}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-            </svg>
-          </div>
-          <span className="text-[15px] font-bold text-white tracking-tight">Enkla Bokslut</span>
+      <div className="px-5 py-4" style={{ backgroundColor: NAV_BG }}>
+        <div className="max-w-md mx-auto">
+          <Wordmark className="text-[22px]" />
         </div>
       </div>
 
       {/* Formulär */}
-      <div className="flex-1 flex items-center justify-center px-4 py-12">
+      <div className="flex-1 flex items-start sm:items-center justify-center px-4 py-8 sm:py-12">
         <div className="w-full max-w-md">
-          <div className="text-center mb-8">
-            <h1 className="text-3xl font-extrabold mb-2" style={{ color: NAV_BG }}>Logga in</h1>
-            <p className="text-slate-500 text-sm">Välkommen tillbaka</p>
+          <div className="text-center mb-6 sm:mb-8">
+            <h1 className="text-[28px] sm:text-3xl font-extrabold tracking-tight mb-2" style={{ color: NAV_BG }}>Logga in</h1>
+            <p className="text-slate-600 text-[15px]">Välkommen tillbaka</p>
           </div>
 
-          <div className="bg-white rounded-2xl border border-slate-200 p-8" style={{ boxShadow: `0 24px 64px ${NAV_BG}12` }}>
+          <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-8" style={{ boxShadow: `0 24px 64px ${NAV_BG}12` }}>
             <Suspense fallback={<div className="flex flex-col gap-4 animate-pulse"><div className="h-12 bg-slate-100 rounded-xl" /><div className="h-12 bg-slate-100 rounded-xl" /><div className="h-12 bg-slate-100 rounded-xl" /></div>}>
               <LoginForm />
             </Suspense>

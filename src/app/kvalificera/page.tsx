@@ -38,6 +38,8 @@ const forklaringar: Record<string, string> = {
     'Persontransportverksamheter har ofta särskilda regler och en mer omfattande redovisning. För att hålla tjänsten enkel och prisvärd omfattas de inte av Enkla Bokslut.',
   utlandsmoms:
     'Enkla Bokslut är utvecklat för företag som endast redovisar svensk moms. Redovisning i andra länder innebär särskilda momsregler som inte ingår i tjänsten.',
+  undantag:
+    'Anställda, skogs- och lantbruk, taxi och moms i andra länder har egna regler: löner och arbetsgivardeklarationer, skogskonto, kassaregler och utländsk momsredovisning. Genom att låta bli dem kan vi hålla tjänsten enkel, trygg och prisvärd.',
 };
 
 const passar = [
@@ -339,7 +341,14 @@ function KvalificeraFlow() {
             <circle cx="12" cy="12" r="9" />
             <path strokeLinecap="round" d="M12 11v5M12 7.5v.5" />
           </svg>
-          <p className="text-sm leading-relaxed" style={{ color: NAV_BG }}>{q.help}</p>
+          <div className="text-sm leading-relaxed" style={{ color: NAV_BG }}>
+            <p>{q.help}</p>
+            {q.items && (
+              <ul className="mt-1.5 space-y-1 list-disc pl-5">
+                {q.items.map((item) => <li key={item}>{item}</li>)}
+              </ul>
+            )}
+          </div>
         </div>
 
         <div className="mt-7 sm:mt-auto sm:pt-8">

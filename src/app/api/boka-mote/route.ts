@@ -3,6 +3,7 @@ import { Resend } from 'resend';
 import { sendAndLog, INTERNAL_NOTICE_TO } from '@/lib/email-log';
 import { createClient } from '@supabase/supabase-js';
 import { meetingConfirmationEmail } from '@/lib/emails/meeting-confirmation';
+import { sendViaGmail } from '@/lib/emails/send-via-gmail';
 import { createMeetingEvent } from '@/lib/googleCalendar';
 import { isSlotTaken, SLOT_TAKEN_MESSAGE } from '@/lib/meetingAvailability';
 import { TIME_SLOTS } from '@/lib/meetingSlots';
@@ -68,13 +69,9 @@ export async function POST(req: NextRequest) {
     // ställe så att en bokning ser likadan ut oavsett var den gjordes.
     const booking = meetingConfirmationEmail({ name, phone, date, time });
 
-    await sendAndLog(resend, {
-      from: 'Enkla Bokslut <noreply@enklabokslut.se>',
-      replyTo: 'erik@enklabokslut.se',
-      to: email,
-      subject: booking.subject,
-      html: booking.html,
-    }, 'motebokning');
+    // Från Eriks Gmail, inte noreply@ — inga mejl till kunder går från noreply.
+    // Svaret landar i tråden som mail-AI:n bevakar.
+    await sendViaGmail({ to: email, subject: booking.subject, html: booking.html, kind: 'motebokning' });
 
     return NextResponse.json({ ok: true });
   } catch (error: any) {

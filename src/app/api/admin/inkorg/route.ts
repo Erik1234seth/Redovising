@@ -48,7 +48,7 @@ const SKICKADE_DAGAR = 2;
 const SKICKAD_MARGINAL_MS = 5 * 60_000;
 
 /** SMS-mallarna som går ut av sig själva. De visas nedtonade och räknas inte som en konversation. */
-const AUTOMATISKA = ['lead_welcome', 'lead_paminnelse', 'lead_booking', 'mejl_notis', 'meeting_reminder'];
+const AUTOMATISKA = ['lead_welcome', 'lead_paminnelse', 'lead_uppfoljning_1', 'lead_booking', 'mejl_notis', 'meeting_reminder'];
 
 /** Ett konto blir kund när startåret och bokföringsmetoden finns, oavsett om de fylls i här eller i personvyn. */
 function kategori(p: Built, klara: Set<string>): InkorgKategori {

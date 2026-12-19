@@ -3,6 +3,8 @@ import { normalizePhone } from './phone';
 import { sendSms } from './twilio';
 import { sendViaGmail } from '../emails/send-via-gmail';
 import { leadWelcomeEmail } from '../emails/lead-welcome';
+import { signupUrl } from '../signupUrl';
+import { baraArsbetalning } from '../arsbetalning';
 import { meetingConfirmationEmail } from '../emails/meeting-confirmation';
 import { formatMeetingDate } from '../meetingSlots';
 import { createMeetingEvent } from '../googleCalendar';
@@ -81,14 +83,19 @@ export interface LeadResult {
 }
 
 /**
- * Välkomstmeddelandet, ordagrant som Erik vill ha det. Ligger på 170 tecken och
- * går alltså som två segment — under 160 hade räckt med ett, men signaturen är
- * värd skillnaden. Å, Ä och Ö är gratis i SMS; emoji och tankstreck är det inte.
+ * Välkomst-SMS:et. Sedan 2026-12-19 bär det samma väg vidare som mejlet — länken
+ * till kontoskapandet — så att den som aldrig öppnar mejlet ändå har den i
+ * telefonen. Utan namn och mejl i länken: de gör den lång, och SMS:et ska rymmas
+ * på två segment. Å, Ä och Ö är gratis i SMS; emoji och tankstreck är det inte.
  */
-export const WELCOME_SMS =
-  'Hej! Erik på EnklaBokslut här. Vi har precis skickat ett mejl till dig. ' +
-  'Kika gärna i inkorgen och även skräpposten om du inte hittar det.\n\n' +
-  'Hälsningar\nOss på EnklaBokslut';
+export function welcomeSms(): string {
+  return (
+    'Hej! Erik på EnklaBokslut här. Jag har skickat ett mejl med hur allt funkar ' +
+    'och vad det kostar. Vill du komma igång direkt skapar du ditt konto här: ' +
+    signupUrl(baraArsbetalning() ? 'yearly' : null) +
+    '\n\nHälsningar\nOss på EnklaBokslut'
+  );
+}
 
 /**
  * Har personen bokat en tid i snabbformuläret är "vi har skickat ett mejl"
@@ -243,7 +250,7 @@ export async function handleNewLead(
           date: booking.date,
           time: booking.time,
         })
-      : lead.welcomeEmail ?? leadWelcomeEmail();
+      : lead.welcomeEmail ?? leadWelcomeEmail({ email: lead.email, namn: lead.name });
     emailed = await sendViaGmail({
       to: lead.email,
       subject,
@@ -255,7 +262,7 @@ export async function handleNewLead(
   const sms = await sendLeadSms(
     supabase,
     phone,
-    booking ? bookingSms(booking.date, booking.time) : WELCOME_SMS,
+    booking ? bookingSms(booking.date, booking.time) : welcomeSms(),
     booking ? BOOKING_SMS_KIND : WELCOME_KIND,
   );
   return { ...sms, phone, emailed };
