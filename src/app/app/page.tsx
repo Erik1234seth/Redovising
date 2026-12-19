@@ -9,6 +9,7 @@ import { useMainSiteUrl } from '@/lib/useMainSiteUrl';
 import { BankradLista, type Bankrad, formatKr, kortIban } from '@/components/Bankrader';
 import BankKoppla from '@/components/BankKoppla';
 import BankHamtar from '@/components/BankHamtar';
+import { BRAND } from '@/components/Logo';
 
 const NAV_BG = '#173b57';
 
@@ -18,7 +19,7 @@ const NAV_BG = '#173b57';
  * byrån bokfört. Allt annat finns i vänstermenyn.
  */
 
-interface Checkpunkt { id: 'foretag' | 'bank' | 'ombud' | 'underlag' | 'kassa'; klar: boolean; valfri?: boolean }
+interface Checkpunkt { id: 'bank' | 'ombud' | 'underlag' | 'kassa'; klar: boolean; valfri?: boolean }
 
 interface Bankkonto {
   kontoHash: string;
@@ -78,7 +79,6 @@ function Checklista({ punkter, onOmbud, onKopplaBank }: { punkter: Checkpunkt[];
   const mainSite = useMainSiteUrl();
   const [visaOmbud, setVisaOmbud] = useState(false);
   const TEXT: Record<Checkpunkt['id'], { titel: string; text: string; knapp: string; href?: string }> = {
-    foretag: { titel: 'Fyll i ditt organisationsnummer', text: 'För enskild firma är det ditt personnummer', knapp: 'Fyll i', href: '/konto' },
     bank: { titel: 'Koppla ditt bankkonto', text: 'Transaktionerna hämtas varje morgon, så slipper du kontoutdrag', knapp: 'Koppla' },
     ombud: { titel: 'Registrera oss som ombud hos Skatteverket', text: 'Så kan vi lämna moms och deklaration åt dig', knapp: 'Visa hur' },
     underlag: { titel: 'Skicka in ditt första underlag', text: 'Mejla kvitton och fakturor till erik@enklabokslut.se eller ladda upp dem', knapp: 'Ladda upp', href: '/underlag' },
@@ -88,7 +88,22 @@ function Checklista({ punkter, onOmbud, onKopplaBank }: { punkter: Checkpunkt[];
   const klara = kravda.filter((p) => p.klar).length;
   if (punkter.every((p) => p.klar)) return null;
 
+  // Tills första underlaget kommit in: en ruta som säger att allt är igång
+  // och att kunden kan börja mejla, så att listan nedanför inte känns som krav.
+  const ny = punkter.some((p) => p.id === 'underlag' && !p.klar);
+
   return (
+    <>
+    {ny && (
+      <section className="rounded-2xl p-6 mb-4" style={{ backgroundColor: BRAND.skySurface }}>
+        <h2 className="font-bold text-[17px]" style={{ color: NAV_BG }}>Allt är igång – du kan börja direkt</h2>
+        <p className="mt-1.5 text-[15px] leading-relaxed text-slate-600">
+          Mejla dina kvitton och fakturor till{' '}
+          <a href="mailto:erik@enklabokslut.se" className="font-semibold underline underline-offset-2" style={{ color: NAV_BG }}>erik@enklabokslut.se</a>{' '}
+          så sköter vi bokföringen. Ett foto med mobilen räcker. Stegen nedan gör det enklare för oss, men du kan ta dem när det passar.
+        </p>
+      </section>
+    )}
     <section className="bg-white rounded-2xl border border-slate-200 p-6">
       <div className="flex items-baseline justify-between gap-4">
         <h2 className="font-bold text-slate-800 text-[17px]">Kom igång</h2>
@@ -150,6 +165,7 @@ function Checklista({ punkter, onOmbud, onKopplaBank }: { punkter: Checkpunkt[];
         })}
       </ul>
     </section>
+    </>
   );
 }
 
