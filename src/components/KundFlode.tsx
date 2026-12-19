@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { BRAND } from '@/components/Logo';
 import { questions } from '@/data/kvalificera-questions';
 import { packages } from '@/data/packages';
-import { trackLeadConversion } from '@/lib/google-ads';
+import { trackConversion } from '@/lib/google-ads';
 import { KUNDFLODE_EVENT, type Flode } from '@/lib/kundflode';
 
 /**
@@ -231,6 +231,7 @@ export default function KundFlode() {
     try {
       const { ok, data } = await post('/api/bli-kund', { steg: 'epost', email, ref: kalla });
       if (!ok) { setFel(data.error || 'Något gick fel. Försök igen.'); return; }
+      if (!data.kund) trackConversion('bliKundMejl');
       gaTill(data.kund ? 'bk_kund' : 'bk_fragor');
     } catch {
       setFel('Något gick fel. Försök igen.');
@@ -264,8 +265,9 @@ export default function KundFlode() {
         if (data.kund) gaTill('bk_kund');
         return;
       }
-      trackLeadConversion();
       spara('bk_klar');
+      // Vänta in konverteringen: sidan byts direkt efteråt.
+      await trackConversion('kund');
       window.location.href = data.url;
     } catch {
       setFel('Kontot kunde inte skapas. Försök igen.');
@@ -285,7 +287,7 @@ export default function KundFlode() {
         answers: { enskild: true, omsattning: true },
       });
       if (!ok) { setFel(data.error || 'Något gick fel. Försök igen.'); return; }
-      trackLeadConversion();
+      trackConversion('leadMejl');
       setKlarRing(false);
       setFraga('');
       gaTill('vm_klar');
@@ -303,7 +305,7 @@ export default function KundFlode() {
     try {
       const { ok, data } = await post('/api/ring-mig', { telefon, fraga, ref: kalla });
       if (!ok) { setFel(data.error || 'Något gick fel. Försök igen.'); return; }
-      trackLeadConversion();
+      trackConversion('leadRing');
       setKlarRing(true);
       setFraga('');
       gaTill('vm_klar');

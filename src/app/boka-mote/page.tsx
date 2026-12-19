@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { TIME_SLOTS, isSlotBooked, toDateStr, firstBookableDate, upcomingWeekdays } from '@/lib/meetingSlots';
-import { trackLeadConversion } from '@/lib/google-ads';
+import { trackConversion } from '@/lib/google-ads';
 import { BRAND } from '@/components/Logo';
 
 // Samma uttryck som Om oss och Priser: mörkblå hero med accentstreck, sedan
@@ -118,7 +118,7 @@ export default function BokaMote() {
         return;
       }
       if (!res.ok) throw new Error('Något gick fel');
-      trackLeadConversion();
+      trackConversion('kontaktformular');
       setStep('done');
     } catch {
       setError('Något gick fel. Försök igen eller mejla oss direkt.');

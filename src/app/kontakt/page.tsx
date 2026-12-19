@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { BRAND } from '@/components/Logo';
-import { trackLeadConversion } from '@/lib/google-ads';
+import { trackConversion } from '@/lib/google-ads';
 
 // Samma färger som startsidan (BRAND, ombrandningen 2026-12-05). Korallen är borta.
 const NAV_BG = BRAND.navy;
@@ -38,7 +38,7 @@ export default function KontaktPage() {
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Kunde inte skicka meddelandet');
-      trackLeadConversion();
+      trackConversion('kontaktformular');
       setSentTo(email);
       setName('');
       setEmail('');

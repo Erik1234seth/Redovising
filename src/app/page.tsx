@@ -8,7 +8,7 @@ import { BRAND } from '@/components/Logo';
 import { BildSektion, Svang } from '@/components/BildSektion';
 import { baraArsbetalning } from '@/lib/arsbetalning';
 import { Arspris } from '@/components/Arspris';
-import { trackLeadConversion } from '@/lib/google-ads';
+import { trackConversion } from '@/lib/google-ads';
 
 // Marinblått bär sidan. Färgen kommer från ljusa ytor (himmel, mint), gröna
 // bockar för det som ingår och klarblått för länkar — ingen skrikig accent.
@@ -173,7 +173,7 @@ function HomeContactSection() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Något gick fel');
-      trackLeadConversion();
+      trackConversion('kontaktformular');
       setSent(true);
     } catch (err: any) {
       setSendError(err.message || 'Något gick fel. Försök igen.');
