@@ -30,10 +30,10 @@ export async function GET(request: NextRequest) {
   if (!user) return NextResponse.json({ error: 'Inte inloggad' }, { status: 401 });
   const id = request.nextUrl.searchParams.get('id') ?? '';
   const supabase = createServerClient();
-  const { data: f } = await supabase.from('bokforing_underlag').select('file_name, file_path, mime_type').eq('id', id).eq('user_id', user.id).maybeSingle();
+  const { data: f } = await supabase.from('bokforing_underlag').select('file_name, file_path, original_path, mime_type').eq('id', id).eq('user_id', user.id).maybeSingle();
   if (!f) return NextResponse.json({ error: 'Filen finns inte' }, { status: 404 });
   try {
-    const { data: blob, error } = await supabase.storage.from(UNDERLAG_BUCKET).download(f.file_path);
+    const { data: blob, error } = await supabase.storage.from(UNDERLAG_BUCKET).download(f.original_path || f.file_path);
     if (error || !blob) throw new Error(error?.message ?? 'filen gick inte att hämta');
     const { bilder } = await gorOmFil(Buffer.from(await blob.arrayBuffer()), f.file_name, f.mime_type ?? '');
     const ut: string[] = [];

@@ -79,7 +79,7 @@ function filtyp(namn: string, mime: string | null): Fragefil['typ'] {
 async function lasFiler(supabase: SupabaseClient, userId: string, ids: string[]): Promise<Map<string, Fragefil[]>> {
   const ut = new Map<string, Fragefil[]>();
   for (const del of iDelar([...new Set(ids)], 100)) {
-    const kolumner = 'id, file_name, file_path, mime_type, del_av, source';
+    const kolumner = 'id, file_name, file_path, original_path, mime_type, del_av, source';
     const [huvud, sidor] = await Promise.all([
       supabase.from('bokforing_underlag').select(kolumner).eq('user_id', userId).in('id', del),
       supabase.from('bokforing_underlag').select(kolumner).eq('user_id', userId).in('del_av', del).order('file_name'),
@@ -89,11 +89,14 @@ async function lasFiler(supabase: SupabaseClient, userId: string, ids: string[])
       // Filen vi själva gör av appens fakturor är text till AI:n, inget kunden känner igen
       .filter((f) => f.source !== 'appdata' && !(f.mime_type ?? '').startsWith('message/'));
     if (!rader.length) continue;
-    const { data: lankar } = await supabase.storage.from(BUCKET).createSignedUrls(rader.map((f) => f.file_path), LANK_S);
+    const { data: lankar } = await supabase.storage.from(BUCKET).createSignedUrls([...new Set(rader.flatMap((f) => [f.file_path, f.original_path]).filter((x): x is string => !!x))], LANK_S);
     const lank = new Map((lankar ?? []).map((l) => [l.path, l.signedUrl]));
     for (const f of rader) {
       const till = (f.del_av as string | null) && del.includes(f.del_av) ? f.del_av : f.id;
-      ut.set(till, [...(ut.get(till) ?? []), { id: f.id, underlagId: till, namn: f.file_name, typ: filtyp(f.file_name, f.mime_type), url: lank.get(f.file_path) ?? null }]);
+      const mini = lank.get(f.file_path) || null;
+      // Kunden ser sin egen fil, inte kopian vi gjort kompakt (@/lib/underlag/komprimera)
+      const url = (f.original_path && lank.get(f.original_path)) || mini;
+      ut.set(till, [...(ut.get(till) ?? []), { id: f.id, underlagId: till, namn: f.file_name, typ: filtyp(f.file_name, f.mime_type), url, mini }]);
     }
   }
   return ut;

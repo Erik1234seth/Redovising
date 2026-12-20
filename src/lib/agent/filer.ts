@@ -49,7 +49,14 @@ async function lasPdf(bytes: Buffer): Promise<{ text: string; bilder: string[]; 
   const pdfjsLib: any = await import('pdfjs-dist/legacy/build/pdf.mjs'); // eslint-disable-line @typescript-eslint/no-explicit-any
   const { resolve } = await import('path');
   pdfjsLib.GlobalWorkerOptions.workerSrc = `file://${resolve(process.cwd(), 'node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs')}`;
-  const doc = await pdfjsLib.getDocument({ data: new Uint8Array(bytes), password: '' }).promise;
+  // Många fakturor bär inte med sina typsnitt (Helvetica, Times), och skannade
+  // PDF:er är ofta packade så att pdfjs behöver sina wasm-filer. Utan de här
+  // mapparna blir sidan tom på Vercel. De följer med via next.config.ts.
+  const hjalpfiler = (mapp: string) => `${resolve(process.cwd(), 'node_modules/pdfjs-dist', mapp).replace(/\\/g, '/')}/`;
+  const doc = await pdfjsLib.getDocument({
+    data: new Uint8Array(bytes), password: '',
+    standardFontDataUrl: hjalpfiler('standard_fonts'), cMapUrl: hjalpfiler('cmaps'), wasmUrl: hjalpfiler('wasm'),
+  }).promise;
   try {
     const sidor = Number(doc.numPages);
     const texter: string[] = [];

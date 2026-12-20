@@ -20,11 +20,17 @@ const nextConfig: NextConfig = {
     // PDF:er på kundens frågesida och i medarbetarens chatt läses och ritas med pdfjs
     '/api/fragor/fil': [
       './node_modules/pdfjs-dist/legacy/build/**/*',
+      './node_modules/pdfjs-dist/standard_fonts/**/*',
+      './node_modules/pdfjs-dist/cmaps/**/*',
+      './node_modules/pdfjs-dist/wasm/**/*',
       './node_modules/@napi-rs/canvas/**/*',
       './node_modules/@napi-rs/canvas-linux-x64-gnu/**/*',
     ],
     '/api/admin/agent/fil': [
       './node_modules/pdfjs-dist/legacy/build/**/*',
+      './node_modules/pdfjs-dist/standard_fonts/**/*',
+      './node_modules/pdfjs-dist/cmaps/**/*',
+      './node_modules/pdfjs-dist/wasm/**/*',
       './node_modules/@napi-rs/canvas/**/*',
       './node_modules/@napi-rs/canvas-linux-x64-gnu/**/*',
     ],

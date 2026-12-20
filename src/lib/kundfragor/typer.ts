@@ -73,7 +73,10 @@ export interface Fragefil {
   underlagId: string;
   namn: string;
   typ: 'bild' | 'pdf' | 'annan';
+  /** Filen precis som kunden skickade in den. */
   url: string | null;
+  /** Vår förminskade kopia, bara till miniatyrerna. */
+  mini: string | null;
 }
 
 /** Frågan på kundens sida. Bakgrunden till byrån följer aldrig med. */

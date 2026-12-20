@@ -7,7 +7,9 @@ import type { Fragefil } from '@/lib/kundfragor/typer';
 /**
  * Kvitton och fakturor på kundens frågesida. Ett papper i taget ligger stort,
  * i sina egna proportioner; finns fler filer eller sidor väljs de i raden
- * under. PDF:er visas som bilder, eftersom mobilen inte visar en PDF i en ruta.
+ * under. Det är kundens egen fil som visas. PDF:er visas som bilder, eftersom
+ * mobilen inte visar en PDF i en ruta, med en länk till själva filen. Det som
+ * inte går att visa som bild är bara en länk.
  * Ett tryck öppnar papperet i helskärm, ett till förstorar där man trycker.
  */
 
@@ -29,7 +31,7 @@ function pdfSidor(id: string): Promise<string[]> {
   return p;
 }
 
-interface Sida { nyckel: string; fil: Fragefil; nr: number; av: number; /** Null medan den hämtas eller när den inte går att visa. */ src: string | null; trasig: boolean }
+interface Sida { nyckel: string; fil: Fragefil; nr: number; av: number; /** Null medan den hämtas eller när den inte går att visa. */ src: string | null; /** Till miniatyren. */ mini: string | null; trasig: boolean }
 
 function useSidor(filer: Fragefil[]): [Sida[], (filId: string) => void] {
   const [pdf, setPdf] = useState<Record<string, string[] | 'fel'>>({});
@@ -43,13 +45,13 @@ function useSidor(filer: Fragefil[]): [Sida[], (filId: string) => void] {
     return () => { av = true; };
   }, [ids]);
   const sidor = filer.flatMap((fil): Sida[] => {
-    const en = (src: string | null, trasig: boolean) => [{ nyckel: fil.id, fil, nr: 1, av: 1, src, trasig }];
+    const en = (src: string | null, trasig: boolean) => [{ nyckel: fil.id, fil, nr: 1, av: 1, src, mini: src && (fil.mini ?? src), trasig }];
     if (fil.typ === 'bild') return en(fil.url, !fil.url || trasiga.has(fil.id));
     if (fil.typ === 'annan') return en(null, true);
     const b = pdf[fil.id];
     if (!b) return en(null, false);
     if (b === 'fel') return en(null, true);
-    return b.map((src, i) => ({ nyckel: `${fil.id}-${i}`, fil, nr: i + 1, av: b.length, src, trasig: false }));
+    return b.map((src, i) => ({ nyckel: `${fil.id}-${i}`, fil, nr: i + 1, av: b.length, src, mini: src, trasig: false }));
   });
   return [sidor, useCallback((id: string) => setTrasiga((t) => new Set(t).add(id)), [])];
 }
@@ -97,6 +99,10 @@ export default function Underlagsvisare({ filer, underlagId, onUnderlag }: {
         )}
       </div>
 
+      {visad.fil.typ === 'pdf' && !visad.trasig && visad.fil.url && (
+        <a href={visad.fil.url} target="_blank" rel="noreferrer" className="mt-2 inline-block py-1 text-[15px] font-semibold text-[#2a72b5] hover:underline">Öppna PDF:en</a>
+      )}
+
       {sidor.length > 1 && (
         <div className="mt-2 flex gap-2 overflow-x-auto p-1 -mx-1 [scrollbar-width:thin] [scrollbar-color:#c3cedb_transparent]" role="group" aria-label="Välj kvitto eller sida">
           {sidor.map((s, i) => (
@@ -104,9 +110,9 @@ export default function Underlagsvisare({ filer, underlagId, onUnderlag }: {
               onClick={() => { setVald(s.nyckel); if (s.fil.underlagId !== underlagId) { harifran.current = s.fil.underlagId; onUnderlag(s.fil.underlagId); } }}
               ref={(el) => { if (el && s === visad) el.parentElement!.scrollLeft = Math.max(0, el.offsetLeft - el.parentElement!.offsetLeft - 80); }}
               className={`shrink-0 w-12 h-16 rounded-md overflow-hidden bg-white flex items-center justify-center ring-offset-2 ring-offset-slate-50 transition ${s === visad ? 'ring-2 ring-[#2a72b5]' : 'ring-1 ring-slate-300 hover:ring-slate-400'}`}>
-              {s.src && !s.trasig
+              {s.mini && !s.trasig
                 // eslint-disable-next-line @next/next/no-img-element
-                ? <img src={s.src} alt="" className="w-full h-full object-cover object-top" />
+                ? <img src={s.mini} alt="" className="w-full h-full object-cover object-top" />
                 : s.trasig ? <span className="text-[11px] font-semibold text-slate-500">Fil</span> : <Snurra />}
             </button>
           ))}
