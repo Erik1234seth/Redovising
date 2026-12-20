@@ -33,7 +33,7 @@ function escapeHtml(s: string) {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
-/** Står också i ringlistans mejl. */
+/** Eriks egen text om varför vi startade, i ringlistans mejl. */
 const BAKGRUND =
   'Vi startade enklabokslut efter att min kollega jobbat med redovisning för '
   + 'enskilda firmor vid sidan av hans vanliga jobb och inte riktigt förstod '
@@ -57,28 +57,21 @@ function fardigaDelar(kund = false): Del[] {
   const endastAr = baraArsbetalning();
 
   return [
-    { rubrik: 'Kort om oss', stycken: [BAKGRUND] },
     {
       rubrik: 'Så går det till',
       stycken: [
-        '<b>1. Du skapar ett konto.</b> Det tar en minut och du betalar inget då.',
-        '<b>2. Du gör oss till ombud hos Skatteverket</b>, så att vi kan lämna in åt dig. Vi visar hur, steg för steg.',
-        '<b>3. Du skickar in kvitton och fakturor</b> när det passar dig, via mejl eller direkt i portalen. Ett foto med mobilen räcker.',
-        '<b>4. Vi bokför och sköter momsen.</b> Är något oklart frågar vi dig, vi gissar aldrig.',
-        '<b>5. Vi gör bokslutet, NE-bilagan och firmans deklaration</b> efter årsskiftet och lämnar in till Skatteverket.',
+        '<b>1. Skapa ett konto.</b> Det tar en minut och du betalar inget då.',
+        '<b>2. Gör oss till ombud</b> hos Skatteverket. Vi visar hur.',
+        '<b>3. Skicka in kvitton och fakturor</b> via mejl eller i portalen.',
+        'Sedan sköter vi bokföring, moms, bokslut och firmans deklaration.',
       ],
     },
     {
       rubrik: 'Därför kan vi hålla priset',
       stycken: [
-        'Många byråer är byggda för aktiebolag, med årsredovisningar och löner, och tar betalt '
-          + 'därefter. En enskild firma kräver betydligt mindre arbete än så.',
-        'Vi tar bara emot enskilda firmor utan anställda som omsätter högst 3 miljoner kronor om '
-          + 'året. Alla våra kunder följer samma förenklade regler, så vi kan arbeta på samma sätt '
-          + 'för alla och låta tekniken ta rutinjobbet.',
-        'Det är arbetssättet vi har gjort enklare, inte kontrollen. Vi följer exakt samma regler '
-          + 'som andra byråer, och all bokföring och varje deklaration granskas innan något skickas '
-          + 'till Skatteverket.',
+        'Vi tar bara emot enskilda firmor utan anställda. Då kan vi arbeta på samma sätt för alla '
+          + 'och låta tekniken ta rutinjobbet.',
+        'Kontrollen sparar vi inte in på. Allt granskas innan det skickas till Skatteverket.',
       ],
     },
     {
@@ -88,9 +81,8 @@ function fardigaDelar(kund = false): Del[] {
         endastAr
           ? 'För 2026 betalar du hela årsbeloppet, 4 788 kr, efter att bokslut och firmans deklaration är inlämnade.'
           : 'Du kan också betala 4 788 kr för hela året.',
-        ...(kund ? ['Det är priset för nya kunder. Har du ett annat pris sedan tidigare är det ditt pris som gäller.'] : []),
-        'Bokföring, moms, bokslut, NE-bilaga och firmans deklaration ingår. Det finns inga tillval '
-          + 'som kostar extra och ingen bindningstid.',
+        ...(kund ? ['Har du ett annat pris sedan tidigare är det det som gäller.'] : []),
+        'Allt ingår. Inga tillval och ingen bindningstid.',
       ],
     },
   ];
@@ -106,7 +98,7 @@ export function fardigText(kund = false): string {
     .join('\n\n');
 }
 
-function rubrikHtml(rubrik: string, marginal = '30px 0 8px 0'): string {
+function rubrikHtml(rubrik: string, marginal = '26px 0 8px 0'): string {
   return `<p style="margin:${marginal}; font-size:18px; line-height:1.3; font-weight:700; color:#0a233d;">${rubrik}</p>`;
 }
 
@@ -137,7 +129,7 @@ function ram(innehall: string[]): string {
 
 function knapp(href: string, text: string): string {
   return (
-    '<p style="margin:16px 0 24px 0;">'
+    '<p style="margin:26px 0 22px 0;">'
     + `<a href="${escapeHtml(href)}" style="display:inline-block; background-color:#0a233d; color:#ffffff; `
     + `font-weight:700; font-size:16px; text-decoration:none; padding:14px 28px; border-radius:8px;">${text}</a></p>`
   );
@@ -176,19 +168,15 @@ export function forstaMejlet(params: {
   }
 
   const avslut = params.kund
-    ? ['Du har redan ett konto hos oss. Här loggar du in:', knapp('https://app.enklabokslut.se', 'Logga in')]
-    : [
-        'Vill du komma igång skapar du ditt konto här, det tar under en minut:',
-        knapp(signupUrl(baraArsbetalning() ? 'yearly' : null, { email: params.email, namn: params.namn }), 'Skapa ditt konto'),
-      ];
+    ? knapp('https://app.enklabokslut.se', 'Logga in')
+    : knapp(signupUrl(baraArsbetalning() ? 'yearly' : null, { email: params.email, namn: params.namn }), 'Skapa ditt konto');
 
   const html = ram([
     styckeHtml(greeting),
     styckeHtml(params.inledning),
     ...(svar.length ? [svarHtml(svar)] : []),
     ...fardigaDelar(params.kund).map(delHtml),
-    `<p style="margin:30px 0 0 0;">${avslut[0]}</p>`,
-    avslut[1],
+    avslut,
     styckeHtml('Har du frågor är det bara att svara på det här mejlet.'),
   ]);
 
