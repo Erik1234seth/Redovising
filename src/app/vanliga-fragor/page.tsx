@@ -79,8 +79,8 @@ function kategorier(): FaqKategori[] {
         {
           q: 'Vad kostar det?',
           a: endastAr
-            ? '399 kr i månaden exklusive moms. För 2026 finns bara årsbetalning, så du betalar för årets alla tolv månader på en gång: 4 788 kr för hela året. Allt ingår: löpande bokföring, moms, årsbokslut, NE-bilaga och deklaration.\n\nDu betalar inget i förskott. Fakturan kommer först när bokslutet och deklarationen är klara.'
-            : '399 kr i månaden exklusive moms, eller 4 788 kr för hela året. Allt ingår: löpande bokföring, moms, årsbokslut, NE-bilaga och deklaration.\n\nBetalar du årsvis faktureras du först när bokslutet och deklarationen är klara.',
+            ? '399 kr i månaden exklusive moms. För 2026 finns bara årsbetalning, så du betalar för årets alla tolv månader på en gång: 4 788 kr för hela året. Allt ingår: löpande bokföring, moms, årsbokslut, NE-bilaga och deklaration.\n\nDu betalar inget i förskott. Fakturan kommer först efter att bokslut och firmans deklaration är inlämnade.'
+            : '399 kr i månaden exklusive moms, eller 4 788 kr för hela året. Allt ingår: löpande bokföring, moms, årsbokslut, NE-bilaga och deklaration.\n\nBetalar du årsvis faktureras du först efter att bokslut och firmans deklaration är inlämnade.',
         },
         ...(endastAr
           ? [{

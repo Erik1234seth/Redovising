@@ -158,8 +158,8 @@ function Priskort({ endastAr }: { endastAr: boolean }) {
             <p className="text-sm font-bold text-white leading-snug">{endastAr ? 'Du betalar inget nu' : 'Ingen bindningstid'}</p>
             <p className="text-xs text-white/60 leading-snug mt-0.5">
               {endastAr
-                ? `Hela årets ${AR_TEXT} kr faktureras när bokslut och deklaration är färdigställda.`
-                : 'Månadsvis dras automatiskt varje månad. Årsvis faktureras först när bokslut och deklaration är färdigställda.'}
+                ? `Hela årets ${AR_TEXT} kr faktureras efter att bokslut och firmans deklaration är inlämnade.`
+                : 'Månadsvis dras automatiskt varje månad. Årsvis faktureras först efter att bokslut och firmans deklaration är inlämnade.'}
             </p>
           </div>
         </div>
@@ -172,7 +172,7 @@ function Priskort({ endastAr }: { endastAr: boolean }) {
           Kom igång
         </Link>
         <p className="text-center text-xs text-white/40 mt-4">
-          {endastAr ? 'Ingen betalning idag • Faktura efter färdigställt bokslut' : 'Ingen bindningstid • Avsluta när du vill'}
+          {endastAr ? 'Ingen betalning idag • Faktura efter att bokslut och firmans deklaration är inlämnade' : 'Ingen bindningstid • Avsluta när du vill'}
         </p>
       </div>
     </div>
@@ -184,21 +184,21 @@ export default function PriserPage() {
   const fragor = prisFragor();
 
   const heroFakta = endastAr
-    ? ['Exklusive moms', `${AR_TEXT} kr för hela året`, 'Faktura först när deklarationen är klar']
+    ? ['Exklusive moms', `${AR_TEXT} kr för hela året`, 'Faktura efter att bokslut och firmans deklaration är inlämnade']
     : ['Exklusive moms', 'Månadsvis eller årsvis', 'Ingen bindningstid'];
 
   const betalSteg = endastAr
     ? [
         { title: 'Du blir kund', body: 'Du svarar på några korta frågor och skapar ett konto. Du betalar ingenting nu.' },
         { title: 'Vi bokför under året', body: 'Du mejlar in underlagen när det passar dig. Vi bokför dem och sköter momsen.' },
-        { title: 'Bokslut och deklaration blir klara', body: 'Vi gör årsbokslutet, NE-bilagan och deklarationen och lämnar in dem till Skatteverket.' },
+        { title: 'Bokslut och deklaration lämnas in', body: 'Vi gör årsbokslutet, NE-bilagan och deklarationen och lämnar in dem till Skatteverket.' },
         { title: 'Då kommer fakturan', body: `En faktura på ${AR_TEXT} kr exkl. moms för hela året, inte en per månad.` },
       ]
     : [
         { title: 'Du blir kund', body: 'Du svarar på några korta frågor, skapar ett konto och väljer månadsvis eller årsvis.' },
         { title: 'Vi bokför under året', body: 'Du mejlar in underlagen när det passar dig. Vi bokför dem och sköter momsen.' },
-        { title: 'Bokslut och deklaration blir klara', body: 'Vi gör årsbokslutet, NE-bilagan och deklarationen och lämnar in dem till Skatteverket.' },
-        { title: 'Du betalar som du valt', body: `Månadsvis dras ${MANAD} kr varje månad. Årsvis faktureras ${AR_TEXT} kr när bokslut och deklaration är klara.` },
+        { title: 'Bokslut och deklaration lämnas in', body: 'Vi gör årsbokslutet, NE-bilagan och deklarationen och lämnar in dem till Skatteverket.' },
+        { title: 'Du betalar som du valt', body: `Månadsvis dras ${MANAD} kr varje månad. Årsvis faktureras ${AR_TEXT} kr efter att bokslut och firmans deklaration är inlämnade.` },
       ];
 
   return (
@@ -321,7 +321,7 @@ export default function PriserPage() {
           </h2>
           <p className="mt-4 max-w-2xl text-slate-600 text-base sm:text-lg leading-relaxed">
             {endastAr
-              ? 'Du betalar ingenting när du blir kund. Fakturan för hela året kommer först när bokslutet och deklarationen är klara.'
+              ? 'Du betalar ingenting när du blir kund. Fakturan för hela året kommer först efter att bokslut och firmans deklaration är inlämnade.'
               : `Du väljer själv om du vill betala ${MANAD} kr i månaden eller ${AR_TEXT} kr för hela året. Ingen bindningstid.`}
           </p>
 
@@ -347,7 +347,7 @@ export default function PriserPage() {
             <div className="mt-14 rounded-2xl p-7 sm:p-9 max-w-3xl bg-white">
               <h3 className="font-bold text-[19px]" style={{ color: NAV_BG }}>Varför bara årsbetalning?</h3>
               <p className="mt-3 text-slate-600 text-base leading-relaxed">
-                Bokslutet och deklarationen gäller hela kalenderåret, så det är hela året vi tar betalt för. Du får en faktura per år i stället för en varje månad, och den kommer först när arbetet är klart.
+                Bokslutet och deklarationen gäller hela kalenderåret, så det är hela året vi tar betalt för. Du får en faktura per år i stället för en varje månad, och den kommer först efter att bokslut och firmans deklaration är inlämnade.
               </p>
             </div>
           )}
@@ -472,7 +472,7 @@ export default function PriserPage() {
           </div>
           <p className="mt-6 text-[14px] text-white/55">
             {endastAr
-              ? `${MANAD} kr/mån exkl. moms · ${AR_TEXT} kr för hela året · Faktura först när bokslut och deklaration är klara`
+              ? `${MANAD} kr/mån exkl. moms · ${AR_TEXT} kr för hela året · Faktura efter att bokslut och firmans deklaration är inlämnade`
               : `${MANAD} kr/mån exkl. moms · Månadsvis eller årsvis · Ingen bindningstid`}
           </p>
           </div>

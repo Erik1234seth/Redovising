@@ -220,7 +220,7 @@ export default function BetalningPage() {
             <h1 className="text-[28px] sm:text-3xl font-extrabold tracking-tight mb-2" style={{ color: NAV_BG }}>Starta din prenumeration</h1>
             <p className="text-slate-600 text-[15px]">
               {endastAr
-                ? 'Allt inkluderat. Du betalar inget nu – fakturan kommer när bokslutet är klart.'
+                ? 'Allt inkluderat. Du betalar inget nu – fakturan kommer efter att bokslut och firmans deklaration är inlämnade.'
                 : 'Allt inkluderat, ingen bindningstid. Avsluta när du vill.'}
             </p>
           </div>
@@ -274,7 +274,7 @@ export default function BetalningPage() {
                     <>
                       <p className="text-sm font-bold text-white mb-3">Årsabonnemang</p>
                       <Arspris manad={pkg.price} ar={pkg.yearlyPrice} accent={BRAND.sky} />
-                      <p className="text-xs mt-3 text-white/35">Betala inget nu — vi fakturerar dig först när vi lämnat in ditt årsbokslut</p>
+                      <p className="text-xs mt-3 text-white/35">Betala inget nu — vi fakturerar dig först efter att bokslut och firmans deklaration är inlämnade</p>
                     </>
                   ) : (
                   <>
@@ -290,7 +290,7 @@ export default function BetalningPage() {
                     </div>
                   </div>
                   {billing === 'yearly'
-                    ? <p className="text-xs mt-2 text-white/35">Betala inget nu — vi fakturerar dig först när vi lämnat in ditt årsbokslut</p>
+                    ? <p className="text-xs mt-2 text-white/35">Betala inget nu — vi fakturerar dig först efter att bokslut och firmans deklaration är inlämnade</p>
                     : <p className="text-xs mt-1 text-white/40">Ingen bindningstid — avsluta när du vill</p>}
                   </>
                   )}

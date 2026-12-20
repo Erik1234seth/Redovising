@@ -59,7 +59,7 @@ export function uppfoljningSms(): string {
 /** Dag 3: hur det går till när man kommer igång — det folk oftast undrar. */
 export function uppfoljning3Email(email: string): { subject: string; html: string } {
   const betalning = baraArsbetalning()
-    ? 'Du betalar inget när du skapar kontot. Fakturan för året kommer först när bokslutet och deklarationen är klara.'
+    ? 'Du betalar inget när du skapar kontot. Fakturan för året kommer först efter att bokslut och firmans deklaration är inlämnade.'
     : 'Du betalar inget när du skapar kontot, och det finns ingen bindningstid.';
 
   return {

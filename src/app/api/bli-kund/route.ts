@@ -183,10 +183,10 @@ export async function POST(req: NextRequest) {
       await sendWelcomeEmails({
         email,
         name: namn,
-        planLabel: `${formateraPris(prisKr, 'yearly')} (exkl. moms) – faktureras när ditt årsbokslut lämnats in`,
+        planLabel: `${formateraPris(prisKr, 'yearly')} (exkl. moms) – faktureras efter att bokslut och firmans deklaration är inlämnade`,
         telefon,
         kalla: `Bli kund-popupen${ref ? ` (${ref})` : ''}`,
-        prisText: `Du betalar ${prisKr.toLocaleString('sv-SE')} kr (exkl. moms) för 2026, och fakturan kommer först när bokslutet och deklarationen är klara.`,
+        prisText: `Du betalar ${prisKr.toLocaleString('sv-SE')} kr (exkl. moms) för 2026, och fakturan kommer först efter att bokslut och firmans deklaration är inlämnade.`,
       });
     } catch (err) {
       console.error('[bli-kund] välkomstmejl:', err instanceof Error ? err.message : err);

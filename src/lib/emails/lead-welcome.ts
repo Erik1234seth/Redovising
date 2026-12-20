@@ -28,7 +28,7 @@ function escapeHtml(s: string) {
 function prisStycke(): string {
   return baraArsbetalning()
     ? 'Priset är 399 kr i månaden. För 2026 betalas det årsvis, alltså 4 788 kr för '
-      + 'hela året, och fakturan kommer först när bokslutet och deklarationen är klara.'
+      + 'hela året, och fakturan kommer först efter att bokslut och firmans deklaration är inlämnade.'
     : 'Priset är 399 kr i månaden eller 4 788 kr för hela året, och det finns ingen '
       + 'bindningstid.';
 }

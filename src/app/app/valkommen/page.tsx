@@ -85,7 +85,7 @@ export default function ValkommenPage() {
           Välkommen{profile?.full_name ? `, ${profile.full_name.split(' ')[0]}` : ''}!
         </h1>
         <p className="text-slate-600 text-base leading-relaxed mb-7">
-          Ditt konto är klart. Du betalar 4 788 kr för 2026 först när bokslut och deklaration är klara.
+          Ditt konto är klart. Du betalar 4 788 kr för 2026 efter att bokslut och firmans deklaration är inlämnade.
         </p>
 
         {/* Organisationsnumret: det enda som behövs innan vi kan börja. */}

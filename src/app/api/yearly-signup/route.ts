@@ -70,7 +70,7 @@ export async function POST(req: NextRequest) {
         email,
         name,
         contactMethod,
-        planLabel: `${formateraPris(prisKr, 'yearly')} (exkl. moms) – faktureras när ditt årsbokslut lämnats in`,
+        planLabel: `${formateraPris(prisKr, 'yearly')} (exkl. moms) – faktureras efter att bokslut och firmans deklaration är inlämnade`,
       });
     } catch (err) {
       console.error('[yearly-signup] välkomstmejl misslyckades:', err);

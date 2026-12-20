@@ -398,11 +398,17 @@ export default function KundFlode() {
             <form onSubmit={skapaKonto}>
               <h2 className="text-[26px] font-extrabold leading-tight mb-2" style={{ color: NAVY }}>Vi kan hjälpa dig!</h2>
               <div className="rounded-xl px-4 py-3 mb-5" style={{ backgroundColor: BRAND.skySurface }}>
-                <p className="text-[15px] leading-snug" style={{ color: NAVY }}>
-                  Bokföring, moms, årsbokslut och deklaration för 2026.
+                {/* Samma prisförklaring som i startsidans hero. */}
+                <p style={{ color: NAVY }}>
+                  <span className="text-[30px] font-extrabold leading-none">{PRIS_MAN} kr</span>
+                  <span className="ml-1.5 text-[15px]">/ mån exkl. moms</span>
                 </p>
-                <p className="mt-1.5 text-[15px] leading-snug" style={{ color: NAVY }}>
-                  <span className="font-extrabold">{kr(PRIS_AR)} kr</span> exkl. moms ({PRIS_MAN} kr/mån). Faktura först när bokslut och deklaration är klara. Att betala idag: 0 kr.
+                <p className="mt-1.5 text-[14px] leading-snug text-balance text-slate-700">
+                  För 2026 betalar du hela årsbeloppet efter att bokslut och firmans deklaration är inlämnade.
+                </p>
+                <p className="mt-2 text-[14px] font-semibold leading-snug" style={{ color: NAVY }}>
+                  Årsbelopp: {kr(PRIS_AR)} kr exkl. moms<br />
+                  Att betala idag: 0 kr
                 </p>
               </div>
 

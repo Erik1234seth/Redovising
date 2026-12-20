@@ -59,8 +59,8 @@ const landingFaqItems: { q: string; a: string }[] = [
   {
     q: 'Vad kostar det?',
     a: baraArsbetalning()
-      ? '399 kr i månaden exklusive moms. För 2026 finns bara årsbetalning, så du betalar för årets alla tolv månader på en gång: 4 788 kr för hela året. Allt ingår: löpande bokföring, moms, årsbokslut, NE-bilaga och deklaration.\n\nDu betalar inget i förskott. Fakturan kommer först när bokslutet och deklarationen är klara.'
-      : '399 kr i månaden exklusive moms, eller 4 788 kr för hela året. Allt ingår: löpande bokföring, moms, årsbokslut, NE-bilaga och deklaration.\n\nBetalar du årsvis faktureras du först när bokslutet och deklarationen är klara.',
+      ? '399 kr i månaden exklusive moms. För 2026 finns bara årsbetalning, så du betalar för årets alla tolv månader på en gång: 4 788 kr för hela året. Allt ingår: löpande bokföring, moms, årsbokslut, NE-bilaga och deklaration.\n\nDu betalar inget i förskott. Fakturan kommer först efter att bokslut och firmans deklaration är inlämnade.'
+      : '399 kr i månaden exklusive moms, eller 4 788 kr för hela året. Allt ingår: löpande bokföring, moms, årsbokslut, NE-bilaga och deklaration.\n\nBetalar du årsvis faktureras du först efter att bokslut och firmans deklaration är inlämnade.',
   },
   {
     q: 'Hur kan det vara så billigt?',
@@ -346,21 +346,6 @@ export default function Home() {
     }).catch(() => {});
   }, []);
 
-  // Den fasta knappen på mobil syns först när hero:ns egen knapp scrollats ur bild.
-  const [showStickyCta, setShowStickyCta] = useState(false);
-  // Plats under sidfoten (som ligger i layout.tsx) så att knappen inte täcker
-  // dess sista rad. Bara på startsidan — se .har-fast-knapp i globals.css.
-  useEffect(() => {
-    document.body.classList.add('har-fast-knapp');
-    return () => document.body.classList.remove('har-fast-knapp');
-  }, []);
-  useEffect(() => {
-    const onScroll = () => setShowStickyCta(window.scrollY > 520);
-    onScroll();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
-  }, []);
-
   return (
     <>
       {/* Sidan är en klientkomponent och kan inte exportera metadata; React lyfter taggen till <head>. */}
@@ -407,8 +392,8 @@ export default function Home() {
               <span className="text-[34px] lg:text-[38px] font-extrabold leading-none">399 kr</span>
               <span className="ml-1.5 text-[16px] text-white/80">/ mån exkl. moms</span>
             </p>
-            <p className="mt-1.5 text-[14px] lg:text-[15px] text-white/75 max-w-[30rem]">
-              4 788 kr för hela 2026. Du betalar först när bokslut och deklaration är klara.
+            <p className="mt-1.5 text-[14px] lg:text-[15px] text-white/75 max-w-[30rem] text-balance">
+              För 2026 betalar du hela årsbeloppet efter att bokslut och firmans deklaration är inlämnade.
             </p>
           </div>
 
@@ -837,8 +822,8 @@ export default function Home() {
                         <p className="text-xs text-white/60 leading-snug mt-0.5">
                           {billing === 'yearly'
                             ? (endastAr
-                              ? `Hela årets ${pkg.yearlyPrice.toLocaleString('sv')} kr faktureras när bokslut och deklaration är färdigställda.`
-                              : 'Faktureras först när bokslut och deklaration är färdigställda.')
+                              ? `Hela årets ${pkg.yearlyPrice.toLocaleString('sv')} kr faktureras efter att bokslut och firmans deklaration är inlämnade.`
+                              : 'Faktureras först efter att bokslut och firmans deklaration är inlämnade.')
                             : 'Dras automatiskt varje månad. Ingen bindningstid.'}
                         </p>
                       </div>
@@ -858,7 +843,7 @@ export default function Home() {
                       ))}
                     </ul>
 
-                    {/* Samma Bli kund-popup som heron och den fasta knappen. */}
+                    {/* Samma Bli kund-popup som heron. */}
                     <button
                       type="button"
                       onClick={() => oppnaKundflode('bli-kund', 'pris')}
@@ -869,7 +854,7 @@ export default function Home() {
                     </button>
 
                     <p className="text-center text-xs text-white/60 mt-4">
-                      {billing === 'yearly' ? 'Ingen betalning idag • Faktura efter färdigställt bokslut' : 'Ingen bindningstid • Avsluta när du vill'}
+                      {billing === 'yearly' ? 'Ingen betalning idag • Faktura efter att bokslut och firmans deklaration är inlämnade' : 'Ingen bindningstid • Avsluta när du vill'}
                     </p>
                   </div>
                 </div>
@@ -964,27 +949,6 @@ export default function Home() {
           </div>
         </div>
       </section>
-
-      {/* Fast knapp på mobil: sidan är ett dussin skärmar lång och hero:ns
-          knapp är borta efter första scrollen. */}
-      {(
-        <div
-          className={`sm:hidden fixed inset-x-0 bottom-0 z-[90] px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] bg-white/95 backdrop-blur border-t border-slate-200 transition-transform duration-300 ${
-            showStickyCta ? 'translate-y-0' : 'translate-y-full'
-          }`}
-          aria-hidden={!showStickyCta}
-        >
-          <button
-            type="button"
-            onClick={() => oppnaKundflode('bli-kund', 'fast-knapp')}
-            tabIndex={showStickyCta ? 0 : -1}
-            className="w-full h-12 rounded-lg text-[16px] font-bold"
-            style={{ backgroundColor: NAV_BG, color: '#ffffff' }}
-          >
-            Bli kund – 399 kr/mån
-          </button>
-        </div>
-      )}
 
     </>
   );

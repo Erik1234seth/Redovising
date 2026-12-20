@@ -435,7 +435,7 @@ export default function PrisforklaringPage() {
               </p>
               <p className="mt-3 text-[14px] text-white/55">
                 {endastAr
-                  ? `Exkl. moms · ${AR_TEXT} kr för hela året · Faktura först när bokslut och deklaration är klara`
+                  ? `Exkl. moms · ${AR_TEXT} kr för hela året · Faktura efter att bokslut och firmans deklaration är inlämnade`
                   : 'Exkl. moms · Månadsvis eller årsvis · Ingen bindningstid'}
               </p>
             </div>
