@@ -30,8 +30,13 @@ export async function svaraPaAnteckning(params: {
   supabase: SupabaseClient;
   email: string;
   anteckning: string;
+  /** Sant när personen redan är kund. */
+  kund?: boolean;
 }): Promise<AnteckningSvar | null> {
-  const mall = fardigText();
+  const mall = fardigText(params.kund);
+  const omKunden = params.kund
+    ? `\n\nPersonen är redan kund hos oss och har ett konto. Frågar personen om priset svarar du med priset för nya kunder, och skriver att ett annat pris sedan tidigare fortsätter att gälla. Skriv inga gamla belopp.\nDu ser inte kundens bokföring eller underlag. Gäller frågan dem skriver du att det inte går att svara på här, och att kunden kan logga in på app.enklabokslut.se eller svara på mejlet.`
+    : '';
 
   const systemPrompt = `${ENKLA_BOKSLUT_CONTEXT}
 
@@ -39,7 +44,7 @@ Du jobbar på Enkla Bokslut. En person har fyllt i formuläret på vår hemsida 
 
 """
 ${mall}
-"""
+"""${omKunden}
 
 Din uppgift är att skriva den del av mejlet som svarar på det personen skrev. Den står under rubriken "Svar på det du undrade", efter inledningen ("Hej <namn>, Tack för dina svar!") och före den färdigskrivna delen.
 

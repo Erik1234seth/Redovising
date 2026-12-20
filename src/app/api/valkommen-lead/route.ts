@@ -3,7 +3,6 @@ import { svaraPaAnteckning } from '@/lib/emails/anteckning-svar';
 import { Resend } from 'resend';
 import { INTERNAL_NOTICE_TO } from '@/lib/email-log';
 import { sendViaGmail } from '@/lib/emails/send-via-gmail';
-import { SIGNATURE_HTML } from '@/lib/emails/signature';
 import { websiteWelcomeEmail } from '@/lib/emails/lead-welcome';
 import { WELCOME_EMAIL_KIND, welcomeSms, sendLeadSms } from '@/lib/sms/lead';
 import { normalizePhone } from '@/lib/sms/phone';
@@ -23,7 +22,8 @@ function escapeHtml(s: string) {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
-// Är personen redan kund? Då är "skapa ditt konto" fel mejl att få.
+// Är personen redan kund? Då får hen samma mejl men med en knapp för att logga
+// in i stället för att skapa konto.
 async function isCustomer(supabase: SupabaseClient, email: string) {
   const { count } = await supabase
     .from('profiles')
@@ -39,7 +39,8 @@ async function isCustomer(supabase: SupabaseClient, email: string) {
 // AI:n. Går AI-anropet inte skickas mejlet utan svaret.
 //
 // Efter mejlet går samma SMS som Facebook-leads får ("vi har precis skickat
-// ett mejl till dig"), men bara om mejlet faktiskt gick iväg.
+// ett mejl till dig"), men bara om mejlet faktiskt gick iväg, och inte till
+// kunder: SMS:et handlar om att skapa konto.
 async function sendWelcomeEmail(params: {
   supabase: SupabaseClient;
   email: string;
@@ -50,8 +51,9 @@ async function sendWelcomeEmail(params: {
 }) {
   try {
     const anteckning = typeof params.notes === 'string' ? params.notes.trim() : '';
+    const kund = await isCustomer(params.supabase, params.email);
     const svar = anteckning
-      ? await svaraPaAnteckning({ supabase: params.supabase, email: params.email, anteckning })
+      ? await svaraPaAnteckning({ supabase: params.supabase, email: params.email, anteckning, kund })
       : null;
     const welcome = websiteWelcomeEmail({
       email: params.email,
@@ -59,9 +61,10 @@ async function sendWelcomeEmail(params: {
       answeredQuestions: params.answeredQuestions,
       svar: svar?.svar,
       passar: svar?.passar,
+      kund,
     });
     const emailed = await sendViaGmail({ to: params.email, subject: welcome.subject, html: welcome.html, kind: WELCOME_EMAIL_KIND });
-    if (emailed) {
+    if (emailed && !kund) {
       const phone = normalizePhone(typeof params.phone === 'string' ? params.phone : null);
       await sendLeadSms(params.supabase, phone, welcomeSms());
     }
@@ -203,37 +206,16 @@ export async function POST(request: NextRequest) {
     //
     // Inget mejl här lovar att vi hör av oss. Tack-mejlet ("vi hör av oss inom
     // kort") är borttaget 2026-12-19: ingenting följde upp det automatiskt, och
-    // 9 av 21 som fick det hörde aldrig av oss. I stället får alla som inte är
-    // kunder det första mejlet, med hur det funkar, priset och en knapp för att
-    // skapa konto — också den som fått det förut, för det är fortfarande det
-    // mejl som svarar på det de bett om.
+    // 9 av 21 som fick det hörde aldrig av oss. I stället får alla det första
+    // mejlet, med svar på frågan, hur det funkar, priset och en knapp — också
+    // den som fått det förut och den som redan är kund. Kunderna fick tidigare
+    // bara ett kvitto på att frågan kommit fram; det är borttaget 2026-12-20.
     const fullName = typeof name === 'string' ? name.trim() : '';
 
     if (hasMeeting) {
       // Bokade tider får samma mejl som /boka-mote skickar.
       const booking = meetingConfirmationEmail({ name, phone, date: meetingDate, time: meetingTime });
       await sendViaGmail({ to: email, subject: booking.subject, html: booking.html, kind: 'motebokning' });
-    } else if (await isCustomer(supabase, email)) {
-      // Kunder som skriver en fråga (oftast via /kontakt) får ett kvitto på att
-      // den kommit fram. Själva frågan når oss i notisen ovan, med svara-till
-      // satt till kunden — samma väg som kontaktsidans gamla formulär.
-      const hej = `<p>Hej${fullName ? ' ' + escapeHtml(fullName.split(/\s+/)[0]) : ''},</p>`;
-      const fraga = typeof notes === 'string' ? notes.trim() : '';
-      await sendViaGmail({
-        to: email,
-        subject: fraga ? 'Vi har fått din fråga' : 'Du har redan ett konto hos oss',
-        kind: 'lead_bekraftelse',
-        html: fraga
-          ? `${hej}
-<p>Tack för ditt meddelande, det har kommit fram till oss:</p>
-<blockquote style="margin:0 0 14px 0; padding-left:12px; border-left:3px solid #9cc9ec; color:#475569;">${escapeHtml(fraga).replace(/\n/g, '<br>')}</blockquote>
-<p>Vill du lägga till något är det bara att svara på det här mejlet. Du loggar in på <a href="https://app.enklabokslut.se">app.enklabokslut.se</a>.</p>
-${SIGNATURE_HTML}`
-          : `${hej}
-<p>Du har redan ett konto hos EnklaBokslut med den här mejladressen. Du loggar in på <a href="https://app.enklabokslut.se">app.enklabokslut.se</a>.</p>
-<p>Har du en fråga är det bara att svara på det här mejlet.</p>
-${SIGNATURE_HTML}`,
-      });
     } else {
       after(() => sendWelcomeEmail({ supabase, email, phone, name: fullName, answeredQuestions: hasAnswers, notes }));
     }
