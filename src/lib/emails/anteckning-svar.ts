@@ -3,15 +3,17 @@ import { callOpenAI, parseJSON } from '../inmail/openai-client';
 import { ENKLA_BOKSLUT_CONTEXT } from '../inmail/service-context';
 import { REPLY_RULES } from '../inmail/reply-rules';
 import { anteckningarForPrompt } from '../inkorg/anteckningar';
-import { WELCOME_PARAGRAPHS } from './lead-welcome';
+import { fardigText } from './lead-welcome';
 
 /**
  * AI:ns svar på det besökaren skrev i anteckningsfältet i popupen eller
- * kontaktformuläret. Svaret läggs in i välkomstmejlet, som går ut direkt utan
- * att någon läser det först.
+ * kontaktformuläret. Svaret får en egen del i välkomstmejlet, under rubriken
+ * "Svar på det du undrade", och mejlet går ut direkt utan att någon läser det
+ * först.
  *
- * Mallen skickas med i prompten så att svaret inte upprepar det mejlet redan
- * säger, t.ex. priset.
+ * Den färdigskrivna delen skickas med i prompten så att svaret inte säger emot
+ * eller upprepar den. En fråga får alltid ett svar, också när den färdiga
+ * delen tar upp samma sak: annars ser det ut som att vi inte läst frågan.
  */
 
 const ANTECKNING_MAX_TECKEN = 4000;
@@ -29,24 +31,27 @@ export async function svaraPaAnteckning(params: {
   email: string;
   anteckning: string;
 }): Promise<AnteckningSvar | null> {
-  const mall = WELCOME_PARAGRAPHS.slice(2).join('\n\n');
+  const mall = fardigText();
 
   const systemPrompt = `${ENKLA_BOKSLUT_CONTEXT}
 
-Du jobbar på Enkla Bokslut. En person har fyllt i formuläret på vår hemsida och skrivit något i fältet för anteckningar. Personen får automatiskt ett mejl som går ut direkt, utan att någon läser det först. Mejlet innehåller redan den här texten:
+Du jobbar på Enkla Bokslut. En person har fyllt i formuläret på vår hemsida och skrivit något i fältet för anteckningar. Personen får automatiskt ett mejl som går ut direkt, utan att någon läser det först. Mejlet innehåller redan den här färdigskrivna delen:
 
 """
 ${mall}
 """
 
-Din uppgift är att skriva ett kort stycke som svarar på det personen skrev. Stycket läggs in i mejlet efter inledningen ("Hej <namn>, Tack för dina svar!") och före texten ovan.
+Din uppgift är att skriva den del av mejlet som svarar på det personen skrev. Den står under rubriken "Svar på det du undrade", efter inledningen ("Hej <namn>, Tack för dina svar!") och före den färdigskrivna delen.
 
-- Svara bara på frågor eller önskemål i anteckningen som texten ovan inte redan besvarar. Upprepa inte det som redan står där.
+- Svara på alla frågor och önskemål i anteckningen. Börja direkt med svaret.
+- Tar den färdigskrivna delen redan upp det personen frågar om svarar du ändå, men kort, med en eller två meningar som stämmer med den. Ta inte upp något därifrån som personen inte frågat om.
+- Skriv ingen rubrik, den finns redan.
 - Finns det ingen fråga eller inget önskemål att svara på (bara en kort beskrivning av verksamheten, ett test, nonsens eller tomt) sätter du svar till en tom sträng.
 - Hälsa inte och tacka inte för formuläret, det gör inledningen redan.
 - Skriv på samma språk som personen skrev på.
 - Lova aldrig något du inte vet att vi gör, och hitta inte på priser, tider eller villkor.
-- Sätt passar till false bara när det tydligt framgår att verksamheten inte passar tjänsten, till exempel ett aktiebolag eller en förening. Då skickas bara ditt stycke, utan texten ovan, så det ska då stå på egna ben och förklara vänligt vad vi gör och inte gör. Annars är passar true.
+- Frågor om skatt, moms och avdrag svarar du på i stora drag. Skriv inga belopp, procentsatser eller gränsvärden som inte står i informationen ovan, och skriv att vi tittar på vad som gäller för just deras firma när vi gör bokföringen.
+- Sätt passar till false bara när det tydligt framgår att verksamheten inte passar tjänsten, till exempel ett aktiebolag eller en förening. Då skickas bara ditt svar, utan rubriken och den färdigskrivna delen, så det ska då stå på egna ben och förklara vänligt vad vi gör och inte gör. Annars är passar true.
 
 ${REPLY_RULES}
 

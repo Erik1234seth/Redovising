@@ -507,16 +507,16 @@ export default function KundFlode() {
           {/* ───────── Veta mer 3a: mejl ───────── */}
           {steg === 'vm_mejl' && (
             <form onSubmit={skickaMejl}>
-              <h2 className="text-[26px] font-extrabold leading-tight mb-2" style={{ color: NAVY }}>Få information via mejl</h2>
-              <p className="text-[15px] text-slate-600 leading-relaxed mb-5">Du får ett mejl direkt med hur det fungerar och vad det kostar.</p>
-              <div className="space-y-3.5 mb-5">
+              <h2 className="text-[26px] font-extrabold leading-tight mb-5" style={{ color: NAVY }}>Få information via mejl</h2>
+              <div className="space-y-5 mb-5">
                 <div>
                   <Etikett htmlFor="kf-vm-epost">E-postadress</Etikett>
                   <input id="kf-vm-epost" type="email" inputMode="email" autoComplete="email" required value={email}
                     onChange={(e) => setEmail(e.target.value)} className={falt} style={{ color: NAVY }} />
+                  <p className="text-sm text-slate-600 leading-snug mt-2">Du får ett mejl direkt med hur det fungerar och vad det kostar.</p>
                 </div>
                 <div>
-                  <Etikett htmlFor="kf-vm-fraga">Din fråga <span className="font-normal text-slate-500">(frivilligt)</span></Etikett>
+                  <Etikett htmlFor="kf-vm-fraga">Är det något speciellt du undrar? <span className="font-normal text-slate-500">(frivilligt)</span></Etikett>
                   <textarea id="kf-vm-fraga" rows={3} value={fraga} onChange={(e) => setFraga(e.target.value)}
                     placeholder="T.ex. Jag har en webbshop, funkar det?"
                     className={`${falt} h-auto py-3 resize-none`} style={{ color: NAVY }} />
@@ -540,7 +540,7 @@ export default function KundFlode() {
                     onChange={(e) => setTelefon(e.target.value)} className={falt} style={{ color: NAVY }} />
                 </div>
                 <div>
-                  <Etikett htmlFor="kf-vm-fraga2">Din fråga <span className="font-normal text-slate-500">(frivilligt)</span></Etikett>
+                  <Etikett htmlFor="kf-vm-fraga2">Är det något speciellt du undrar? <span className="font-normal text-slate-500">(frivilligt)</span></Etikett>
                   <textarea id="kf-vm-fraga2" rows={3} value={fraga} onChange={(e) => setFraga(e.target.value)}
                     className={`${falt} h-auto py-3 resize-none`} style={{ color: NAVY }} />
                 </div>
