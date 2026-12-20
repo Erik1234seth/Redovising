@@ -171,7 +171,7 @@ export function forstaMejlet(params: {
     ...(svar.length ? [svarHtml(svar)] : []),
     ...fardigaDelar().map(delHtml),
     knapp(link),
-    styckeHtml('Har du frågor är det bara att svara på det här mejlet.'),
+    styckeHtml('Har du frågor är det bara att svara på det här mejlet eller kolla in <a href="https://www.enklabokslut.se" style="color:#1b4f8a;">hemsidan</a>.'),
   ]);
 
   return { subject, html };
