@@ -479,12 +479,12 @@ export default function KundFlode() {
             <div>
               <h2 className="text-[26px] font-extrabold leading-tight mb-2" style={{ color: NAVY }}>Jag vill veta mer</h2>
               <p className="text-[15px] font-semibold leading-snug mb-4" style={{ color: NAVY }}>
-                Driver du en enskild firma som omsätter högst 3 miljoner kr per år?
+                Driver du en enskild firma utan anställda som omsätter högst 3 miljoner kr per år?
               </p>
               <div className="flex gap-2.5">
                 <Knapp onClick={() => gaTill('vm_val')}>Ja</Knapp>
                 <Knapp variant="kant" onClick={() => {
-                  setFailText('Vi hjälper bara enskilda firmor som omsätter högst 3 miljoner kr per år.');
+                  setFailText('Vi hjälper bara enskilda firmor utan anställda som omsätter högst 3 miljoner kr per år.');
                   gaTill('vm_nej');
                 }}>Nej</Knapp>
               </div>

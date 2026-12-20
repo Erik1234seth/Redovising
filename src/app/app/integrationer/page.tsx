@@ -187,7 +187,7 @@ function ShopifyKort({ meddela }: { meddela: Meddela }) {
               value={adress}
               onChange={(e) => setAdress(e.target.value)}
               placeholder="din-butik.myshopify.com"
-              className="mt-4 w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-slate-200"
+              className="mt-4 w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-200"
             />
           )}
 

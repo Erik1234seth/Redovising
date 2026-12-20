@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { useAuth } from '@/contexts/AuthContext';
 import { BRAND, Wordmark } from '@/components/Logo';
+import { useMainSiteUrl } from '@/lib/useMainSiteUrl';
 
 // Samma färger som startsidan (BRAND, ombrandningen 2026-12-05). Korallen är borta.
 const NAV_BG = BRAND.navy;
@@ -116,13 +117,16 @@ function Underrubrik() {
 }
 
 export default function AppLoginPage() {
+  const mainSiteUrl = useMainSiteUrl();
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col">
 
       {/* Brand bar */}
       <div className="px-5 py-4" style={{ backgroundColor: NAV_BG }}>
         <div className="max-w-md mx-auto">
-          <Wordmark className="text-[22px]" />
+          <a href={mainSiteUrl} aria-label="Enkla Bokslut, till hemsidan" className="inline-block transition-opacity hover:opacity-80">
+            <Wordmark className="text-[22px]" />
+          </a>
         </div>
       </div>
 

@@ -117,7 +117,8 @@ export default function ValkommenPage() {
                   placeholder="ÅÅMMDD-XXXX"
                   value={orgNr}
                   onChange={(e) => setOrgNr(e.target.value)}
-                  className="flex-1 min-w-0 h-12 px-3.5 rounded-lg border border-slate-300 text-base focus:outline-none focus:border-[#2a72b5] focus:ring-2 focus:ring-[#9cc9ec]"
+                  className="flex-1 min-w-0 h-12 px-3.5 rounded-lg border border-slate-300 bg-white text-base placeholder:text-slate-400 focus:outline-none focus:border-[#2a72b5] focus:ring-2 focus:ring-[#9cc9ec]"
+                  style={{ color: NAV_BG }}
                 />
                 <button
                   type="submit"

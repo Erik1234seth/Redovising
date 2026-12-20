@@ -44,7 +44,12 @@ export default function AppSidebar() {
       style={{ width: '240px', backgroundColor: NAV_BG }}
     >
       {/* Logo */}
-      <div className="flex items-center gap-2.5 px-5 h-16 flex-shrink-0 border-b" style={{ borderBottomColor: 'rgba(255,255,255,0.07)' }}>
+      <Link
+        href="/"
+        aria-label="Enkla Bokslut, till startsidan"
+        className="flex items-center gap-2.5 px-5 h-16 flex-shrink-0 border-b transition-opacity hover:opacity-80"
+        style={{ borderBottomColor: 'rgba(255,255,255,0.07)' }}
+      >
         <div className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0" style={{ backgroundColor: CORAL }}>
           <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.5}>
             <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
@@ -54,7 +59,7 @@ export default function AppSidebar() {
           <span className="text-white/55 font-medium">Enkla </span>
           <span className="text-white font-extrabold">Bokslut</span>
         </span>
-      </div>
+      </Link>
 
       {/* Navigation */}
       <nav className="flex-1 py-4 space-y-0.5 overflow-y-auto">

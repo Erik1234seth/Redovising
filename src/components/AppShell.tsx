@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import AppSidebar from './AppSidebar';
@@ -68,7 +69,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
     <div className="flex flex-col md:flex-row h-dvh overflow-hidden bg-slate-50">
       {/* På mobilen ligger menyn bakom en knapp i en list överst */}
       <header className="md:hidden flex items-center justify-between px-4 h-14 flex-shrink-0" style={{ backgroundColor: NAV_BG }}>
-        <span className="flex items-center gap-2.5">
+        <Link href="/" aria-label="Enkla Bokslut, till startsidan" className="flex items-center gap-2.5 h-full transition-opacity hover:opacity-80">
           <span className="w-7 h-7 rounded-lg flex items-center justify-center" style={{ backgroundColor: CORAL }}>
             <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.5}>
               <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
@@ -78,7 +79,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
             <span className="text-white/55 font-medium">Enkla </span>
             <span className="text-white font-extrabold">Bokslut</span>
           </span>
-        </span>
+        </Link>
         <button
           onClick={() => setMenyOppen(true)}
           aria-label="Öppna menyn"

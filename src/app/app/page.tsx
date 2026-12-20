@@ -23,7 +23,7 @@ const OMBUD_NAMN = 'Daniel Seth';
  * byrån bokfört. Allt annat finns i vänstermenyn.
  */
 
-interface Checkpunkt { id: 'bank' | 'ombud' | 'underlag' | 'kassa'; klar: boolean; valfri?: boolean }
+interface Checkpunkt { id: 'bank' | 'ombud' | 'underlag'; klar: boolean }
 
 interface Bankkonto {
   kontoHash: string;
@@ -103,10 +103,8 @@ function Checklista({ punkter, onOmbud, onKopplaBank }: { punkter: Checkpunkt[];
     bank: { titel: 'Koppla ditt bankkonto', text: 'Transaktionerna hämtas varje morgon, så slipper du kontoutdrag', knapp: 'Koppla' },
     ombud: { titel: 'Registrera oss som ombud hos Skatteverket', text: 'Så kan vi lämna moms och deklaration åt dig', knapp: 'Visa hur' },
     underlag: { titel: 'Skicka in ditt första underlag', text: 'Mejla kvitton och fakturor till erik@enklabokslut.se eller ladda upp dem', knapp: 'Ladda upp', href: '/underlag' },
-    kassa: { titel: 'Koppla kassa eller webbutik', text: 'Zettle, Shopify eller WooCommerce, om du har', knapp: 'Koppla', href: '/integrationer' },
   };
-  const kravda = punkter.filter((p) => !p.valfri);
-  const klara = kravda.filter((p) => p.klar).length;
+  const klara = punkter.filter((p) => p.klar).length;
   if (punkter.every((p) => p.klar)) return null;
 
   // Tills första underlaget kommit in: en ruta som säger att allt är igång
@@ -121,17 +119,19 @@ function Checklista({ punkter, onOmbud, onKopplaBank }: { punkter: Checkpunkt[];
         <p className="mt-1.5 text-[15px] leading-relaxed text-slate-600">
           Mejla dina kvitton och fakturor till{' '}
           <a href="mailto:erik@enklabokslut.se" className="font-semibold underline underline-offset-2" style={{ color: NAV_BG }}>erik@enklabokslut.se</a>{' '}
-          så sköter vi bokföringen. Ett foto med mobilen räcker. Stegen nedan gör det enklare för oss, men du kan ta dem när det passar.
+          så sköter vi bokföringen. Vill du hellre kan du{' '}
+          <Link href="/underlag" className="font-semibold underline underline-offset-2" style={{ color: NAV_BG }}>ladda upp dem här i portalen</Link>.
+          Ett foto med mobilen räcker. Stegen nedan gör det enklare för oss, men du kan ta dem när det passar.
         </p>
       </section>
     )}
     <section className="bg-white rounded-2xl border border-slate-200 p-6">
       <div className="flex items-baseline justify-between gap-4">
         <h2 className="font-bold text-slate-800 text-[17px]">Kom igång</h2>
-        <span className="text-sm text-slate-400">{klara} av {kravda.length} klara</span>
+        <span className="text-sm text-slate-400">{klara} av {punkter.length} klara</span>
       </div>
       <div className="h-1.5 rounded-full bg-slate-100 mt-3 overflow-hidden">
-        <div className="h-full rounded-full transition-all" style={{ width: `${(klara / kravda.length) * 100}%`, backgroundColor: NAV_BG }} />
+        <div className="h-full rounded-full transition-all" style={{ width: `${(klara / punkter.length) * 100}%`, backgroundColor: NAV_BG }} />
       </div>
       <ul className="mt-3 divide-y divide-slate-100">
         {punkter.map((p) => {
@@ -150,7 +150,6 @@ function Checklista({ punkter, onOmbud, onKopplaBank }: { punkter: Checkpunkt[];
                 <div className="flex-1 min-w-0">
                   <p className={`text-sm font-semibold ${p.klar ? 'text-slate-400' : 'text-slate-800'}`}>
                     {t.titel}
-                    {p.valfri && <span className="ml-2 text-[11px] font-medium text-slate-400">Valfritt</span>}
                   </p>
                   <p className="text-xs text-slate-400 mt-0.5">{t.text}</p>
                 </div>

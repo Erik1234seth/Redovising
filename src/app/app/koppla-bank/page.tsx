@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useAuth } from '@/contexts/AuthContext';
 import { createClient } from '@/lib/supabase';
 import BankKoppla from '@/components/BankKoppla';
+import { useMainSiteUrl } from '@/lib/useMainSiteUrl';
 
 /**
  * Sidan vi länkar kunderna till när vi berättar om bankkopplingen:
@@ -91,18 +92,22 @@ function Koppla() {
 
 export default function KopplaBankPage() {
   const { user, loading } = useAuth();
+  const mainSiteUrl = useMainSiteUrl();
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col">
 
       <div className="px-4 sm:px-6 py-4" style={{ backgroundColor: NAV_BG }}>
-        <div className="max-w-lg mx-auto flex items-center gap-2.5">
-          <div className="w-7 h-7 rounded-lg flex items-center justify-center" style={{ backgroundColor: CORAL }}>
-            <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.5}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-            </svg>
-          </div>
-          <span className="text-[15px] font-bold text-white tracking-tight">Enkla Bokslut</span>
+        <div className="max-w-lg mx-auto">
+          {/* Inloggad går till portalens startsida, annars till hemsidan. */}
+          <a href={user ? '/' : mainSiteUrl} aria-label="Enkla Bokslut, till startsidan" className="inline-flex items-center gap-2.5 transition-opacity hover:opacity-80">
+            <div className="w-7 h-7 rounded-lg flex items-center justify-center" style={{ backgroundColor: CORAL }}>
+              <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.5}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+              </svg>
+            </div>
+            <span className="text-[15px] font-bold text-white tracking-tight">Enkla Bokslut</span>
+          </a>
         </div>
       </div>
 

@@ -21,7 +21,9 @@ export async function GET(request: Request) {
       bankoversikt(supabase, user.id),
       arsoversikt(supabase, user.id),
     ]);
-    return NextResponse.json({ checklista: lista, ...bank, ar });
+    // Kassa och webbutik visas inte i Kom igång (Erik 2026-12-20). Punkten
+    // finns kvar i checklista() för att AI-medarbetaren läser den.
+    return NextResponse.json({ checklista: lista.filter((p) => p.id !== 'kassa'), ...bank, ar });
   } catch (err) {
     console.error('[start]', err);
     return NextResponse.json({ error: 'Kunde inte läsa översikten' }, { status: 500 });

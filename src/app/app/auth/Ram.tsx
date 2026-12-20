@@ -1,11 +1,19 @@
+'use client';
+
 import { BRAND, Wordmark } from '@/components/Logo';
+import { useMainSiteUrl } from '@/lib/useMainSiteUrl';
 
 /** Samma ram som inloggningen, för lösenordssidorna. */
 export default function Ram({ rubrik, ingress, children }: { rubrik: string; ingress?: string; children: React.ReactNode }) {
+  const mainSiteUrl = useMainSiteUrl();
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col">
       <div className="px-5 py-4" style={{ backgroundColor: BRAND.navy }}>
-        <div className="max-w-md mx-auto"><Wordmark className="text-[22px]" /></div>
+        <div className="max-w-md mx-auto">
+          <a href={mainSiteUrl} aria-label="Enkla Bokslut, till hemsidan" className="inline-block transition-opacity hover:opacity-80">
+            <Wordmark className="text-[22px]" />
+          </a>
+        </div>
       </div>
       <div className="flex-1 flex items-start sm:items-center justify-center px-4 py-8 sm:py-12">
         <div className="w-full max-w-md">
