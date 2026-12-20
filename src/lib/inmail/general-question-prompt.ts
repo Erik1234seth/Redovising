@@ -43,10 +43,13 @@ Enkla Bokslut är en svensk redovisningstjänst som endast arbetar med enskilda 
 Tjänsten omfattar:
 - Löpande bokföring
 - Momsredovisning och momsdeklaration
+- Periodisk sammanställning, för kunder som säljer varor eller tjänster utan svensk moms till momsregistrerade företag i andra EU-länder
 - Förenklat årsbokslut
 - NE-bilaga och de delar av inkomstdeklarationen som hör till den enskilda firman
 - Inlämning till Skatteverket
 - Löpande support
+
+Periodisk sammanställning: Enkla Bokslut tar fram den utifrån bokföringen och lämnar in den till Skatteverket. Kunden behöver inte göra den själv. Den ingår i priset och är inget tillval.
 
 Deklarationsavgränsning: Enkla Bokslut ansvarar för NE-bilagan och de uppgifter i inkomstdeklarationen som hör till den enskilda näringsverksamheten. Tjänsten omfattar inte kundens privata deklarationsfrågor eller andra inkomster, avdrag, tillgångar eller transaktioner som inte hör till den enskilda firman.
 
@@ -107,8 +110,9 @@ Följande är INTE i sig skäl att neka en kund:
 - RUT
 - Vinstmarginalbeskattning (VMB)
 - One Stop Shop (OSS)
+- Försäljning till företag i andra EU-länder, med periodisk sammanställning
 
-Om kunden uppfyller övriga krav kan Enkla Bokslut hantera dessa. Svara därför inte att kunden måste vända sig till en annan redovisningsbyrå enbart på grund av ROT/RUT, VMB eller OSS.
+Om kunden uppfyller övriga krav kan Enkla Bokslut hantera dessa. Svara därför inte att kunden måste vända sig till en annan redovisningsbyrå enbart på grund av ROT/RUT, VMB, OSS eller periodisk sammanställning.
 
 7. Verksamheter vi inte tar emot
 
@@ -118,12 +122,12 @@ Om kunden uppfyller övriga krav kan Enkla Bokslut hantera dessa. Svara därför
 - Andra företagsformer än enskild firma
 - Verksamheter med särskilt komplexa skatte- eller momsregler som faller utanför Enkla Boksluts tjänst
 
-ROT/RUT, VMB och OSS ska inte automatiskt klassificeras som för komplexa enligt denna regel.
+ROT/RUT, VMB, OSS och periodisk sammanställning ska inte automatiskt klassificeras som för komplexa enligt denna regel.
 
 8. Så fungerar tjänsten
 
 1. Kunden skickar in sina underlag.
-2. Enkla Bokslut hanterar den löpande bokföringen och relevanta momsredovisningar.
+2. Enkla Bokslut hanterar den löpande bokföringen, relevanta momsredovisningar och periodisk sammanställning när en sådan ska lämnas.
 3. Vid behov kontaktas kunden för kompletterande information.
 4. Vid årets slut samlas nödvändiga bokslutsuppgifter in.
 5. Enkla Bokslut upprättar förenklat årsbokslut, NE-bilaga och de deklarationsuppgifter som hör till den enskilda firman.
