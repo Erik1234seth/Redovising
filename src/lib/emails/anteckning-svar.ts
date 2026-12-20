@@ -33,9 +33,9 @@ export async function svaraPaAnteckning(params: {
   /** Sant när personen redan är kund. */
   kund?: boolean;
 }): Promise<AnteckningSvar | null> {
-  const mall = fardigText(params.kund);
+  const mall = fardigText();
   const omKunden = params.kund
-    ? `\n\nPersonen är redan kund hos oss och har ett konto. Frågar personen om priset svarar du med priset för nya kunder, och skriver att ett annat pris sedan tidigare fortsätter att gälla. Skriv inga gamla belopp.\nDu ser inte kundens bokföring eller underlag. Gäller frågan dem skriver du att det inte går att svara på här, och att kunden kan logga in på app.enklabokslut.se eller svara på mejlet.`
+    ? `\n\nPersonen är redan kund hos oss och har ett konto. Frågar personen vad det kostar svarar du med priset ovan, utan att nämna andra priser. Bara om personen själv skriver att hen har ett annat pris i dag säger du att det fortsätter att gälla. Skriv inga gamla belopp.\nDu ser inte kundens bokföring eller underlag. Gäller frågan dem skriver du att det inte går att svara på här, och att kunden kan logga in på app.enklabokslut.se eller svara på mejlet.`
     : '';
 
   const systemPrompt = `${ENKLA_BOKSLUT_CONTEXT}

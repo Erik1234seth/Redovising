@@ -2,7 +2,7 @@
  * Det första mejlet till ett nytt lead — från popupen, kontaktformuläret och
  * Facebooks snabbformulär. Byggt om 2026-12-19 efter genomgången av flödet:
  *
- * - Ett tydligt nästa steg: en knapp, "Skapa ditt konto". Förut slutade mejlet
+ * - Ett tydligt nästa steg: en knapp, "Registrera dig". Förut slutade mejlet
  *   med "kolla gärna in hemsidan", och det fanns ingen väg vidare i själva
  *   mejlet. 6 av 8 nya kunder i november–december skapade konto själva, så
  *   knappen leder dit. Svara på mejlet går fortfarande, och svaret landar i
@@ -19,9 +19,9 @@
  * luft, en ljusblå ruta runt svaret och priset i stor stil gör det lätt att
  * läsa, och knappen går att träffa med tummen.
  *
- * Alla som skriver får det här mejlet, också den som redan är kund. Kunden får
- * en knapp för att logga in, och en rad om att ett eget pris från tidigare
- * gäller. Gamla belopp skrivs aldrig ut. Något separat kvitto på att
+ * Alla som skriver får det här mejlet, också den som redan är kund, med
+ * samma knapp: "Registrera dig", som öppnar Bli kund-popupen. Gamla priser
+ * skrivs aldrig ut. Något separat kvitto på att
  * frågan kommit fram skickas inte (Erik 2026-12-20).
  */
 
@@ -50,10 +50,9 @@ function prisRad(pris: string): string {
 }
 
 /**
- * Den färdigskrivna delen, lika för alla utom en rad om priset till den som
- * redan är kund. Styckena är HTML.
+ * Den färdigskrivna delen, lika för alla. Styckena är HTML.
  */
-function fardigaDelar(kund = false): Del[] {
+function fardigaDelar(): Del[] {
   const endastAr = baraArsbetalning();
 
   return [
@@ -81,7 +80,6 @@ function fardigaDelar(kund = false): Del[] {
         endastAr
           ? 'För 2026 betalar du hela årsbeloppet, 4 788 kr, efter att bokslut och firmans deklaration är inlämnade.'
           : 'Du kan också betala 4 788 kr för hela året.',
-        ...(kund ? ['Har du ett annat pris sedan tidigare är det det som gäller.'] : []),
         'Allt ingår. Inga tillval och ingen bindningstid.',
       ],
     },
@@ -92,8 +90,8 @@ function fardigaDelar(kund = false): Del[] {
  * Den färdigskrivna delen som ren text, för AI:n som svarar på anteckningen
  * (anteckning-svar.ts), så att svaret inte säger emot eller upprepar den.
  */
-export function fardigText(kund = false): string {
-  return fardigaDelar(kund)
+export function fardigText(): string {
+  return fardigaDelar()
     .map((d) => [d.rubrik, ...d.stycken.map((t) => t.replace(/<[^>]+>/g, ''))].join('\n'))
     .join('\n\n');
 }
@@ -127,11 +125,11 @@ function ram(innehall: string[]): string {
   );
 }
 
-function knapp(href: string, text: string): string {
+function knapp(href: string): string {
   return (
     '<p style="margin:26px 0 22px 0;">'
     + `<a href="${escapeHtml(href)}" style="display:inline-block; background-color:#0a233d; color:#ffffff; `
-    + `font-weight:700; font-size:16px; text-decoration:none; padding:14px 28px; border-radius:8px;">${text}</a></p>`
+    + `font-weight:700; font-size:16px; text-decoration:none; padding:14px 28px; border-radius:8px;">Registrera dig</a></p>`
   );
 }
 
@@ -149,8 +147,6 @@ export function forstaMejlet(params: {
   svar?: string;
   /** False när svaret säger att firman inte passar. Då går bara svaret ut. */
   passar?: boolean;
-  /** Sant när personen redan har ett konto: inloggning i stället för nytt konto. */
-  kund?: boolean;
 }): { subject: string; html: string } {
   const firstName = params.namn?.trim().split(/\s+/)[0];
   const greeting = firstName ? `Hej ${escapeHtml(firstName)},` : 'Hej,';
@@ -167,16 +163,14 @@ export function forstaMejlet(params: {
     return { subject, html };
   }
 
-  const avslut = params.kund
-    ? knapp('https://app.enklabokslut.se', 'Logga in')
-    : knapp(signupUrl(baraArsbetalning() ? 'yearly' : null, { email: params.email, namn: params.namn }), 'Skapa ditt konto');
+  const link = signupUrl(baraArsbetalning() ? 'yearly' : null, { email: params.email, namn: params.namn });
 
   const html = ram([
     styckeHtml(greeting),
     styckeHtml(params.inledning),
     ...(svar.length ? [svarHtml(svar)] : []),
-    ...fardigaDelar(params.kund).map(delHtml),
-    avslut,
+    ...fardigaDelar().map(delHtml),
+    knapp(link),
     styckeHtml('Har du frågor är det bara att svara på det här mejlet.'),
   ]);
 
@@ -205,7 +199,6 @@ export function websiteWelcomeEmail(params: {
     namn: params.namn,
     svar: params.svar,
     passar: params.passar,
-    kund: params.kund,
     inledning: params.kund
       ? 'Kul att du hör av dig! Här är hur allt fungerar hos oss.'
       : params.answeredQuestions
