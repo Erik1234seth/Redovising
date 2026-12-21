@@ -2,10 +2,10 @@ import { randomUUID } from 'crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { FLYTTAD_FOR_HAND } from '@/lib/underlag/sortering';
 import { reservtitel, underlagsnamn } from '@/lib/underlag/namn';
-import { BETAL_OCH_MOMS, FORETAGSKONTO, KREDITKORT, PRIVAT_UT, type Omvand } from '@regelverk/konton';
+import { FORETAGSKONTO, KREDITKORT, PRIVAT_UT } from '@regelverk/konton';
 import { kontonamn } from '@regelverk/las';
 import { sparaFragor } from '@/lib/kundfragor/skriv';
-import { omdomeAv, valjKonto } from '../kontera';
+import { valjKonto } from '../kontera';
 import { bokforForfallna } from '../preliminar';
 import { markeraDubbletter } from '@/lib/transaktioner/dubbletter';
 import { matchaBetalningar } from '@/lib/betalningar/kor';
@@ -20,11 +20,9 @@ import type { Resultat, ResultatFil, ResultatTransaktion } from './svar';
  * verifikation direkt (../preliminar), en gul när byrån godkänt den eller valt
  * konto, en röd bokförs inte. Frågorna till kunden sparas som förslag.
  *
- * En omkörning tar aldrig bort något bokfört: en transaktion som har en
- * verifikation ligger kvar som den är, och bara de andra i filen ersätts
- * (behallBokforda). Ett bokfört köp ändras med Redigera.
- *
- * Ett underlag med verifikationer som inte kommer från en
+ * Verifikationerna Flöde gjort hör till transaktionerna och försvinner med dem
+ * när filen körs om, även de som ändrats för hand. En fil som inte fick något
+ * svar rörs inte. Ett underlag med verifikationer som inte kommer från en
  * transaktion (inläst SIE, en inläst verifikationslista) rörs inte. Ett redan
  * bokfört underlag får sina verifikationer inlästa efter omgången (lasInBokforda).
  */
@@ -77,11 +75,7 @@ export async function skrivResultat(supabase: SupabaseClient, userId: string, fi
     supabase.from('verifikationer').select('underlag_id').in('underlag_id', ids).is('transaktion_id', null),
   ]);
   if (uFel ?? tFel ?? vFel) throw new Error(`Kunde inte läsa underlagen: ${(uFel ?? tFel ?? vFel)!.message}`);
-  // Det som redan är bokfört rörs inte. Resten av filens transaktioner ersätts.
-  const bokforda = await medVerifikation(supabase, (gamla ?? []).map((t) => t.id as string));
-  await behallBokforda(supabase, userId, resultat, (gamla ?? []).filter((t) => bokforda.has(t.id)));
-  const ersatts = (gamla ?? []).filter((t) => !bokforda.has(t.id));
-  const gamlaIds = ersatts.map((t) => t.id as string);
+  const gamlaIds = (gamla ?? []).map((t) => t.id as string);
   const bokfordaUnderlag = new Set((verUnderlag ?? []).map((v) => v.underlag_id as string));
   const rader = new Map(((underlag ?? []) as UnderlagRad[]).map((u) => [u.id, u]));
 
@@ -125,12 +119,14 @@ export async function skrivResultat(supabase: SupabaseClient, userId: string, fi
         f.skrivet = LASES_IN;
         continue;
       }
-      const deras = ersatts.filter((t) => t.underlag_id === f.underlagId);
+      const deras = (gamla ?? []).filter((t) => t.underlag_id === f.underlagId);
       await sparaInstruktioner(supabase, f.underlagId, deras);
       // Filens egna kopplingar görs om från svaret
       const { error: kFel } = await supabase.from('underlag_kopplingar').delete().eq('underlag_id', f.underlagId);
       if (kFel) throw new Error(`Kunde inte ta bort filens gamla kopplingar: ${kFel.message}`);
-      await raderaObokforda(supabase, deras.map((t) => t.id));
+      // Verifikationerna Flöde gjort förut följer med (on delete cascade)
+      const { error: dFel } = await supabase.from('transaktioner').delete().eq('underlag_id', f.underlagId);
+      if (dFel) throw new Error(`Kunde inte ta bort de gamla transaktionerna: ${dFel.message}`);
       // Har kunden redan fått frågor om filen frågas inte samma sak igen
       const fragad = deras.find((t) => t.fraga_utkast_id)?.fraga_utkast_id ?? null;
       f.skrivet = await skrivFil(supabase, u, f, perFil, fragad, kopplingar, modell);
@@ -142,8 +138,8 @@ export async function skrivResultat(supabase: SupabaseClient, userId: string, fi
 
   await namnge(supabase, userId, resultat, perFil, (id) => rader.get(id)?.user_id === userId);
   await kopplaUnderlag(supabase, userId, resultat, kopplingar, skrivna);
-  await pekaOm(supabase, resultat, inkommande, ersatts, kopplingar, skrivna);
-  await flyttaAnteckningar(supabase, userId, resultat, ersatts, skrivna);
+  await pekaOm(supabase, resultat, inkommande, gamla ?? [], kopplingar, skrivna);
+  await flyttaAnteckningar(supabase, userId, resultat, gamla ?? [], skrivna);
   await sparaKundfragor(supabase, userId, resultat, skrivna);
 
   // De gröna bokförs direkt
@@ -178,96 +174,10 @@ export async function skrivResultat(supabase: SupabaseClient, userId: string, fi
   }
 }
 
-/** Transaktionerna som har en verifikation. */
-async function medVerifikation(supabase: SupabaseClient, ids: string[]): Promise<Set<string>> {
-  const ut = new Set<string>();
-  for (let i = 0; i < ids.length; i += 200) {
-    const { data, error } = await supabase.from('verifikationer').select('transaktion_id').in('transaktion_id', ids.slice(i, i + 200));
-    if (error) throw new Error(`Kunde inte läsa verifikationerna: ${error.message}`);
-    for (const v of data ?? []) ut.add(v.transaktion_id as string);
-  }
-  return ut;
-}
-
-/** Verifikationer följer med när en transaktion raderas. Därför prövas det en gång till, precis före. */
-async function raderaObokforda(supabase: SupabaseClient, ids: string[]) {
-  const bokforda = await medVerifikation(supabase, ids);
-  const bort = ids.filter((id) => !bokforda.has(id));
-  for (let i = 0; i < bort.length; i += 200) {
-    const { error } = await supabase.from('transaktioner').delete().in('id', bort.slice(i, i + 200));
-    if (error) throw new Error(`Kunde inte ta bort de gamla transaktionerna: ${error.message}`);
-  }
-}
-
-interface GammalRad {
-  id: string; underlag_id: string; datum: string | null; belopp: number; valuta: string | null; riktning: 'in' | 'ut';
-  motpart: string | null; beskrivning: string | null;
-}
-
-/**
- * Bokförda transaktioner i filer som körs om: de står kvar i resultatet som de
- * är bokförda, i stället för AI:ns nya läsning av samma affär. Finns det sedan
- * andra nya affärer i filen granskas de, så att inget bokförs två gånger.
- */
-async function behallBokforda(supabase: SupabaseClient, userId: string, resultat: Resultat, bokforda: GammalRad[]) {
-  if (!bokforda.length) return;
-  // Så som de visades i den senaste körningen
-  const forut = new Map<string, ResultatTransaktion>();
-  const { data, error } = await supabase.from('kontering_prov').select('resultat').eq('user_id', userId).eq('status', 'klar')
-    .is('jamfor_med', null).overlaps('underlag_ids', [...new Set(bokforda.map((t) => t.underlag_id))]).order('created_at');
-  if (error) throw new Error(`Kunde inte läsa de tidigare körningarna: ${error.message}`);
-  for (const r of data ?? []) for (const f of (r.resultat as Resultat | null)?.filer ?? []) for (const t of f.transaktioner) if (t.transaktionId) forut.set(t.transaktionId, t);
-  // Och det som faktiskt är bokfört
-  const ids = bokforda.map((t) => t.id);
-  const [{ data: ver, error: vFel }, { data: konteringar, error: kFel }] = await Promise.all([
-    supabase.from('verifikationer').select('transaktion_id, betalning, verifikation_rader(radnr, konto, kontonamn, belopp, borttagen)').in('transaktion_id', ids),
-    supabase.from('konteringar').select('transaktion_id, momssats, momsdelar, omvand, motivering').in('transaktion_id', ids),
-  ]);
-  if (vFel ?? kFel) throw new Error(`Kunde inte läsa det bokförda: ${(vFel ?? kFel)!.message}`);
-  const bokfort = (id: string): Pick<ResultatTransaktion, 'kontering' | 'verifikation'> => {
-    const rader = ((ver ?? []).find((v) => v.transaktion_id === id && !v.betalning)?.verifikation_rader ?? []) as { radnr: number; konto: string; kontonamn: string | null; belopp: number; borttagen: boolean }[];
-    const verifikation = rader.filter((r) => !r.borttagen).sort((a, b) => a.radnr - b.radnr).map((r) => ({ konto: r.konto, kontonamn: r.kontonamn ?? '', belopp: Number(r.belopp) }));
-    const huvud = verifikation.find((r) => !BETAL_OCH_MOMS.test(r.konto)) ?? verifikation[0];
-    const k = (konteringar ?? []).find((x) => x.transaktion_id === id);
-    const bas = forut.get(id)?.kontering ?? { motivering: k?.motivering ?? '', regler: [], momssats: k?.momssats ?? null, momsdelar: k?.momsdelar ?? null, omvand: (k?.omvand ?? null) as Omvand | null };
-    return { verifikation, kontering: { ...bas, konto: huvud?.konto ?? null, kontonamn: huvud?.kontonamn ?? '', flaggor: [], omdome: 'gron' } };
-  };
-
-  for (const f of resultat.filer) {
-    const deras = bokforda.filter((t) => t.underlag_id === f.underlagId);
-    // Fick filen inget svar rörs den inte alls
-    if (!deras.length || !f.sort) continue;
-    const nya = [...f.transaktioner];
-    const behallna = deras.map((g): ResultatTransaktion => {
-      const samma = (t: ResultatTransaktion) => t.riktning === g.riktning && Math.abs(t.belopp - Math.abs(Number(g.belopp))) <= 1;
-      const exakt = nya.findIndex((t) => samma(t) && t.datum === g.datum);
-      const i = exakt >= 0 ? exakt : nya.findIndex(samma);
-      const [ny] = i >= 0 ? nya.splice(i, 1) : [undefined];
-      const visad = forut.get(g.id) ?? {
-        nr: 0, datum: g.datum, beskrivning: g.beskrivning ?? '', motpart: g.motpart ?? '', belopp: Math.abs(Number(g.belopp)), moms: 0,
-        valuta: g.valuta ?? 'SEK', riktning: g.riktning, vat_nummer: '', anteckning: '', uppgifter: {}, kronor: null, saknas: [], antaganden: '',
-        dublett: { status: 'unik' as const, ref: '', motivering: '', transaktionId: null, refText: '' }, fel: null,
-      };
-      return { ...visad, ...bokfort(g.id), saknas: [], fel: null, nr: ny?.nr ?? 0, transaktionId: g.id, behallen: true };
-    });
-    for (const t of nya) {
-      if (!t.kontering || t.dublett.status === 'dublett') continue;
-      t.kontering.flaggor.push({ typ: 'redan-bokford', allvar: 'granskning', text: 'Filen har redan bokförda affärer. Kontrollera att den här inte är en av dem.' });
-      t.kontering.omdome = omdomeAv(t.kontering.flaggor);
-    }
-    let nr = Math.max(0, ...f.transaktioner.map((t) => t.nr));
-    for (const t of behallna) t.nr ||= ++nr;
-    f.transaktioner = [...behallna, ...nya].sort((a, b) => a.nr - b.nr);
-    // En redan bokförd fil är ett underlag, vad den än sorterades som nu
-    if (f.sort !== 'komplement') f.sort = 'underlag';
-    f.delAv = '';
-  }
-}
-
 /** Frågorna AI:n skrev, kopplade till transaktionerna som sparades. */
 async function sparaKundfragor(supabase: SupabaseClient, userId: string, resultat: Resultat, skrivna: Set<string>) {
   const per = new Map<string, { id: string; underlagId: string }>(resultat.filer.filter((f) => skrivna.has(f.underlagId))
-    .flatMap((f) => f.transaktioner.filter((t) => t.transaktionId && !t.behallen).map((t) => [`${f.fil}.${t.nr}`, { id: t.transaktionId!, underlagId: f.underlagId }] as const)));
+    .flatMap((f) => f.transaktioner.filter((t) => t.transaktionId).map((t) => [`${f.fil}.${t.nr}`, { id: t.transaktionId!, underlagId: f.underlagId }] as const)));
   const nya = (resultat.kundfragor ?? []).flatMap(({ kop, ...fraga }) => {
     const deras = kop.map((k) => per.get(k.toUpperCase())).filter((x): x is NonNullable<typeof x> => !!x);
     return deras.length ? [{ ...fraga, transaktion_ids: deras.map((x) => x.id), underlag_ids: [...new Set(deras.map((x) => x.underlagId))] }] : [];
@@ -296,12 +206,12 @@ function planeraKopplingar(resultat: Resultat, skrivs: (f: ResultatFil) => boole
   const filer = resultat.filer.filter(skrivs);
   for (const f of filer) {
     for (const t of f.transaktioner) {
-      if (t.dublett.status !== 'dublett' || t.behallen) continue;
+      if (t.dublett.status !== 'dublett') continue;
       if (t.dublett.transaktionId) mal.set(t, { transaktion_id: t.dublett.transaktionId });
       else if (t.dublett.verifikationId) mal.set(t, { verifikation_id: t.dublett.verifikationId });
     }
   }
-  for (const f of filer) for (const t of f.transaktioner) if (!mal.has(t) && !t.behallen) t.transaktionId = randomUUID();
+  for (const f of filer) for (const t of f.transaktioner) if (!mal.has(t)) t.transaktionId = randomUUID();
 
   // En transaktion i en annan fil i samma körning: den rad AI:n pekade ut ("F3.2")
   for (const f of filer) {
@@ -530,13 +440,12 @@ async function skrivFil(
   // Det som är samma affär som något som redan finns kopplas dit efteråt (kopplaUnderlag)
   const kopplade = f.transaktioner.filter((t) => kopplingar.has(t)).length;
   // En dubblett blir aldrig en egen transaktion. Gick den inte att koppla står den kvar i Flöde så att byrån ser den.
-  const okopplade = f.transaktioner.filter((t) => !kopplingar.has(t) && !t.behallen && t.dublett.status === 'dublett');
-  const behallna = f.transaktioner.filter((t) => t.behallen).length;
+  const okopplade = f.transaktioner.filter((t) => !kopplingar.has(t) && t.dublett.status === 'dublett');
   for (const t of okopplade) {
     t.transaktionId = undefined;
     t.kopplad = `Kunde inte kopplas — hittade ingen rad i ${t.dublett.refText || 'det den är dubblett av'} att koppla till.`;
   }
-  const nya = f.transaktioner.filter((t) => !kopplingar.has(t) && !t.behallen && t.dublett.status !== 'dublett').map((t) => ({ t, id: t.transaktionId ?? randomUUID() }));
+  const nya = f.transaktioner.filter((t) => !kopplingar.has(t) && t.dublett.status !== 'dublett').map((t) => ({ t, id: t.transaktionId ?? randomUUID() }));
   const rows = nya.map(({ t, id }) => transaktionsrad(t, id, u, email, fragad, nu, modell));
   if (rows.length) {
     const { error } = await supabase.from('transaktioner').insert(rows);
@@ -561,7 +470,7 @@ async function skrivFil(
   if (konteringar.length) {
     const { error } = await supabase.from('konteringar').insert(konteringar);
     if (error) {
-      await raderaObokforda(supabase, rows.map((r) => r.id));
+      await supabase.from('transaktioner').delete().in('id', rows.map((r) => r.id));
       throw new Error(`Kunde inte spara konteringarna: ${error.message}`);
     }
   }
@@ -571,13 +480,12 @@ async function skrivFil(
     ...tom,
     ...(handsorterad ? {} : { sortering: 'underlag', sortering_orsak: f.sort === 'komplement' ? 'Komplement (Flöde)' : 'Läst av Flöde', sortering_at: nu }),
     del_av: null,
-    transaktioner_antal: rows.length + behallna,
+    transaktioner_antal: rows.length,
     ai_beskrivning: f.vad || null,
     // Ett komplement behöver inte ha egna transaktioner
-    transaktioner_fel: rows.length || behallna || kopplade || okopplade.length || f.sort === 'komplement' ? null : 'AI:n hittade inga transaktioner i filen',
+    transaktioner_fel: rows.length || kopplade || okopplade.length || f.sort === 'komplement' ? null : 'AI:n hittade inga transaktioner i filen',
   });
   const delar = [
-    behallna ? `${behallna} redan bokförd${behallna === 1 ? '' : 'a'} — verifikationerna ligger kvar (ändra med Redigera)` : '',
     rows.length ? `${rows.length} ${rows.length === 1 ? 'transaktion sparad' : 'transaktioner sparade'}` : '',
     kopplade ? `${kopplade} kopplad${kopplade === 1 ? '' : 'e'} till det som redan fanns` : '',
     okopplade.length ? `${okopplade.length} ${okopplade.length === 1 ? 'dubblett kunde' : 'dubbletter kunde'} inte kopplas` : '',

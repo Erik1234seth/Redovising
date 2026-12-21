@@ -72,8 +72,6 @@ export interface ResultatTransaktion {
   transaktionId?: string;
   /** Samma affär som något som redan finns: filen kopplades dit i stället för att bli en egen transaktion (./skriv). */
   kopplad?: string;
-  /** Redan bokförd när filen kördes om: verifikationen ligger kvar och det nya förslaget används inte (./skriv). */
-  behallen?: boolean;
 }
 
 export interface GammalTransaktion {

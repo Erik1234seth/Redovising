@@ -103,8 +103,6 @@ interface Tx {
   transaktionId?: string;
   /** Samma affär som något som redan fanns: filen kopplades dit i stället för att bli en egen transaktion. */
   kopplad?: string;
-  /** Var redan bokförd när filen kördes om. Verifikationen ligger kvar. */
-  behallen?: boolean;
 }
 
 interface Gammal {
@@ -400,6 +398,12 @@ export function Flode({ userId, personKey }: { userId: string; /** Personkortets
     if (!vantar) return;
     const t = setInterval(ladda, 15000);
     return () => clearInterval(t);
+  }, [vantar, ladda]);
+  // Svaret skrivs medan verifikationerna hämtas, så de hämtas en gång till när körningen är klar
+  const vantade = useRef(false);
+  useEffect(() => {
+    if (vantade.current && !vantar) ladda();
+    vantade.current = vantar;
   }, [vantar, ladda]);
 
   // Jämförelser bokförs inte och visas inte
@@ -1532,7 +1536,6 @@ function TxDetaljer({ post: p, onAngra, onGodkann, sparar }: { post: Post; onAng
 
   return (
     <div className="border-t border-slate-200 px-4 py-4 space-y-4 text-sm">
-      {t.behallen && <p className="text-slate-600">Var redan bokförd när filen kördes om. Verifikationen ligger kvar — ändra den med Redigera.</p>}
       {t.kopplad && <p className={kopplad ? 'text-slate-600' : 'text-amber-700'}>{t.kopplad}</p>}
 
       {k && (

@@ -29,4 +29,5 @@ Gjorda 21 december 2026. De måste med i kollegans nästa version, annars försv
 - **LÖP-020:** kreditkort på 2890.
 - **LÖP-095 (ny, med hänvisning i LÖP-045 och LÖP-047):** kvitton över 4 000 kr stoppas inte när en formell uppgift saknas.
 - **LÖP-096 (ny):** pant följer varorna.
-- **Kontrollfall F92–F98:** ett eller flera för varje ändring.
+- **LÖP-018:** förskott på högst 5 000 kr exkl. moms bokförs direkt på kostnads- eller intäktskontot (BFN K1 6.59 och 6.72).
+- **Kontrollfall F92–F101:** ett eller flera för varje ändring.
