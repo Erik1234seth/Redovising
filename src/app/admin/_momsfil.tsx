@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { AdminVerifikation, MomsPeriod } from '@/lib/admin-types';
 import {
-  RUTNAMN, arMomsavrakning, byggEskd, eskdOrgNr, eskdPeriod, ignoreradeKonton, latin1, periodDatum, raknaRutor, rutaForKonto,
+  RUTNAMN, arMomsavrakning, byggEskd, eskdOrgNr, eskdPeriod, ignoreradeKonton, latin1, momsrader, periodDatum, raknaRutor,
   type Periodtyp, type Ruta,
 } from '@/lib/moms/eskd';
 import { Varningar } from './_varningar';
@@ -50,7 +50,13 @@ const namn = (v: Ver) => `${v.serie}${v.nummer}`.trim() || v.datum || v.text || 
  */
 export function momsForPeriod(verifikationer: Ver[], fran: string, tom: string) {
   const varningar: string[] = [];
-  const iPerioden = verifikationer.filter((v) => v.datum >= fran && v.datum <= tom);
+  // Handel med andra länder redovisas när leveransen skedde, även om den bokförs när den betalas
+  const dag = (v: Ver) => v.momsdag ?? v.datum;
+  const iPerioden = verifikationer.filter((v) => dag(v) >= fran && dag(v) <= tom);
+  const tidigare = verifikationer.filter((v) => v.datum >= fran && v.datum <= tom && dag(v) < fran);
+  if (tidigare.length) {
+    varningar.push(`${st(tidigare.length, 'verifikation', 'verifikationer')} hör till en tidigare momsperiod, eftersom leveransen skedde då. Kontrollera att de är med där: ${tidigare.slice(0, 5).map(namn).join(', ')}`);
+  }
 
   const odaterade = verifikationer.filter((v) => !v.datum);
   if (odaterade.length) {
@@ -86,7 +92,16 @@ export function momsForPeriod(verifikationer: Ver[], fran: string, tom: string) 
   if (struket) {
     varningar.push(`${st(struket, 'rad', 'rader')} markerade som borttagna eller tillagda i efterhand (SIE #BTRANS/#RTRANS) räknas inte med`);
   }
-  const rader = allaRader.filter((t) => !t.borttagen && !t.tillagd);
+  const rader = medrakade.flatMap((v) => v.transaktioner
+    .filter((t) => !t.borttagen && !t.tillagd).map((t) => ({ ...t, importerad: !!v.importerad })));
+  const perVer = medrakade.map((v) => ({
+    v, ...momsrader(v.transaktioner.filter((t) => !t.borttagen && !t.tillagd), !!v.importerad),
+  }));
+  const bidrag = perVer.flatMap((p) => p.rader);
+  for (const text of new Set(perVer.flatMap((p) => p.varning ?? []))) {
+    const vilka = perVer.filter((p) => p.varning === text).map((p) => namn(p.v));
+    varningar.push(`${st(vilka.length, 'verifikation', 'verifikationer')} ${text}: ${vilka.slice(0, 5).join(', ')}${vilka.length > 5 ? ' …' : ''}`);
+  }
 
   for (const k of ignoreradeKonton(rader)) {
     varningar.push(`Konto ${k.konto}${k.kontonamn ? ` ${k.kontonamn}` : ''} (${kr2.format(k.belopp)} kr) hamnar inte i någon ruta`);
@@ -94,17 +109,15 @@ export function momsForPeriod(verifikationer: Ver[], fran: string, tom: string) 
 
   // Vad varje ruta består av, per konto — rapporten visar det när man klickar på rutan
   const perKonto: Partial<Record<Ruta, { konto: string; kontonamn: string; belopp: number }[]>> = {};
-  for (const t of rader) {
-    const m = rutaForKonto(t.konto);
-    if (!m) continue;
-    const lista = (perKonto[m.ruta] ??= []);
+  for (const t of bidrag) {
+    const lista = (perKonto[t.ruta] ??= []);
     const finns = lista.find((x) => x.konto === t.konto);
-    if (finns) finns.belopp = Math.round((finns.belopp + t.belopp * m.tecken) * 100) / 100;
-    else lista.push({ konto: t.konto, kontonamn: t.kontonamn, belopp: Math.round(t.belopp * m.tecken * 100) / 100 });
+    if (finns) finns.belopp = Math.round((finns.belopp + t.belopp) * 100) / 100;
+    else lista.push({ konto: t.konto, kontonamn: t.kontonamn, belopp: Math.round(t.belopp * 100) / 100 });
   }
   for (const lista of Object.values(perKonto)) lista?.sort((a, b) => a.konto.localeCompare(b.konto));
 
-  return { rutor: raknaRutor(rader), perKonto, antal: medrakade.length, varningar };
+  return { rutor: raknaRutor(bidrag), perKonto, antal: medrakade.length, varningar };
 }
 
 export function MomsFil({ verifikationer, orgNr, momsPeriod, lastPeriod, onPeriod }: {

@@ -1,19 +1,12 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { KUNDREGLER, type Kundregel } from './kundregler';
 
 /**
- * Byråns instruktioner (`flodes_instruktioner`). Idag skrivs de som
- * anteckningar på transaktioner i Flöde (/api/admin/kontering-prov); äldre
- * skrevs på ett steg i det borttagna flödesschemat.
+ * Byråns kontext (`flodes_instruktioner`): fakta om en kund eller ett underlag,
+ * skrivna av byrån som anteckningar i Flöde, eller kundens svar i appen —
+ * "köparen är ett tyskt företag, VAT DE123…". Den följer med till Flöde och
+ * Kundsvar och väger tyngst av det som sägs om kunden.
  *
- * En kontext är fritext — "köparen är ett tyskt företag, VAT DE123…" — och
- * gäller en transaktion, ett underlag, en kund eller alla kunder. En regel har
- * ett villkor och en instruktion, som kundreglerna i koden, och gäller en kund
- * eller alla. Konterings-AI:n väljer själv om en regel passar transaktionen.
- *
- * Båda följer med till alla AI-steg, före och efter steget de skrevs på: en
- * kontext skriven på Skriv mail påverkar också kompletteringen, dublettkollen
- * och konteringen. Steget sparas bara för att visa var den skrevs.
+ * Redovisningsregler skrivs inte här utan i mappen regelverk/.
  */
 
 export const INSTRUKTION_STEG = ['komplettera', 'dublett', 'tillrackligt', 'skriv-mejl', 'konteras'] as const;
@@ -77,18 +70,4 @@ export function kontextFor(lista: Instruktion[], t: { id: string; underlag_id: s
   const rader = lista.filter((i) => i.typ === 'kontext' && galler(i, t))
     .map((i) => `- (gäller ${OMFANG_TEXT[i.omfang]}) ${i.text}`);
   return rader.length ? `BYRÅNS KONTEXT (väger tyngre än underlaget och historiken — följ den):\n${rader.join('\n')}` : '';
-}
-
-/** Kundreglerna i koden plus de byrån lagt till, för kunden. */
-export function reglerFor(lista: Instruktion[], userId?: string | null): Kundregel[] {
-  const egna = lista.filter((i) => i.typ === 'regel' && (i.omfang === 'alla' || !userId || i.user_id === userId))
-    .map((i) => ({ id: i.id, namn: i.namn || 'Byråns regel', galler: i.galler || 'Alltid', instruktion: i.text }));
-  return [...KUNDREGLER, ...egna];
-}
-
-/** Byråns tillagda regler som text, till stegen som inte väljer regler själva. Tom när inga finns. */
-export function reglerText(lista: Instruktion[], userId?: string | null): string {
-  const egna = reglerFor(lista, userId).filter((r) => !KUNDREGLER.includes(r));
-  if (!egna.length) return '';
-  return `BYRÅNS REGLER (följ en regel när transaktionen stämmer med "Gäller när"):\n${egna.map((r) => `- ${r.namn}\n  Gäller när: ${r.galler}\n  Gör så här: ${r.instruktion}`).join('\n')}`;
 }

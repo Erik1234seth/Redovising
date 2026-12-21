@@ -4,6 +4,7 @@ import type { InlamningKund, InlamningPeriod, MomsPeriod } from '@/lib/admin-typ
 import { BOKFORING_START, aktuellaPerioder, psperiod, type Deadlineperiod, type DeklTyp } from '@/lib/deadlines';
 import { eskdOrgNr } from '@/lib/moms/eskd';
 import { personnummer12 } from '@/lib/ne/ne';
+import { PS_KONTON, arImporterad, momsdag, psKolumn } from '@regelverk/konton';
 import { flaggaBokforing } from '@/lib/inlamning-status';
 
 /**
@@ -12,7 +13,7 @@ import { flaggaBokforing } from '@/lib/inlamning-status';
  *
  * - Moms och NE: perioderna ur `aktuellaPerioder`, som Inlämning-fliken i kundkortet.
  * - Periodisk sammanställning: kunder med krysset på kundkortet, de perioder
- *   där de har sålt till andra EU-länder (3108 varor, 3308 tjänster). Ingen
+ *   där de har sålt till andra EU-länder (kontona i regelverk/konton.ts). Ingen
  *   försäljning, ingen sammanställning. Månad eller kvartal som valts bredvid
  *   krysset (`profiles.ps_period`); är inget valt blir det månad om kunden säljer varor.
  *
@@ -36,17 +37,19 @@ async function euForsaljning(supabase: ReturnType<typeof createServerClient>, fr
   const viaMejl = new Map(profiler.filter((p) => p.email).map((p) => [p.email!.toLowerCase(), p.id]));
   for (let from = 0; ; from += 1000) {
     const { data, error } = await supabase.from('verifikation_rader')
-      .select('konto, belopp, borttagen, tillagd, verifikationer!inner(user_id, customer_email, datum)')
-      .in('konto', ['3108', '3308']).gte('verifikationer.datum', fran).range(from, from + 999);
+      .select('konto, belopp, borttagen, tillagd, verifikationer!inner(user_id, customer_email, datum, kalla, transaktion_id, transaktioner(uppgifter))')
+      .in('konto', PS_KONTON).gte('verifikationer.datum', fran).range(from, from + 999);
     if (error) throw new Error(`Kunde inte läsa EU-försäljningen: ${error.message}`);
     for (const r of data ?? []) {
       if (r.borttagen || r.tillagd || !Number(r.belopp)) continue;
-      const v = (Array.isArray(r.verifikationer) ? r.verifikationer[0] : r.verifikationer) as { user_id: string | null; customer_email: string | null; datum: string | null } | null;
+      const v = (Array.isArray(r.verifikationer) ? r.verifikationer[0] : r.verifikationer) as unknown as { user_id: string | null; customer_email: string | null; datum: string | null; kalla: string; transaktion_id: string | null; transaktioner: { uppgifter: Record<string, unknown> | null } | null } | null;
       const id = v?.user_id ?? (v?.customer_email ? viaMejl.get(v.customer_email.toLowerCase()) : undefined);
       if (!id || !v?.datum) continue;
+      const kolumn = psKolumn(r.konto, arImporterad({ kalla: v.kalla, transaktionId: v.transaktion_id }));
+      if (!kolumn) continue;
       const k = perKund.get(id) ?? { manader: new Set<string>(), varor: false };
-      k.manader.add(v.datum.slice(0, 7));
-      if (r.konto === '3108') k.varor = true;
+      k.manader.add((momsdag([r.konto], v.transaktioner?.uppgifter) ?? v.datum).slice(0, 7));
+      if (kolumn === 'varor') k.varor = true;
       perKund.set(id, k);
     }
     if ((data ?? []).length < 1000) break;

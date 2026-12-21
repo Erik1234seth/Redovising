@@ -12,7 +12,6 @@ import { svarText, type Fragetyp, type Kop, type Kundfraga } from '@/lib/kundfra
 interface Data {
   fragor: Kundfraga[];
   kop: Record<string, Kop>;
-  utan: { nya: number; aterigen: number };
   utskick: { skickad_at: string | null; till_email: string | null; paminnelser: number; paminnelse_at: string | null; forbereds_at: string | null; fel: string | null } | null;
 }
 
@@ -107,15 +106,14 @@ export function Kundfragor({ userId, uppdaterad, onAndrad }: { userId: string; /
   const skickade = data?.fragor.filter((f) => f.status === 'skickad') ?? [];
   const svar = (data?.fragor.filter((f) => f.status === 'besvarad') ?? []).sort((a, b) => (b.besvarad_at ?? '').localeCompare(a.besvarad_at ?? ''));
   const hoppade = data?.fragor.filter((f) => f.status === 'hoppad') ?? [];
-  const pagar = !!data?.utskick?.forbereds_at && Date.now() - Date.parse(data.utskick.forbereds_at) < 10 * 60_000;
   const konteras = svar.some((f) => !f.behandlad_at);
 
-  // Medan något skrivs eller konteras om: titta till det då och då
+  // Medan svaren bokförs: titta till det då och då
   useEffect(() => {
-    if (!pagar && !konteras) return;
-    const t = setInterval(() => { ladda(); if (konteras) onAndrad(); }, 20_000);
+    if (!konteras) return;
+    const t = setInterval(() => { ladda(); onAndrad(); }, 20_000);
     return () => clearInterval(t);
-  }, [pagar, konteras, ladda, onAndrad]);
+  }, [konteras, ladda, onAndrad]);
 
   async function kor(namn: string, gor: () => Promise<unknown>) {
     setArbetar(namn);
@@ -124,7 +122,6 @@ export function Kundfragor({ userId, uppdaterad, onAndrad }: { userId: string; /
     catch (err) { setFel(err instanceof Error ? err.message : String(err)); await ladda(); }
     finally { setArbetar(''); }
   }
-  const skriv = (aterigen: boolean) => kor('skriv', () => anrop('POST', { userId, action: 'skriv', aterigen }));
   const skicka = () => kor('skicka', async () => {
     const r = await anrop('POST', { userId, action: 'skicka' });
     setSkickat(`${r.antal === 1 ? 'Frågan' : `${r.antal} frågor`} skickades till ${r.till}.`);
@@ -132,9 +129,8 @@ export function Kundfragor({ userId, uppdaterad, onAndrad }: { userId: string; /
   const taBort = (id: string) => kor(id, () => anrop('DELETE', undefined, `?id=${id}`));
 
   if (!data) return fel ? <p className="text-sm text-orange-700 mb-4">{fel}</p> : null;
-  if (!data.fragor.length && !data.utan.nya && !data.utan.aterigen && !pagar && !fel) return null;
+  if (!data.fragor.length && !fel) return null;
 
-  const skriver = arbetar === 'skriv' || pagar;
   const dagar = data.utskick?.skickad_at ? Math.floor((Date.now() - Date.parse(data.utskick.skickad_at)) / 86_400_000) : 0;
   const paminnelser = data.utskick?.paminnelser ?? 0;
   const andra = (f: Kundfraga) => <Andra f={f} onKlar={(sparad) => { setAndrar(null); if (sparad) ladda(); }} />;
@@ -152,11 +148,8 @@ export function Kundfragor({ userId, uppdaterad, onAndrad }: { userId: string; /
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <h3 className="font-medium text-slate-900 text-sm">Frågor till kunden</h3>
         <span className="text-xs text-slate-500 mr-auto">
-          {skriver ? 'AI:n skriver frågorna…' : forslag.length ? `${forslag.length} att skicka` : skickade.length ? 'Väntar på svar' : ''}
+          {forslag.length ? `${forslag.length} att skicka` : skickade.length ? 'Väntar på svar' : ''}
         </span>
-        {!skriver && data.utan.nya > 0 && (
-          <button onClick={() => skriv(false)} disabled={!!arbetar} className={lugn}>Skriv frågor om {data.utan.nya} köp</button>
-        )}
         {forslag.length > 0 && (
           <button onClick={skicka} disabled={!!arbetar || !!andrar}
             className="bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium px-4 py-1.5 rounded-lg disabled:opacity-40">
@@ -209,11 +202,11 @@ export function Kundfragor({ userId, uppdaterad, onAndrad }: { userId: string; /
           <p className="text-sm text-slate-900 break-words">{svarText(f.svar)}</p>
           <p className="text-xs text-slate-400">
             {f.besvarad_at && DAG.format(new Date(f.besvarad_at))} · {f.behandling_fel ? <span className="text-orange-700">{f.behandling_fel}</span>
-              : !f.behandlad_at ? 'Konteras om av sig själv' : f.svar?.typ === 'vet_ej' ? 'Kunden vet inte, avgör själv' : f.svar?.typ === 'ej_betald' ? 'Vi frågar igen om en månad' : 'Omkonterat'}
+              : !f.behandlad_at ? 'Bokförs av sig själv' : f.svar?.typ === 'vet_ej' ? 'Kunden vet inte, avgör själv' : f.svar?.typ === 'ej_betald' ? 'Vi frågar igen om en månad' : 'Behandlat'}
           </p>
         </li>
       )))}
-      {svar.some((f) => f.behandling_fel) && <button onClick={() => kor('behandla', () => anrop('POST', { userId, action: 'behandla' }))} disabled={!!arbetar} className={lugn}>Försök kontera om igen</button>}
+      {svar.some((f) => f.behandling_fel) && <button onClick={() => kor('behandla', () => anrop('POST', { userId, action: 'behandla' }))} disabled={!!arbetar} className={lugn}>Försök igen</button>}
 
       {hoppade.length > 0 && hopfalld('AI:n valde att inte fråga om', hoppade.length, false, hoppade.map((f) => (
         <li key={f.id} className="py-2">
@@ -225,10 +218,6 @@ export function Kundfragor({ userId, uppdaterad, onAndrad }: { userId: string; /
           )}
         </li>
       )))}
-
-      {!skriver && data.utan.aterigen > 0 && !forslag.length && (
-        <button onClick={() => skriv(true)} disabled={!!arbetar} className={lank}>Pröva att fråga igen om {data.utan.aterigen} köp som fortfarande är oklara</button>
-      )}
     </section>
   );
 }

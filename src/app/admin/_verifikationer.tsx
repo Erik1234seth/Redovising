@@ -32,6 +32,8 @@ export interface Ver {
   transaktioner: VerRad[];
   /** Var verifikationen kom ifrån — visas bara i kundens samlade lista. */
   kalla?: string;
+  importerad?: boolean;
+  momsdag?: string | null;
   underlagId?: string | null;
   fileName?: string | null;
   kundVat?: string | null;

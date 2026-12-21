@@ -4,7 +4,6 @@ import { KUND_KOLUMNER, byggKundkontext, type Kund } from '@/lib/ai-test/kundkon
 import { aktuellaPerioder, type DeklTyp, type Deadlineperiod } from '@/lib/deadlines';
 import { anteckningarForPrompt } from '@/lib/inkorg/anteckningar';
 import { embedQuery, retrieveExamples, retrieveKnowledge } from '@/lib/inmail/retrieve';
-import { hamtaKundbild } from '@/lib/kontering/kundbild';
 import { checklista } from '@/lib/startsida';
 import { arUuid, hittaPerson, type Personuppslag } from './person';
 import { TIDIGARE_PRIS_LANK, tidigarePrisRegel } from '@/lib/tidigare-pris';
@@ -111,10 +110,9 @@ export async function kund(supabase: SupabaseClient, person: unknown) {
   const pr = profil as unknown as (Kund & Record<string, unknown>) | null;
   if (!pr) return ut;
 
-  const [check, dl, kundbild, underlag, manader] = await Promise.all([
+  const [check, dl, underlag, manader] = await Promise.all([
     checklista(supabase, id),
     deadlines(supabase, { id, moms_period: pr.moms_period as string | null, periodisk_sammanfattning: pr.periodisk_sammanfattning as boolean | null }),
-    hamtaKundbild(supabase, id),
     supabase.from('bokforing_underlag')
       .select('id, namn, file_name, created_at, source, sortering, underlag_ar, flode_at, kund_svar_at, sidor_saknas, verifikationer_inlagda_at')
       .eq('user_id', id).or('source.is.null,source.neq.appdata').is('del_av', null)
@@ -139,7 +137,6 @@ export async function kund(supabase: SupabaseClient, person: unknown) {
     sidor_saknas: u.sidor_saknas, bokfort: !!u.verifikationer_inlagda_at,
   }));
   ut.bokslut_checklista = pr.bokslut_checklista ?? null;
-  ut.kundbild = kundbild ? kort(kundbild, 4000) : null;
   return ut;
 }
 

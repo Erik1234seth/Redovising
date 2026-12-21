@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerClient } from '@/lib/supabase-server';
-import { slaUppKonto } from '@/lib/kontering/regelverk';
+import { slaUppKonto } from '@regelverk/las';
 import { obetaldaFakturor } from '@/lib/kontering/kontantfaktura';
 
 /**
@@ -108,7 +108,7 @@ export async function PATCH(request: NextRequest) {
   if (vFel) return NextResponse.json({ error: `Kunde inte läsa verifikationen: ${vFel.message}` }, { status: 500 });
   if (!ver) return NextResponse.json({ error: 'Verifikationen finns inte längre — ladda om sidan' }, { status: 404 });
 
-  // Kontonamnet: K1-kontoplanens, annars det kontot hade på verifikationen förut
+  // Kontonamnet: kontoplanens, annars det kontot hade på verifikationen förut
   const gamlaRader = (ver.verifikation_rader ?? []) as { konto: string; kontonamn: string | null }[];
   const lasta = lasRader(inRader, new Map(gamlaRader.map((r) => [r.konto, r.kontonamn ?? ''])));
   if ('fel' in lasta) return NextResponse.json({ error: lasta.fel }, { status: 400 });
@@ -150,7 +150,7 @@ function lasRader(inRader: unknown[], tidigareNamn = new Map<string, string>()):
     if (!/^\d{4}$/.test(konto)) return { fel: `${konto || 'Ett konto'} är inget kontonummer (fyra siffror)` };
     if (!Number.isFinite(belopp) || belopp === 0) return { fel: `Raden på ${konto} saknar belopp` };
     const namn = slaUppKonto(konto)?.namn ?? tidigareNamn.get(konto);
-    if (namn === undefined) return { fel: `${konto} finns inte bland K1-kontona` };
+    if (namn === undefined) return { fel: `${konto} finns inte i kontoplanen` };
     rader.push({ konto, kontonamn: namn, belopp, text: typeof r.text === 'string' && r.text.trim() ? r.text.trim() : null });
   }
   if (rader.length < 2) return { fel: 'En verifikation behöver minst två rader' };

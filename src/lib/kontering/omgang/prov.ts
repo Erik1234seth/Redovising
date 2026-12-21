@@ -6,7 +6,7 @@ import { leverantor, type Flodesmodell } from './leverantor';
 import { skrivResultat, godkannTransaktion, lasInBokforda } from './skriv';
 import { provaSvar, type Resultat } from './svar';
 import { valjKonto } from '../kontera';
-import { slaUppKonto } from '../regelverk';
+import { kontonamn, slaUppKonto } from '@regelverk/las';
 import { synkaAppdata } from '@/lib/underlag/appdata';
 
 /**
@@ -302,7 +302,7 @@ function konteringensSats(k: Resultat['filer'][number]['transaktioner'][number][
 /**
  * Byrån ändrar en transaktion i Flöde: datum, förklaring, motpart, belopp,
  * konto och moms. Den bokförs direkt med byråns val, som när kontot väljs i
- * Kontering, och den gamla verifikationen ersätts. Det gamla står i
+ * Kontering, och en tidigare verifikation byts mot den nya. Det gamla står i
  * transaktionens anteckning. Byts konto, moms eller belopp blir det en
  * kontering med ett konto och en sats. Körs filen om ersätts ändringen.
  *
@@ -329,7 +329,7 @@ export async function redigeraProv(
   const momssats = Number(r.momssats);
   if (![0, 6, 12, 25].includes(momssats)) throw new Error('Momsen måste vara 0, 6, 12 eller 25 %');
   const konto = String(r.konto ?? '').trim();
-  if (!slaUppKonto(konto)) throw new Error(`${konto || 'Kontot'} finns inte bland K1-kontona`);
+  if (!slaUppKonto(konto)) throw new Error(`${konto || 'Kontot'} finns inte i kontoplanen`);
   const beskrivning = String(r.beskrivning ?? '').trim();
   const motpart = String(r.motpart ?? '').trim();
   const angivenMoms = r.moms === null || r.moms === undefined || String(r.moms).trim() === '' ? null : ore(Number(r.moms));
@@ -391,9 +391,9 @@ export async function redigeraProv(
 
   Object.assign(t, { datum, beskrivning, motpart, belopp, moms: moms ?? 0, kronor: ny?.kronor ?? null, fel: null, godkand: null, andrad: { at: nu } });
   t.kontering = {
-    motivering: '', regler: [], granskning: null, sakerhet: 'hog', momshantering: omvand ? 'omvand' : momssats || momsdelar ? 'svensk' : 'ingen',
+    motivering: '', regler: [],
     ...(k ?? {}),
-    konto, kontonamn: slaUppKonto(konto)?.namn ?? '', momssats, momsdelar, omvand, flaggor: [], omdome: 'gron',
+    konto, kontonamn: kontonamn(konto), momssats, momsdelar, omvand, flaggor: [], omdome: 'gron',
   };
   t.verifikation = vers[0] ? visa(vers[0].verifikation_rader ?? []) : null;
   t.faktura = vers[1] ? { datum: vers[0].datum, betalning: { datum: vers[1].datum, rader: visa(vers[1].verifikation_rader ?? []) } } : null;

@@ -5,8 +5,8 @@ import * as openai from './openai';
 import type { Svarsstatus } from './openai';
 
 /**
- * Modellerna Flöde kan köra med, bakom samma gränssnitt. Instruktionen, K1,
- * schemat och prövningen av svaret är desamma; det som skiljer är hur filerna
+ * Modellerna Flöde kan köra med, bakom samma gränssnitt. Instruktionen, reglerna,
+ * formatet och prövningen av svaret är desamma; det som skiljer är hur filerna
  * laddas upp och hur anropet skickas och hämtas.
  *
  *   gpt-6.2-sol      OpenAI, bakgrundsläget (fullpris, svar på några minuter)
@@ -29,7 +29,7 @@ export interface Leverantor {
   tarEmot(mime: string): string | null;
   laddaUpp(namn: string, bytes: Buffer, mime: string, typ: 'bild' | 'dokument'): Promise<string>;
   raderaFil(id: string): Promise<void>;
-  byggKropp(kund: string, indata: Indatafil[], regelIdn: string[]): object;
+  byggKropp(kund: string, indata: Indatafil[]): object;
   skicka(kropp: object): Promise<string>;
   hamtaSvar(id: string): Promise<Svarsstatus>;
   avbryt(id: string): Promise<void>;

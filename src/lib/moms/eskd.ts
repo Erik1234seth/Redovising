@@ -1,10 +1,13 @@
+import { egetKonto } from '@regelverk/konton';
+
 /**
  * Momsdeklarationen som fil — eSKD, det format Skatteverkets e-tjänst
  * "Lämna momsdeklaration" tar emot vid uppladdning.
  *
  * Rutorna räknas fram ur verifikationerna, konto för konto enligt BAS. Det är
  * samma uppdelning som bokföringsprogrammen gör: momskontona ger momsen,
- * intäkts- och inköpskontona ger underlagen.
+ * intäkts- och inköpskontona ger underlagen. Det vi bokfört själva följer vår
+ * egen kontoplan där den skiljer sig från BAS (regelverk/konton.ts).
  *
  * Formatet (eSKDUpload 6.0):
  * - ISO-8859-1, ingen DOCTYPE (DTD-adressen finns inte längre), inga indrag.
@@ -96,11 +99,15 @@ const UTGAENDE: Ruta[] = ['10', '11', '12', '30', '31', '32', '60', '61', '62'];
 /**
  * Vilken ruta ett BAS-konto hamnar i, och med vilket tecken. Kredit är
  * negativt i verifikationerna, så intäkter och utgående moms vänds (-1).
- * Konton som inte syns i deklarationen ger null.
+ * Konton som inte syns i deklarationen ger null. `importerad`: verifikationen
+ * kommer från ett annat program, och då gäller BAS.
  */
-export function rutaForKonto(konto: string): { ruta: Ruta; tecken: 1 | -1 } | null {
+export function rutaForKonto(konto: string, importerad: boolean): { ruta: Ruta; tecken: 1 | -1 } | null {
   const k = Number(konto);
   if (!/^\d{4}$/.test(konto)) return null;
+
+  const eget = importerad ? null : egetKonto(konto);
+  if (eget) return eget.ruta ? { ruta: eget.ruta, tecken: k < 4000 ? -1 : 1 } : null;
 
   // Utgående moms. x4 är omvänd skattskyldighet på inköp, x5 import.
   if (k >= 2610 && k <= 2639) {
@@ -152,10 +159,12 @@ export function rutaForKonto(konto: string): { ruta: Ruta; tecken: 1 | -1 } | nu
  * på 44xx–45xx som kan vara omvänd skattskyldighet. Övriga konton (bank,
  * kostnader, skulder) syns aldrig i deklarationen och tas inte med här.
  */
-export function ignoreradeKonton(rader: { konto: string; kontonamn?: string; belopp: number }[]) {
+export function ignoreradeKonton(rader: { konto: string; kontonamn?: string; belopp: number; importerad: boolean }[]) {
   const ut = new Map<string, { konto: string; kontonamn: string; belopp: number }>();
   for (const r of rader) {
-    if (rutaForKonto(r.konto)) continue;
+    if (rutaForKonto(r.konto, r.importerad)) continue;
+    // Vår egen plan säger uttryckligen att kontot inte hör till någon ruta
+    if (!r.importerad && egetKonto(r.konto)) continue;
     const k = Number(r.konto);
     // Motkontot till spegelkontona för omvänd skattskyldighet (4515, 4531 …)
     if (k === 4598) continue;
@@ -179,17 +188,89 @@ export const arMomsavrakning = (rader: { konto: string }[]) => rader.some((r) =>
 
 export type Rutor = Partial<Record<Ruta, number>>;
 
+/** En rads bidrag till en ruta, med rutans tecken. */
+export interface Momsrad { ruta: Ruta; konto: string; kontonamn: string; belopp: number }
+
+const ore = (n: number) => Math.round(n * 100) / 100;
+const SATS: Record<string, number> = { '1': 0.25, '2': 0.12, '3': 0.06 };
+
 /**
- * Summerar raderna per ruta och avrundar till hela kronor. Ruta 49 räknas ur
- * de avrundade rutorna. Tomma rutor tas inte med.
+ * En verifikations bidrag till rutorna.
+ *
+ * I det vi bokfört själva räknas några underlag ur momsen, för att kontots saldo
+ * inte räcker:
+ * - Import (ruta 50): underlaget är tullvärdet med tillägg, inte det som
+ *   betalats för varan. Momsen på 2615/2625/2635 delad med satsen ger det.
+ * - Omvänd moms (ruta 20–24): en inventarie ligger på tillgångskontot, och moms
+ *   som inte får dras av ligger på kostnaden. Kontot säger vilken ruta, momsen
+ *   på 2614/2624/2634 hur mycket.
+ * - Försäljning utan försäljningskonto (ruta 05): sålda inventarier står på
+ *   1222/1242 och förskott på 2900, men momsen redovisas ändå. När förskottet
+ *   sedan blir försäljning på 3000 utan moms är det redan redovisat.
+ * - Uttag (ruta 06): har inget försäljningskonto, bara momsen på 2612/2622/2632.
+ * Äldre bokningar har spegelkonton (4515, 4531 …) som redan ger rätt belopp.
  */
-export function raknaRutor(rader: { konto: string; belopp: number }[]): Rutor {
-  const summa = new Map<Ruta, number>();
+export function momsrader(
+  rader: { konto: string; kontonamn?: string; belopp: number }[], importerad: boolean,
+): { rader: Momsrad[]; varning: string | null } {
+  let ut: Momsrad[] = [];
   for (const r of rader) {
-    const m = rutaForKonto(r.konto);
-    if (!m) continue;
-    summa.set(m.ruta, (summa.get(m.ruta) ?? 0) + r.belopp * m.tecken);
+    const m = rutaForKonto(r.konto, importerad);
+    if (m) ut.push({ ruta: m.ruta, konto: r.konto, kontonamn: r.kontonamn ?? '', belopp: r.belopp * m.tecken });
   }
+  if (importerad) return { rader: ut, varning: null };
+
+  /** Underlaget bakom utgående moms på konton som slutar på 1 (försäljning), 2 (uttag), 4 (omvänd) eller 5 (import). */
+  const underlag = (sista: '1' | '2' | '4' | '5') => ore(rader.reduce((s, r) => {
+    const m = r.konto.match(/^26([123])([1245])$/);
+    return m && m[2] === sista ? s - r.belopp / SATS[m[1]] : s;
+  }, 0));
+  let varning: string | null = null;
+
+  const salt = underlag('1');
+  if (salt && !ut.some((r) => r.ruta === '05')) {
+    const rad = rader.find((r) => /^(12[24]2|2900)$/.test(r.konto));
+    if (rad) ut.push({ ruta: '05', konto: rad.konto, kontonamn: rad.kontonamn ?? '', belopp: salt });
+    // T.ex. ett returnerat inköp, där det är den ingående momsen (2641) som ska minska
+    else varning = 'har utgående moms men ingen försäljning';
+  } else if (!salt && rader.some((r) => r.konto === '2900' && r.belopp > 0)) {
+    ut = ut.filter((r) => r.ruta !== '05');
+  }
+  const uttag = underlag('2');
+  if (uttag && !ut.some((r) => r.ruta === '06')) {
+    ut.push({ ruta: '06', konto: '2612', kontonamn: 'Underlag räknat ur uttagsmomsen', belopp: uttag });
+  }
+
+  const vid = underlag('5');
+  if (vid && !ut.some((r) => r.ruta === '50')) {
+    ut.push({ ruta: '50', konto: '2615', kontonamn: 'Underlag räknat ur importmomsen', belopp: vid });
+  }
+
+  const omvand = underlag('4');
+  const kop = ut.filter((r) => ['20', '21', '22', '23', '24'].includes(r.ruta));
+  const rutor = new Set(kop.map((r) => r.ruta));
+  if (omvand && !kop.length) {
+    // En maskin eller ett fordon från ett annat EU-land. Med 2640/2647 är köpet svenskt, och då vet vi inte vilken ruta.
+    const inventarie = rader.find((r) => /^12[2-4]\d$/.test(r.konto));
+    if (inventarie && !rader.some((r) => r.konto === '2640' || r.konto === '2647')) {
+      ut.push({ ruta: '20', konto: inventarie.konto, kontonamn: inventarie.kontonamn ?? '', belopp: omvand });
+    } else {
+      varning = 'har omvänd moms, men inget konto som visar vilken ruta (20–24) underlaget hör till';
+    }
+  } else if (omvand && rutor.size === 1) {
+    const skillnad = ore(omvand - kop.reduce((s, r) => s + r.belopp, 0));
+    // Under en krona är det öresavrundning av momsen
+    if (Math.abs(skillnad) > 1) ut.push({ ruta: kop[0].ruta, konto: kop[0].konto, kontonamn: kop[0].kontonamn, belopp: skillnad });
+  } else if (!omvand && kop.length && Math.abs(kop.reduce((s, r) => s + r.belopp, 0)) > 1) {
+    varning = 'har ett inköp med omvänd moms men ingen beräknad moms (2614)';
+  }
+  return { rader: ut, varning };
+}
+
+/** Summerar per ruta och avrundar till hela kronor. Ruta 49 räknas ur de avrundade rutorna. Tomma rutor tas inte med. */
+export function raknaRutor(rader: { ruta: Ruta; belopp: number }[]): Rutor {
+  const summa = new Map<Ruta, number>();
+  for (const r of rader) summa.set(r.ruta, (summa.get(r.ruta) ?? 0) + r.belopp);
 
   const rutor: Rutor = {};
   for (const [ruta, belopp] of summa) {

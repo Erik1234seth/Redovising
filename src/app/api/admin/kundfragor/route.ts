@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse, after } from 'next/server';
 import { createServerClient } from '@/lib/supabase-server';
-import { antalUtanFraga, forberedFragor, rensaAlternativ, rensaInaktuella } from '@/lib/kundfragor/skriv';
+import { rensaAlternativ, rensaInaktuella } from '@/lib/kundfragor/skriv';
 import { behandlaSvar, lasKop, vackSvaren } from '@/lib/kundfragor/svar';
 import { skickaFragor } from '@/lib/kundfragor/utskick';
 import type { Fragetyp } from '@/lib/kundfragor/typer';
@@ -8,9 +8,8 @@ import type { Fragetyp } from '@/lib/kundfragor/typer';
 /**
  * Frågorna till kunden, i Flöde (@/lib/kundfragor).
  *
- *   GET ?userId=   förslagen, de skickade, svaren och det AI:n valde att inte fråga om
- *   POST           { userId, action }: skriv (aterigen: också det som prövats förut),
- *                  skicka (mejlar kunden), behandla (kontera om svaren nu)
+ *   GET ?userId=   förslagen, de skickade, svaren och äldre köp AI:n valde att inte fråga om
+ *   POST           { userId, action }: skicka (mejlar kunden), behandla (bokför svaren nu)
  *   PATCH          ändra ett förslag. En hoppad fråga blir ett förslag när den får en text.
  *   DELETE ?id=    ta bort frågan. Är den skickad försvinner den hos kunden också.
  */
@@ -30,25 +29,23 @@ export async function GET(request: NextRequest) {
     const alla = await rensaInaktuella(supabase, userId);
     const manad = new Date(Date.now() - 30 * 86_400_000).toISOString();
     const fragor = alla.filter((f) => ['forslag', 'skickad', 'hoppad'].includes(f.status) || (f.status === 'besvarad' && (f.besvarad_at ?? '') > manad));
-    const [kop, utan, { data: utskick, error }] = await Promise.all([
+    const [kop, { data: utskick, error }] = await Promise.all([
       lasKop(supabase, userId, fragor.flatMap((f) => f.transaktion_ids)),
-      antalUtanFraga(supabase, userId, alla),
-      supabase.from('kundfrage_utskick').select('skickad_at, till_email, paminnelser, paminnelse_at, forbereds_at, fel').eq('user_id', userId).maybeSingle(),
+      supabase.from('kundfrage_utskick').select('skickad_at, till_email, paminnelser, paminnelse_at, fel').eq('user_id', userId).maybeSingle(),
     ]);
     if (error) throw new Error(error.message);
-    return NextResponse.json({ fragor, kop: Object.fromEntries(kop), utan, utskick });
+    return NextResponse.json({ fragor, kop: Object.fromEntries(kop), utskick });
   } catch (err) {
     return fel(err);
   }
 }
 
 export async function POST(request: NextRequest) {
-  const body = await request.json().catch(() => ({})) as { userId?: string; action?: string; aterigen?: boolean };
+  const body = await request.json().catch(() => ({})) as { userId?: string; action?: string };
   if (!body.userId) return fel('userId saknas', 400);
   const supabase = createServerClient();
   const userId = body.userId;
   try {
-    if (body.action === 'skriv') return NextResponse.json({ nya: await forberedFragor(supabase, userId, { aterigen: body.aterigen === true }) });
     if (body.action === 'skicka') return NextResponse.json(await skickaFragor(supabase, userId));
     if (body.action === 'behandla') {
       const { error } = await supabase.from('kundfragor').update({ behandlad_at: null, behandling_fel: null, forsok: 0, korning: null })

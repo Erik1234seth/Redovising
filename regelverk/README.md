@@ -1,0 +1,32 @@
+# Regelverket
+
+Allt som styr hur Flöde bokför ligger i den här mappen.
+
+| Fil | Vad den gör |
+|---|---|
+| `kontoplan.xlsx` | Kontona AI:n får välja bland |
+| `regler-lopande.xlsx` | Reglerna för löpande bokföring |
+| `regler-bokslut.xlsx` | Reglerna för bokslut och NE (används inte än) |
+| `gransvarden.xlsx` | Årets belopp. Skickas inte till AI:n, beloppen står i reglerna |
+| `kontrollfall/` | Kollegans fall med facit, för `npm run kontrollfall` |
+| `prompt-flode.md` | Läser underlag, bokför och skriver frågor till kunden |
+| `prompt-kundsvar.md` | Bokför klart ett köp när kunden svarat |
+| `konton.ts` | Konton koden själv använder: betalning, moms, momsrutor, periodisk sammanställning och NE |
+| `las.ts` | Läser filerna |
+
+**Ny version från kollegan:** ersätt filen med samma namn, kör `npm run kontrollfall` och pusha.
+
+Redovisningsregler skrivs i Excelfilerna, aldrig i prompterna eller koden.
+
+## Ändringar vi gjort i kollegans filer
+
+Gjorda 21 december 2026. De måste med i kollegans nästa version, annars försvinner de när filen byts.
+
+- **Kontoplan:** 2890 Kreditkortsskulder är tillagt.
+- **LÖP-002:** reglerna gäller även andra år än 2026 tills nya finns.
+- **LÖP-041:** halva prisbasbeloppet för 2025, 2026 och 2027.
+- **LÖP-052 och LÖP-054:** årtal på momssatserna för livsmedel och dansentré.
+- **LÖP-020:** kreditkort på 2890.
+- **LÖP-095 (ny, med hänvisning i LÖP-045 och LÖP-047):** kvitton över 4 000 kr stoppas inte när en formell uppgift saknas.
+- **LÖP-096 (ny):** pant följer varorna.
+- **Kontrollfall F92–F98:** ett eller flera för varje ändring.

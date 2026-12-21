@@ -2,8 +2,8 @@
  * Periodisk sammanställning — försäljning till företag i andra EU-länder,
  * köpare för köpare, som Skatteverket jämför med köparlandets uppgifter.
  *
- * Underlaget är samma konton som momsdeklarationens ruta 35 (3108, varor) och
- * ruta 39 (3308, tjänster enligt huvudregeln). Trepartshandel (ruta 38) har
+ * Underlaget är samma konton som momsdeklarationens ruta 35 (3110 och äldre
+ * 3108, varor) och ruta 39 (3120 och äldre 3308, tjänster enligt huvudregeln). Trepartshandel (ruta 38) har
  * inget eget konto i vår kontoplan och kommer därför inte med.
  *
  * Regler (Skatteverket, 2026):
@@ -25,6 +25,7 @@
  * trepartshandel; tjänster.
  */
 
+import { psKolumn } from '@regelverk/konton';
 import { latin1, type Periodtyp } from './eskd';
 
 /** EU-länderna med landskoden som står i VAT-numret — Grekland är EL, inte GR. XI är Nordirland (bara varor). */
@@ -34,9 +35,6 @@ export const EU_LAND: Record<string, string> = {
   IE: 'Irland', IT: 'Italien', LT: 'Litauen', LU: 'Luxemburg', LV: 'Lettland', MT: 'Malta', NL: 'Nederländerna',
   PL: 'Polen', PT: 'Portugal', RO: 'Rumänien', SI: 'Slovenien', SK: 'Slovakien', XI: 'Nordirland',
 };
-
-/** Kontona som hör till sammanställningen och vilken kolumn de hamnar i. */
-const KOLUMN: Record<string, 'varor' | 'tjanster'> = { '3108': 'varor', '3308': 'tjanster' };
 
 /** Versaler, utan mellanslag, punkter och bindestreck, GR → EL. */
 export function normaliseraVat(vat: string | null | undefined): string {
@@ -62,6 +60,9 @@ interface VerIn {
   kundVatKalla?: 'hand' | 'auto' | 'flode' | null;
   kundVatInfo?: string | null;
   motpart?: string | null;
+  importerad?: boolean;
+  /** Dagen som avgör perioden när den inte är bokföringsdagen. */
+  momsdag?: string | null;
   transaktioner: { konto: string; belopp: number; borttagen?: boolean; tillagd?: boolean }[];
 }
 
@@ -114,11 +115,12 @@ export function periodiskSammanstallning(verifikationer: VerIn[], fran: string, 
 
   const poster: PsPost[] = [];
   for (const v of verifikationer) {
-    if (!v.datum || v.datum < fran || v.datum > tom) continue;
+    const dag = v.momsdag ?? v.datum;
+    if (!dag || dag < fran || dag > tom) continue;
     let varor = 0; let tjanster = 0;
     for (const t of v.transaktioner) {
       if (t.borttagen || t.tillagd) continue;
-      const kol = KOLUMN[t.konto];
+      const kol = psKolumn(t.konto, !!v.importerad);
       if (kol === 'varor') varor -= t.belopp;
       else if (kol === 'tjanster') tjanster -= t.belopp;
     }

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { normalizePhone } from '@/lib/sms/phone';
+import { arImporterad, momsdag } from '@regelverk/konton';
 import type { Abonnemang, AdminMailMessage, AdminTransaktion, InkorgFil, AdminVerifikation, BokslutData, MomsPeriod, Redovisningsmetod } from '@/lib/admin-types';
 import { importPendingSie } from '@/lib/sie/import';
 import { sieIngaendeBalans } from '@/lib/sie/ingaende-balans';
@@ -200,7 +201,7 @@ async function verifikationerFor(owner: Owner): Promise<AdminVerifikation[]> {
   for (let from = 0; ; from += 500) {
     const { data, error } = await getSupabase()
       .from('verifikationer')
-      .select('id, kalla, underlag_id, serie, nummer, datum, text, registrerad, signatur, summa, balanserad, kund_vat_nummer, kund_vat_kalla, transaktioner(vat_nummer, motpart), bokforing_underlag(file_name), verifikation_rader(radnr, konto, kontonamn, belopp, text, objekt, borttagen, tillagd)')
+      .select('id, kalla, transaktion_id, underlag_id, serie, nummer, datum, text, registrerad, signatur, summa, balanserad, kund_vat_nummer, kund_vat_kalla, transaktioner(vat_nummer, motpart, uppgifter), bokforing_underlag(file_name), verifikation_rader(radnr, konto, kontonamn, belopp, text, objekt, borttagen, tillagd)')
       .or(filter)
       .order('datum', { ascending: true, nullsFirst: true })
       .order('id')
@@ -209,7 +210,7 @@ async function verifikationerFor(owner: Owner): Promise<AdminVerifikation[]> {
 
     for (const v of data ?? []) {
       const file = v.bokforing_underlag as unknown as { file_name: string } | null;
-      const trans = v.transaktioner as unknown as { vat_nummer: string | null; motpart: string | null } | null;
+      const trans = v.transaktioner as unknown as { vat_nummer: string | null; motpart: string | null; uppgifter: Record<string, unknown> | null } | null;
       const handVat = v.kund_vat_nummer?.trim() || null;
       const flodeVat = trans?.vat_nummer?.trim() || null;
       const rows = (v.verifikation_rader ?? []) as {
@@ -219,6 +220,8 @@ async function verifikationerFor(owner: Owner): Promise<AdminVerifikation[]> {
       out.push({
         id: v.id,
         kalla: v.kalla,
+        importerad: arImporterad({ kalla: v.kalla, transaktionId: v.transaktion_id }),
+        momsdag: trans ? momsdag(rows.map((r) => r.konto), trans.uppgifter) : null,
         underlagId: v.underlag_id,
         fileName: file?.file_name ?? null,
         serie: v.serie ?? '',

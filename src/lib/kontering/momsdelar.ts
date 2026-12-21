@@ -1,3 +1,5 @@
+import type { Omvand } from '@regelverk/konton';
+
 /**
  * En transaktion kan delas upp — livsmedel på 6 % och förpackningar på 25 % i
  * samma köp, eller livsmedel på 4000 och diskmedel på 5400. Konteringen anger
@@ -19,13 +21,7 @@ export interface Momsdel {
 
 const SATSER = [0, 6, 12, 25];
 
-/**
- * Omvänd skattskyldighet: köparen räknar själv ut momsen och redovisar den.
- * Vilken sort avgör rutorna i momsdeklarationen. Momssatsen i konteringen är
- * då den svenska sats som hade gällt — ingen moms ingår i beloppet. Import
- * av varor bokförs för hand, eftersom momsen räknas på tullvärdet.
- */
-export type Omvand = 'eu-tjanst' | 'eu-vara' | 'utanfor-eu-tjanst' | 'sverige-tjanst' | 'sverige-vara' | 'import';
+export type { Omvand };
 
 export const OMVAND_NAMN: Record<Omvand, string> = {
   'eu-tjanst': 'tjänst från annat EU-land',

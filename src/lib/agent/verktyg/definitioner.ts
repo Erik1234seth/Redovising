@@ -37,7 +37,7 @@ export const VERKTYG: Verktygsdefinition[] = [
   {
     type: 'function',
     name: 'kund',
-    description: 'Allt om en kund i ett anrop: kundkontext (verksamhet, momsperiod m.m.), abonnemang, checklistan (bank, deklarationsombud, underlag, kassasystem), aktuella deadlines och vad som är inlämnat, transaktioner per månad (bankrader och rader från underlag), senaste underlagen, öppna ärenden, väntande utkast, Eriks anteckningar och kundbilden. Fungerar även för leads (utan konto).',
+    description: 'Allt om en kund i ett anrop: kundkontext (verksamhet, momsperiod m.m.), abonnemang, checklistan (bank, deklarationsombud, underlag, kassasystem), aktuella deadlines och vad som är inlämnat, transaktioner per månad (bankrader och rader från underlag), senaste underlagen, öppna ärenden, väntande utkast och Eriks anteckningar. Fungerar även för leads (utan konto).',
     parameters: { type: 'object', properties: { person }, required: ['person'] },
   },
   {

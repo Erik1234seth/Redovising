@@ -1,3 +1,4 @@
+import { egetKonto } from '@regelverk/konton';
 import { latin1 } from '@/lib/moms/eskd';
 
 /**
@@ -6,7 +7,8 @@ import { latin1 } from '@/lib/moms/eskd';
  *
  * Räkenskapsschemat (B1–B16, R1–R11) räknas ur verifikationerna enligt BAS
  * kopplingstabell "NE K1-regler", med kontointervall så att fullständig BAS
- * också fungerar (3041, 6040 …). Balansposterna är ingående balans plus årets
+ * också fungerar (3041, 6040 …). Det vi bokfört själva följer vår egen
+ * kontoplan där den skiljer sig (regelverk/konton.ts). Balansposterna är ingående balans plus årets
  * rörelser; ingående balans är förra årets B-rader. Den hämtas ur #IB när
  * kunden skickat en SIE-fil för året (ibFranSaldon) och fylls annars i för
  * hand — det som fylls i för hand går före. B10 eget kapital är tillgångar
@@ -132,7 +134,8 @@ export function resultatFalt(konto: string, saldo: number): RKod | null {
   const k = Number(konto);
   if (k >= 3000 && k <= 3999) {
     if (k >= 3970) return '7401'; // vinst vid avyttring, bidrag, övriga ersättningar
-    if (k < 3700 && k % 10 === 4) return '7401'; // momsfria konton i BAS slutar på 4
+    // Momsfria konton i BAS slutar på 4. 3100 är vårt eget, dit SIE-importen för dem.
+    if (k === 3100 || (k < 3700 && k % 10 === 4)) return '7401';
     return '7400';
   }
   if (k >= 4000 && k <= 4999) return '7500';
@@ -186,16 +189,19 @@ export interface NeResultat {
 const heltal = (n: number) => Math.sign(n) * Math.round(Math.abs(n) + 1e-9);
 
 export function raknaNe(
-  rader: { konto: string; kontonamn?: string; belopp: number }[],
+  rader: { konto: string; kontonamn?: string; belopp: number; importerad?: boolean }[],
   manuellt: NeManuellt = {},
 ): NeResultat {
-  // Saldo per konto först — finansiella konton fördelas efter sitt saldo
-  const saldo = new Map<string, { namn: string; belopp: number }>();
+  // Saldo per konto först — finansiella konton fördelas efter sitt saldo. Samma nummer kan betyda olika saker i en importerad
+  // bokföring och i vår egen plan, och då är det två konton.
+  const saldo = new Map<string, { konto: string; eget: ReturnType<typeof egetKonto>; namn: string; belopp: number }>();
   for (const r of rader) {
-    const s = saldo.get(r.konto) ?? { namn: r.kontonamn ?? '', belopp: 0 };
+    const eget = r.importerad ? null : egetKonto(r.konto);
+    const nyckel = eget ? `${r.konto} egen` : r.konto;
+    const s = saldo.get(nyckel) ?? { konto: r.konto, eget, namn: r.kontonamn ?? '', belopp: 0 };
     s.belopp += r.belopp;
     if (!s.namn && r.kontonamn) s.namn = r.kontonamn;
-    saldo.set(r.konto, s);
+    saldo.set(nyckel, s);
   }
 
   const rSum = Object.fromEntries(R_FALT.map((f) => [f.kod, 0])) as Record<RKod, number>;
@@ -204,19 +210,19 @@ export function raknaNe(
   let r13f = 0;
   let r14f = 0;
 
-  for (const [konto, { namn, belopp }] of saldo) {
+  for (const { konto, eget, namn, belopp } of saldo.values()) {
     if (Math.abs(belopp) < 0.005) continue;
     if (EJ_AVDRAGSGILLA.has(konto)) r13f += belopp;
     if (EJ_SKATTEPLIKTIGA.has(konto)) r14f -= belopp;
 
-    const b = balansFalt(konto);
+    const b = eget ? B_FALT.find((f) => f.rad === eget.ne)?.kod ?? null : balansFalt(konto);
     if (b === 'EK') continue; // eget kapital räknas fram ur tillgångar och skulder
     if (b) {
       const skuld = B_FALT.find((f) => f.kod === b)!.skuld;
       rorelser[b] += skuld ? -belopp : belopp;
       continue;
     }
-    const r = resultatFalt(konto, belopp);
+    const r = eget ? R_FALT.find((f) => f.rad === eget.ne)?.kod ?? null : resultatFalt(konto, belopp);
     if (r) {
       const intakt = R_FALT.find((f) => f.kod === r)!.intakt;
       rSum[r] += intakt ? -belopp : belopp;

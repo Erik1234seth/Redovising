@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { KUNDFORDRAN, LEVERANTORSSKULD } from '@regelverk/konton';
 import { svenskDag } from '@/lib/dagskassa';
 
 /**
@@ -27,7 +28,7 @@ export interface Kontantfaktura {
   forfallodatum: string | null;
   /** Räkenskapsårets sista dag (enskild firma: kalenderår). */
   arsslut: string;
-  skuldkonto: '1500' | '2440';
+  skuldkonto: string;
 }
 
 /** Det betalningen vet just nu. Utan den används underlagets betaldatum och dagens datum. */
@@ -58,7 +59,7 @@ export function kontantfaktura(
     fakturadatum,
     forfallodatum: forfallo && forfallo >= fakturadatum ? forfallo : null,
     arsslut: `${fakturadatum.slice(0, 4)}-12-31`,
-    skuldkonto: t.riktning === 'ut' ? '2440' : '1500',
+    skuldkonto: t.riktning === 'ut' ? LEVERANTORSSKULD : KUNDFORDRAN,
   };
 }
 

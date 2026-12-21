@@ -320,6 +320,10 @@ export interface AdminVerifikation {
   id: string;
   /** sie, ai eller manuell. */
   kalla: string;
+  /** Från ett annat bokföringsprogram — då gäller BAS och inte vår egen kontoplan (regelverk/konton.ts). */
+  importerad: boolean;
+  /** Dagen som avgör momsperioden när den inte är bokföringsdagen, t.ex. en EU-tjänst som betalats senare. */
+  momsdag?: string | null;
   underlagId: string | null;
   fileName: string | null;
   serie: string;

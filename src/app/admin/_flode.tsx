@@ -5,7 +5,7 @@ import { felText, laddaUppUnderlag } from '@/lib/underlag/uppladdning';
 import Link from 'next/link';
 import { momsText, type Momsdel, type Omvand } from '@/lib/kontering/momsdelar';
 import { kr } from './_verifikationer';
-import { KontoLank } from './_k1-konto';
+import { BETALKONTON } from '@regelverk/konton';
 import { Kundfragor } from './_kundfragor';
 
 /**
@@ -73,9 +73,9 @@ interface Tx {
     refUnderlag?: string | null; refNr?: number | null;
   };
   saknas: { vad: string; varfor: string }[];
-  /** Pending: kontona affären kan hamna på beroende på svaret. */
+  /** Bara i körningar från före 2026-12-21. */
   preliminara?: { konto: string; kontonamn: string; nar: string }[];
-  /** Pending-transaktionen har konterats om med ny information (@/lib/kontering/pending). */
+  /** Kunden har svarat, och köpet bokfördes eller försöktes bokföras igen (@/lib/kontering/kundsvar). */
   omkord?: { at: string; antal: number; lost: boolean };
   antaganden: string;
   kontering: {
@@ -90,8 +90,8 @@ interface Tx {
     regler: string[];
     flaggor: Flagga[];
     omdome: 'gron' | 'gul' | 'rod';
-    sakerhet: 'hog' | 'medel' | 'lag';
-    momshantering: string;
+    /** Saknas i körningar från före 2026-12-21. */
+    status?: string;
   } | null;
   verifikation: { konto: string; kontonamn: string; belopp: number }[] | null;
   /** Faktureringsmetoden: fakturans datum och betalningen som egen verifikation. */
@@ -103,6 +103,8 @@ interface Tx {
   transaktionId?: string;
   /** Samma affär som något som redan fanns: filen kopplades dit i stället för att bli en egen transaktion. */
   kopplad?: string;
+  /** Var redan bokförd när filen kördes om. Verifikationen ligger kvar. */
+  behallen?: boolean;
 }
 
 interface Gammal {
@@ -243,7 +245,7 @@ type Rad = Post[];
 
 interface Koppling { underlag_id: string; transaktion_id: string }
 
-/** En transaktion som väntar på mer information (@/lib/kontering/pending). */
+/** En transaktion som väntar på mer information (@/lib/kontering/kundsvar). */
 interface PendingInfo { fragaSkickad: string | null; utkast: boolean; provadAt: string | null; omkorningar: number; /** Kundens svar på frågan i appen. */ svar: string | null }
 
 /** Pending-transaktionerna, efter transaktionens id. */
@@ -256,7 +258,7 @@ const dagar = (d: string) => Math.floor((Date.now() - new Date(d).getTime()) / 8
 interface OvrigFil { id: string; namn: string; typ: string; orsak: string; varning: boolean; ny?: boolean; /** Falskt när AI:n inte kan läsa filen — då är Kör om meningslöst. */ kanKoras?: boolean }
 
 /** Betalkontot Flöde valt för en enskild betalning, i ord. */
-const MOTKONTO_TEXT: Record<string, string> = { '1930': 'Betalt från företagskontot', '2013': 'Till privat konto', '2017': 'Betalt privat', '2890': 'Betalt med kreditkort' };
+const motkontoText = (konto: string) => BETALKONTON[konto] ?? 'Betalt';
 
 const arKopplad = (t: Tx) => !!t.kopplad?.startsWith('Kopplad');
 /** Klar: grön, godkänd, ändrad av byrån, eller kopplad till det som redan fanns. */
@@ -1203,7 +1205,7 @@ function VerRader({ rader }: { rader: Verif['rader'] }) {
       <tbody>
         {rader.map((r, i) => (
           <tr key={i}>
-            <td className="pr-3"><KontoLank konto={r.konto} className="text-slate-800">{r.konto}</KontoLank></td>
+            <td className="pr-3"><span className="text-slate-800">{r.konto}</span></td>
             <td className="pr-3">{r.kontonamn}</td>
             <td className="pr-3 text-right">{r.belopp > 0 ? kr.format(r.belopp) : ''}</td>
             <td className="text-right">{r.belopp < 0 ? kr.format(-r.belopp) : ''}</td>
@@ -1476,7 +1478,7 @@ function TxKort({ post: p, granska, oppen, onKlick }: { post: Post; granska: boo
               {k && <span className="text-slate-400 text-xs whitespace-nowrap">{momsText(k.momssats, k.momsdelar, k.omvand)}</span>}
               {t.godkand && <span className="text-xs text-emerald-700">✓ Godkänd</span>}
               {t.andrad && <span className="text-xs text-emerald-700">✎ Ändrad</span>}
-              {!granska && t.omkord?.lost && <span className="text-xs text-emerald-700 whitespace-nowrap">Löst med ny information</span>}
+              {!granska && t.omkord?.lost && <span className="text-xs text-emerald-700 whitespace-nowrap">Löst med kundens svar</span>}
             </>
           )}
           {egen && <AnteckningsMarke text={egen} />}
@@ -1530,6 +1532,7 @@ function TxDetaljer({ post: p, onAngra, onGodkann, sparar }: { post: Post; onAng
 
   return (
     <div className="border-t border-slate-200 px-4 py-4 space-y-4 text-sm">
+      {t.behallen && <p className="text-slate-600">Var redan bokförd när filen kördes om. Verifikationen ligger kvar — ändra den med Redigera.</p>}
       {t.kopplad && <p className={kopplad ? 'text-slate-600' : 'text-amber-700'}>{t.kopplad}</p>}
 
       {k && (
@@ -1537,10 +1540,10 @@ function TxDetaljer({ post: p, onAngra, onGodkann, sparar }: { post: Post; onAng
           <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1">AI:ns resonemang</h4>
           <p className="text-slate-700 leading-relaxed">{k.motivering}</p>
           {t.antaganden && <p className="text-slate-500 mt-1.5">Antaganden: {t.antaganden}</p>}
-          {k.regler.length > 0 && <p className="text-slate-500 mt-1">Kundregler: {k.regler.join(', ')}</p>}
+          {k.regler.length > 0 && <p className="text-slate-500 mt-1">Regler: {k.regler.join(', ')}</p>}
           {t.omkord && (
             <p className="text-slate-500 mt-1">
-              Konterad igen med ny information {DAGEN.format(new Date(t.omkord.at))}{t.omkord.lost ? ' — det räckte, och den bokfördes.' : ' — det räckte inte än.'}
+              Bokförd igen med kundens svar {DAGEN.format(new Date(t.omkord.at))}{t.omkord.lost ? ' — det räckte, och den bokfördes.' : ' — det räckte inte än.'}
             </p>
           )}
         </section>
@@ -1552,12 +1555,11 @@ function TxDetaljer({ post: p, onAngra, onGodkann, sparar }: { post: Post; onAng
           <ul className="space-y-0.5">
             {t.preliminara!.map((pk) => (
               <li key={pk.konto} className="text-slate-700">
-                <KontoLank konto={pk.konto} className="font-medium text-slate-800">{pk.konto} {pk.kontonamn}</KontoLank>
+                <span className="font-medium text-slate-800">{pk.konto} {pk.kontonamn}</span>
                 {pk.nar && <span className="text-slate-500"> — {pk.nar}</span>}
               </li>
             ))}
           </ul>
-          <p className="text-xs text-slate-400 mt-1">Följer med när den konteras om i kväll, om kunden svarat eller nya bankrader kommit.</p>
         </section>
       )}
 
@@ -1579,9 +1581,9 @@ function TxDetaljer({ post: p, onAngra, onGodkann, sparar }: { post: Post; onAng
           <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1">Bokföring</h4>
           {k?.konto && (
             <div className="flex flex-wrap items-center gap-2 mb-1">
-              <KontoLank konto={k.konto} className="font-medium text-slate-800">{k.konto} {k.kontonamn}</KontoLank>
+              <span className="font-medium text-slate-800">{k.konto} {k.kontonamn}</span>
               <span className="text-slate-500">{momsText(k.momssats, k.momsdelar, k.omvand)}</span>
-              {k.motkonto && <span className="text-xs rounded-full bg-violet-50 text-violet-700 px-2 py-0.5">{MOTKONTO_TEXT[k.motkonto] ?? 'Betalt'} ({k.motkonto})</span>}
+              {k.motkonto && <span className="text-xs rounded-full bg-violet-50 text-violet-700 px-2 py-0.5">{motkontoText(k.motkonto)} ({k.motkonto})</span>}
             </div>
           )}
           {t.verifikation ? (

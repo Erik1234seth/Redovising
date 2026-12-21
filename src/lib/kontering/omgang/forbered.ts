@@ -2,11 +2,9 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { KUND_KOLUMNER, byggKundkontext, type Kund } from '@/lib/ai-test/kundkontext';
 import { iKo } from '@/lib/ai-anrop';
 import { byggMejlkontext } from '@/lib/mejlkontext';
-import { reglerAttValja } from '@/lib/transaktioner/kundregler';
-import { hamtaInstruktioner, kontextFor, reglerFor, type Instruktion } from '@/lib/transaktioner/instruktioner';
+import { hamtaInstruktioner, kontextFor, type Instruktion } from '@/lib/transaktioner/instruktioner';
 import { tolkaBetalsatt, type Betalsatt } from '../betalsatt';
-import { bokfordaVerifikationer, byggKundbild, hamtaArslista, hamtaKundbild, verifikationsSammanfattning } from '../kundbild';
-import { laddaK1Andringar } from '../k1-andringar';
+import { bokfordaVerifikationer, hamtaArslista, verifikationsSammanfattning } from '../kundhistorik';
 import { instruktionensTokens, type Indatafil } from './anrop';
 import { kontrolleraFil, uppskattadeTokens, type Forberedd, type Underlagsrad } from './filer';
 import type { Leverantor } from './leverantor';
@@ -68,7 +66,6 @@ export interface Kontext {
   betalsatt: Betalsatt;
   /** profiles.redovisningsmetod — faktureringsmetoden ger två verifikationer per faktura. */
   redovisningsmetod?: string | null;
-  regelIdn: string[];
   /** K-nummer i kundens lista → transaktionens id. */
   kNummer: Record<string, string>;
   /** BOK-nummer i listan över bokförda verifikationer → verifikationen i text ("A55 2026-07-31 0060"). */
@@ -151,31 +148,12 @@ function kanVaraSida(f: Forberedd): boolean {
   return f.typ === 'bild' || (f.typ === 'dokument' && (f.sidor ?? 99) <= 2 && f.bytes.length < 5 * 1024 * 1024);
 }
 
-/**
- * Kundbilden skrevs mot en äldre lista, så dess radnummer (K12, K40–K45)
- * pekar på fel rader här. De tas bort; texten runt dem står kvar.
- */
-export function utanRadnummer(text: string): string {
-  const nr = String.raw`K\d+(?:\s*[–-]\s*K?\d+)?`;
-  return text
-    .replace(new RegExp(String.raw`\s*\((?:\s*(?:se|t\.ex\.|jfr)?\s*${nr}\s*[,;]?\s*(?:och\s*)?)+\)`, 'gi'), '')
-    .replace(new RegExp(String.raw`(?:\b(?:i|på|se|jfr|raderna|raden)\s+)?\b${nr}\b`, 'g'), '')
-    .replace(/[ \t]+([,.;:])/g, '$1')
-    .replace(/[ \t]{2,}/g, ' ');
-}
-
 /** Kunddelen av anropet: lika för alla delar i omgången. */
 async function kunddel(
   supabase: SupabaseClient, userId: string, kund: Kund | null, betalsatt: Betalsatt,
   instruktioner: Instruktion[], utanUnderlag: Set<string>,
-): Promise<{ text: string; regelIdn: string[]; kNummer: Record<string, string>; vNummer: Record<string, string>; vId: Record<string, string> }> {
-  const regler = reglerFor(instruktioner, userId);
-  // Kundbilden byggs om när den saknas eller är inaktuell — annars används den sparade.
-  // Går det inte körs omgången ändå, med den gamla eller utan.
-  await byggKundbild(supabase, userId).catch((err) =>
-    console.error(`[flode] kundbilden för ${userId}:`, err instanceof Error ? err.message : err));
-  const [kundbild, arslista, mejl, bokfort, verifikationer] = await Promise.all([
-    hamtaKundbild(supabase, userId),
+): Promise<{ text: string; kNummer: Record<string, string>; vNummer: Record<string, string>; vId: Record<string, string> }> {
+  const [arslista, mejl, bokfort, verifikationer] = await Promise.all([
     hamtaArslista(supabase, userId, { medKonton: true, utanUnderlag }),
     byggMejlkontext(supabase, { userId, emails: [kund?.email] }),
     verifikationsSammanfattning(supabase, userId),
@@ -184,16 +162,14 @@ async function kunddel(
   const kontext = kontextFor(instruktioner, { id: '', underlag_id: null, user_id: userId });
   const text = [
     `KUNDEN:\n${byggKundkontext(kund)}\nBetalar via: ${betalsatt === 'privatkonto' ? 'privatkonto' : 'företagskonto'}`,
-    kundbild ? `KUNDBILDEN:\n${utanRadnummer(kundbild)}` :'KUNDBILDEN: inte sammanställd än — utgå från kundens transaktioner nedan.',
     kontext,
-    `KUNDREGLER:\n${reglerAttValja(regler)}`,
     bokfort,
     verifikationer.text,
     mejl,
     `KUNDENS TRANSAKTIONER (${arslista.rader.length} st, äldst först):\n${arslista.text || '(inga)'}`,
   ].filter(Boolean).join('\n\n');
   const kNummer = Object.fromEntries([...arslista.nummer].map(([id, nr]) => [`K${nr}`, id]));
-  return { text, regelIdn: regler.map((r) => r.id), kNummer, vNummer: verifikationer.vNummer, vId: verifikationer.vId };
+  return { text, kNummer, vNummer: verifikationer.vNummer, vId: verifikationer.vId };
 }
 
 /**
@@ -213,8 +189,6 @@ export async function forberedOmgang(
   underlagIds: string[],
   lev: Leverantor,
 ): Promise<Forberedelse> {
-  // Byråns ändringar i kontobeskrivningarna gäller från och med nu
-  await laddaK1Andringar(supabase);
   const { data: profil, error: profilFel } = await supabase.from('profiles').select(KUND_KOLUMNER).eq('id', userId).maybeSingle();
   if (profilFel) throw new Error(`Kunde inte läsa kunden: ${profilFel.message}`);
   const kund = profil as unknown as Kund | null;
@@ -329,10 +303,10 @@ export async function forberedOmgang(
     });
     delar.push({
       filer,
-      kropp: lev.byggKropp(kunden.text, indata, kunden.regelIdn),
+      kropp: lev.byggKropp(kunden.text, indata),
       tokens: fast + klara.reduce((s, k) => s + k.tokens, 0),
     });
   }
 
-  return { delar, hoppade, kontext: { betalsatt, redovisningsmetod: kund?.redovisningsmetod ?? null, regelIdn: kunden.regelIdn, kNummer: kunden.kNummer, vNummer: kunden.vNummer, vId: kunden.vId } };
+  return { delar, hoppade, kontext: { betalsatt, redovisningsmetod: kund?.redovisningsmetod ?? null, kNummer: kunden.kNummer, vNummer: kunden.vNummer, vId: kunden.vId } };
 }

@@ -1,12 +1,11 @@
-import { NextRequest, NextResponse, after } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { anvandJamforelse, godkannProv, raderaProv, raderaTransaktioner, redigeraProv, startaProv, underlagAttKora, uppdateraProv, type Provrad, type Redigering } from '@/lib/kontering/omgang/prov';
 import { FLODESMODELLER, arFlodesmodell, type Flodesmodell } from '@/lib/kontering/omgang/leverantor';
 import { utanOmkorda } from '@/lib/kontering/omgang/korningar';
 import { olasbar } from '@/lib/kontering/omgang/filer';
-import { korOmPending, pendingInfo } from '@/lib/kontering/pending';
-import { forberedFragor } from '@/lib/kundfragor/skriv';
-import { byggKundbild } from '@/lib/kontering/kundbild';
+import { pendingInfo } from '@/lib/kontering/kundsvar';
+import { BETAL_OCH_MOMS } from '@regelverk/konton';
 
 /**
  * Flöde i personkortet — konteringen (@/lib/kontering/omgang). Körningarna
@@ -17,7 +16,7 @@ import { byggKundbild } from '@/lib/kontering/kundbild';
  *           kundens körningar. Delar som är skickade frågas efter hos leverantören,
  *           och klara svar prövas och skrivs. Underlag som körts om syns bara i
  *           den senaste körningen (utanOmkorda). pending: transaktionerna som väntar på
- *           mer information, med om frågan skickats (@/lib/kontering/pending). gamla:
+ *           mer information, med om frågan skickats (@/lib/kontering/kundsvar). gamla:
  *           transaktionerna från det gamla flödet i filer som aldrig körts i Flöde.
  *           anteckningar: byråns egna anteckningar, efter transaktionens id.
  *   POST    starta en körning: { nya: true } tar allt som inte körts, { alla: true } allt
@@ -26,8 +25,6 @@ import { byggKundbild } from '@/lib/kontering/kundbild';
  *           jamfor: true kör samma underlag med den andra modellen som jämförelse.
  *           { anteckning, transaktioner: [{ underlagId, vilken }] } sparar byråns
  *           anteckning som kontext på underlagen och kör om dem.
- *           { pending: true } konterar om kundens pending transaktioner som fått ny
- *           information, som kvällsjobbet gör (alla: true tar alla, torrkorning: true sparar inget).
  *   PATCH   godkänn en gul kontering, eller ångra. { anvand: korning } bokför en jämförelse i stället.
  *           { radera: [{ id, fil, nr }] } raderar transaktionerna ur bokföringen.
  *           { id, fil, nr, redigera: { datum, beskrivning, motpart, belopp, konto, momssats, moms? } }
@@ -41,7 +38,7 @@ import { byggKundbild } from '@/lib/kontering/kundbild';
 
 // Pro-planen (sedan december 2026) tillåter längre än Hobbys 300 s. Att ta emot
 // en körning kan innebära att en lång verifikationslista läses in (lasInBokforda,
-// Elins 99 verifikationer tog 248 s), och att starta en kan bygga kundbilden först.
+// Elins 99 verifikationer tog 248 s).
 export const maxDuration = 800;
 
 function getSupabase() {
@@ -59,9 +56,6 @@ function fel(err: unknown, status = 500) {
 }
 
 const RAD_KOLUMNER = 'id, created_at, user_id, korning, del, delar, status, modell, jamfor_med, underlag_ids, filer, varningar, openai_id, kontext, resultat, usage, kostnad_usd, uppskattade_tokens, fel, klar_at';
-
-/** Betalkonton och moms: de säger inget om vad affären bokförts som. */
-const BETAL_OCH_MOMS = /^(1930|2013|2017|2890|2440|1500|26\d\d)$/;
 
 /** En transaktion som det gamla flödet läste ut, ur en fil som aldrig körts i Flöde. */
 interface GammalFlodesTx {
@@ -152,12 +146,6 @@ export async function GET(request: NextRequest) {
     const { data: vantande } = await supabase.from('kontering_prov').select(RAD_KOLUMNER).eq('user_id', userId).eq('status', 'skickad');
     await Promise.all(((vantande ?? []) as Provrad[]).map((r) => uppdateraProv(supabase, r).catch((err) =>
       console.error(`[admin/kontering-prov] ${r.id}:`, err instanceof Error ? err.message : err))));
-    // Är körningen klar nu skrivs frågorna till kunden, som förslag att granska.
-    // Pågår en annan del gör det inget, och nästa hämtning prövar igen.
-    if (vantande?.length) {
-      after(() => forberedFragor(supabase, userId).catch((err) =>
-        console.error(`[admin/kontering-prov] frågorna för ${userId}:`, err instanceof Error ? err.message : err)));
-    }
 
     const [{ data: rader, error }, { data: underlag, error: uFel }, attKora, allaAttKora, { data: kopplingar }, pending, gamla, { data: egna, error: aFel }] = await Promise.all([
       supabase.from('kontering_prov').select(RAD_KOLUMNER).eq('user_id', userId).order('created_at', { ascending: false }).order('del').limit(100),
@@ -206,21 +194,13 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  let body: { userId?: string; underlagIds?: string[]; nya?: boolean; alla?: boolean; anteckning?: string; transaktioner?: { underlagId?: string; vilken?: string }[]; modell?: string; jamfor?: boolean; pending?: boolean; torrkorning?: boolean };
+  let body: { userId?: string; underlagIds?: string[]; nya?: boolean; alla?: boolean; anteckning?: string; transaktioner?: { underlagId?: string; vilken?: string }[]; modell?: string; jamfor?: boolean };
   try {
     body = await request.json();
   } catch {
     return fel('Ogiltig JSON', 400);
   }
   if (!body.userId) return fel('userId saknas', 400);
-  // Kvällens omkörning av pending, för hand (se /api/cron/pending)
-  if (body.pending) {
-    try {
-      return NextResponse.json(await korOmPending(getSupabase(), body.userId, { alla: !!body.alla, torrkorning: !!body.torrkorning }));
-    } catch (err) {
-      return fel(err);
-    }
-  }
   if (body.modell !== undefined && !arFlodesmodell(body.modell)) return fel(`Okänd modell: ${body.modell}`, 400);
   const modell: Flodesmodell = arFlodesmodell(body.modell) ? body.modell : FLODESMODELLER[0];
   const supabase = getSupabase();
@@ -229,8 +209,6 @@ export async function POST(request: NextRequest) {
   const kor = async (ids: string[]) => {
     const korning = crypto.randomUUID();
     const andra = FLODESMODELLER.find((m) => m !== modell)!;
-    // Kundbilden byggs här en gång, annars bygger båda körningarna den samtidigt (se forbered)
-    if (body.jamfor) await byggKundbild(supabase, userId).catch(() => { /* forbered försöker igen */ });
     // Båda får köra klart, även om den ena inte gick att skicka
     const [huvud, jamforelse] = await Promise.allSettled([
       startaProv(supabase, userId, ids, { modell, korning }),

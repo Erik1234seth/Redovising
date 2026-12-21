@@ -11,7 +11,7 @@ import { Varningar } from './_varningar';
 import type { Ver } from './_verifikationer';
 
 /**
- * Periodisk sammanställning i Rapporter: försäljningen på 3108 och 3308 per
+ * Periodisk sammanställning i Rapporter: försäljningen till EU-företag (regelverk/konton.ts) per
  * köpare, uppdelad på månader eller kvartal i räkenskapsåret, med en fil per
  * period till Skatteverkets e-tjänst Filöverföring.
  *
@@ -194,7 +194,7 @@ export function PeriodiskSammanstallning({ verifikationer, fran, tom, userId, mo
   const knapp = 'px-2.5 py-1 text-xs rounded-lg border disabled:opacity-40 disabled:cursor-not-allowed';
   const varningar = helaAret.varningar.filter((v) => !/saknar köparens VAT-nummer/.test(v));
   if (helaAret.rader.length && !markerad) varningar.push('Kunden är inte markerad för periodisk sammanfattning på personkortet.');
-  if (helaAret.harVaror && typ === 'kvartal') varningar.push('Året har varor (3108). Varor redovisas per månad om inte Skatteverket godkänt kvartal.');
+  if (helaAret.harVaror && typ === 'kvartal') varningar.push('Året har varor. Varor redovisas per månad om inte Skatteverket godkänt kvartal.');
   const provade = helaAret.utanVat.filter((p) => ejHittat(p.info)).length;
   // De automatiskt hittade, en rad per köpare, så att de går att titta igenom
   const hittade = [...helaAret.poster.filter((p) => p.vatKalla === 'auto' && p.vat).reduce((m, p) => {
@@ -220,7 +220,7 @@ export function PeriodiskSammanstallning({ verifikationer, fran, tom, userId, mo
         )}
       </div>
       <p className="text-slate-500 text-xs mb-2">
-        {fran} – {tom} · försäljning till företag i andra EU-länder (3108 varor, 3308 tjänster).
+        {fran} – {tom} · försäljning till företag i andra EU-länder, varor och tjänster.
         Tjänster lämnas per kvartal och varor per månad, senast den 25:e månaden efter, i e-tjänsten Filöverföring.
       </p>
       {saknas.length > 0 && helaAret.rader.length > 0 && (

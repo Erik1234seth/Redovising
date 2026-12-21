@@ -1,9 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { tolkaBetalsatt } from './betalsatt';
-import { TRANSAKTION_KOLUMNER, planeradeVerifikationer, type ValdKontering } from './kontera';
+import { TRANSAKTION_KOLUMNER, planeradeVerifikationer, type Flagga, type ValdKontering } from './kontera';
 import { slutligKontering } from './preliminar';
 import { idag, kandaBetaldagar, kontantfaktura } from './kontantfaktura';
-import type { Flagga } from './regelverk';
 
 /**
  * Kör om alla: en bokförd transaktion har konterats om. Blev det samma

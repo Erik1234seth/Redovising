@@ -88,7 +88,7 @@ export function NeBilaga({ verifikationer, person, data, onData, onError, fastAr
     if (obalanserade.length) {
       varningar.push(`${st(obalanserade.length, 'verifikation', 'verifikationer')} går inte jämnt ut men är medräknade: ${obalanserade.slice(0, 5).map(namn).join(', ')}${obalanserade.length > 5 ? ' …' : ''}`);
     }
-    const alla = iAret.flatMap((v) => v.transaktioner);
+    const alla = iAret.flatMap((v) => v.transaktioner.map((t) => ({ ...t, importerad: v.importerad })));
     const struket = alla.filter((t) => t.borttagen || t.tillagd).length;
     if (struket) varningar.push(`${st(struket, 'rad', 'rader')} markerade som borttagna eller tillagda i efterhand räknas inte med`);
     const ne = raknaNe(alla.filter((t) => !t.borttagen && !t.tillagd), { ...manuellt, ib: { ...ibSie, ...manuellt.ib } });

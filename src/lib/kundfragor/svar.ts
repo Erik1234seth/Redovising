@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { send } from '@vercel/queue';
 import { svenskDag } from '@/lib/dagskassa';
-import { PENDING_PER_ANROP, korOmPending } from '@/lib/kontering/pending';
+import { KOP_PER_ANROP, bokforKundsvar } from '@/lib/kontering/kundsvar';
 import { bokforForfallna } from '@/lib/kontering/preliminar';
 import { FLODESMODELLER } from '@/lib/kontering/omgang/leverantor';
 import { startaProv, uppdateraProv, type Provrad } from '@/lib/kontering/omgang/prov';
@@ -9,15 +9,15 @@ import { slappLas, tagLas, rensaInaktuella } from './skriv';
 import { DATUMFORMAT, svarText, type Fragefil, type Kop, type Kundfraga, type KundensFraga, type Svar } from './typer';
 
 /**
- * Kundens svar: läsa frågorna, spara svaren och kontera om köpen.
+ * Kundens svar: läsa frågorna, spara svaren och bokföra köpen klart.
  *
- * När kunden svarat på allt konteras köpen om av sig själva, via kön
+ * När kunden svarat på allt bokförs köpen av sig själva, via kön
  * (ämnet kundsvar, /api/queues/kundsvar). Den som slutar mitt i får det den
  * hunnit svara på omkonterat efter en halvtimme. Blir konteringen grön bokförs
  * köpet direkt; annars ligger det kvar i Granska med kundens svar.
  *
- *   ett val, en text    köpen konteras om, vart och ett för sig (../kontering/pending)
- *   många köp, en fil   hela underlaget körs om i Flöde, som också läser den nya filen
+ *   ett val, en text    varje köp bokförs klart med svaret (../kontering/kundsvar)
+ *   en ny fil           underlaget körs om i Flöde, som läser filen
  *   ett betaldatum      sätts på fakturan, som bokförs den dagen. Ingen AI.
  *   "Vet inte"          inget konteras om, byrån avgör
  *
@@ -31,8 +31,6 @@ export interface KundsvarMeddelande { userId: string }
 
 const BUCKET = 'bokforing-underlag';
 const LANK_S = 60 * 60;
-/** Fler köp än så körs om i Flöde i stället: ett anrop för alla är billigare än ett per köp. */
-const HOGST_VAR_FOR_SIG = 6;
 /** Så många gånger ett svar prövas innan byrån får ta det. */
 const MAX_FORSOK = 3;
 /** Funktionen får hålla på i högst 800 s. */
@@ -309,7 +307,7 @@ export interface Behandlat {
  * funktionens tid; `igenOm` säger när resten ska tas. Två samtidiga anrop för
  * samma kund är ofarliga — det andra gör inget.
  */
-export async function behandlaSvar(supabase: SupabaseClient, userId: string, startad = Date.now()): Promise<Behandlat> {
+export async function behandlaSvar(supabase: SupabaseClient, userId: string): Promise<Behandlat> {
   const ut: Behandlat = { omkonterade: 0, bokforda: 0, igenOm: null };
   const { data, error } = await supabase.from('kundfragor').select('*').eq('user_id', userId)
     .eq('status', 'besvarad').is('behandlad_at', null).order('besvarad_at').limit(200);
@@ -341,7 +339,7 @@ export async function behandlaSvar(supabase: SupabaseClient, userId: string, sta
       }
     }
 
-    // Vilka som körs om i Flöde, och vilka som konteras var för sig
+    // En ny fil läses i Flöde. Alla andra svar bokförs köp för köp.
     const { data: tx, error: tFel } = await lasLage(supabase, userId, attKontera.flatMap((f) => f.transaktion_ids));
     if (tFel) throw new Error(tFel);
     const kvarFor = (f: Kundfraga) => f.transaktion_ids.filter((id) => {
@@ -349,21 +347,17 @@ export async function behandlaSvar(supabase: SupabaseClient, userId: string, sta
       return !!t && !t.klar && !(t.provad && t.provad > (f.besvarad_at ?? ''));
     });
     const medFil = (f: Kundfraga) => !!f.svar?.filer?.length;
-    const filfragor = attKontera.filter(medFil);
-    const ovriga = attKontera.filter((f) => !medFil(f));
-    const antal = new Set(ovriga.flatMap(kvarFor)).size;
-    const viaFlode = new Set([...filfragor, ...(antal > HOGST_VAR_FOR_SIG ? ovriga.filter((f) => kvarFor(f).length) : [])]);
+    const viaFlode = attKontera.filter(medFil);
+    const enskilda = attKontera.filter((f) => !medFil(f));
     const filerFor = (f: Kundfraga) => [...new Set(kvarFor(f).map((id) => tx.get(id)!.underlagId).filter((x): x is string => !!x))];
 
-    if (viaFlode.size) {
+    if (viaFlode.length) {
       const ids = [...new Set([...viaFlode].flatMap(filerFor))];
       const ororda = await orordaUnderlag(supabase, userId, ids);
       const korbara: Kundfraga[] = [];
       for (const f of viaFlode) {
-        if (filerFor(f).every((id) => ororda.has(id)) && (medFil(f) || kvarFor(f).every((id) => tx.get(id)!.underlagId))) { korbara.push(f); continue; }
-        viaFlode.delete(f);
-        if (!medFil(f)) continue;
-        // Filen har bokförda köp som en omkörning skulle skriva över. Den står som nytt från kunden i Flöde.
+        if (filerFor(f).every((id) => ororda.has(id))) { korbara.push(f); continue; }
+        // Filen har köp som är bokförda eller ändrade av byrån. Den står som nytt från kunden i Flöde.
         const { error: kFel } = await supabase.from('bokforing_underlag').update({ kund_svar_at: new Date().toISOString() }).in('id', filerFor(f));
         if (kFel) throw new Error(kFel.message);
         await markera(supabase, [f.id], { behandlad_at: new Date().toISOString(), behandling_fel: 'Underlaget har redan bokförda köp. Kör om det i Flöde för att läsa den nya filen.' });
@@ -381,17 +375,16 @@ export async function behandlaSvar(supabase: SupabaseClient, userId: string, sta
       } else await markera(supabase, korbara.map((f) => f.id), { behandlad_at: new Date().toISOString() });
     }
 
-    const enskilda = ovriga.filter((f) => !viaFlode.has(f));
     const svar = new Map<string, string>();
     for (const f of enskilda) for (const id of kvarFor(f)) svar.set(id, [svar.get(id), svaretSomText(f)].filter(Boolean).join('\n'));
-    const nu = [...svar.keys()].slice(0, PENDING_PER_ANROP);
+    const nu = [...svar.keys()].slice(0, KOP_PER_ANROP);
     if (nu.length) {
-      const r = await korOmPending(supabase, userId, { startad, svar: new Map(nu.map((id) => [id, svar.get(id)!])) });
+      const r = await bokforKundsvar(supabase, userId, new Map(nu.map((id) => [id, svar.get(id)!])));
       ut.omkonterade = r.provade;
-      ut.bokforda = r.losta;
+      ut.bokforda = r.bokforda;
       // Felen gäller enskilda köp: de prövas igen, högst MAX_FORSOK gånger
       if (r.fel.length) {
-        for (const f of enskilda.filter((x) => x.transaktion_ids.some((id) => r.fel.some((e) => e.startsWith(id))))) await misslyckades(supabase, f, r.fel.join(' · '));
+        for (const f of enskilda.filter((x) => x.transaktion_ids.some((id) => r.fel.some((e) => e.id === id)))) await misslyckades(supabase, f, r.fel.map((e) => e.text).join(' · '));
       }
     }
     // Klara: alla köpen är bokförda, borta eller prövade efter svaret

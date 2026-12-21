@@ -1,21 +1,20 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { KORTSKULD, KORTSKULD_NAMN, MOTKONTON, betalkonto, konteringUrBeslut, planeradeVerifikationer, OMVAND_KONTONAMN, type Beslut, type Kontering, type Transaktion } from '../kontera';
-import { laddaK1Andringar as laddK1Andringar } from '../k1-andringar';
-import { iKronor, raknaOmTillKronor, type Kronor } from '../kronor';
-import { slaUppKonto, type Flagga } from '../regelverk';
+import { BETAL_OCH_MOMS } from '@regelverk/konton';
+import { kontonamn } from '@regelverk/las';
+import { rensaFraga, type NyFraga } from '@/lib/kundfragor/skriv';
+import { omdomeAv, planeradeVerifikationer, provaSvaret, type Kontering, type Transaktion } from '../kontera';
+import type { Kronor } from '../kronor';
 import type { Svar, SvarTransaktion } from './anrop';
 import type { Filpost, Hoppad, Kontext } from './forbered';
 
 /**
  * Svaret från omgången, prövat i kod.
  *
- * Modellen har valt konto och moms. Koden räknar om till kronor, räknar
- * momsen, prövar kontona mot K1 och beloppsgränserna och bygger
- * verifikationsraderna — samma kod som när en transaktion konteras ensam.
+ * AI:n har valt konto och moms enligt reglerna. Koden räknar om till kronor,
+ * kontrollerar siffrorna och bygger verifikationsraderna (../kontera).
  *
- * Grön blir en transaktion när säkerheten är hög, inget saknas, den inte är
- * en möjlig dubblett och inga kontroller slagit till. Allt annat går till
- * Granska.
+ * Grön blir en transaktion när statusen är Godkänd, den inte är en möjlig
+ * dubblett och siffrorna går ihop. Allt annat går till Granska.
  *
  * Kontrollerna över hela svaret: varje fil som skickades ska ha fått svar,
  * och hänvisningar till rader och filer ska finnas. Grannsidorna (G1, G2 …)
@@ -46,20 +45,17 @@ export interface ResultatTransaktion {
     refUnderlag?: string | null; refNr?: number | null;
   };
   saknas: SvarTransaktion['saknas'];
-  /**
-   * Pending: när något saknas, kontona affären kan hamna på beroende på
-   * svaret. Följer med när transaktionen konteras om (@/lib/kontering/pending).
-   */
-  preliminara?: Preliminart[];
-  /** Pending-transaktionen har konterats om med ny information (@/lib/kontering/pending). */
+  /** Bara i körningar från före 2026-12-21. */
+  preliminara?: { konto: string; kontonamn: string; nar: string }[];
+  /** Kunden har svarat och transaktionen har bokförts klart, eller försökts (../kundsvar). */
   omkord?: { at: string; antal: number; lost: boolean };
   antaganden: string;
-  kontering: (Pick<Kontering, 'konto' | 'momssats' | 'momsdelar' | 'omvand' | 'motivering' | 'regler' | 'flaggor' | 'omdome' | 'granskning'> & {
+  kontering: (Pick<Kontering, 'konto' | 'momssats' | 'momsdelar' | 'omvand' | 'motivering' | 'regler' | 'flaggor' | 'omdome'> & {
     kontonamn: string;
-    /** Betalkontot när just den här betalningen gått en annan väg än kunden brukar (t.ex. 2017 betalt privat). Saknas före 2026-11-30. */
+    /** Betalkontot när just den här betalningen gått en annan väg än kunden brukar. */
     motkonto?: string | null;
-    sakerhet: 'hog' | 'medel' | 'lag';
-    momshantering: string;
+    /** Saknas i körningar från före 2026-12-21. */
+    status?: Kontering['status'];
   }) | null;
   verifikation: { konto: string; kontonamn: string; belopp: number }[] | null;
   /**
@@ -76,22 +72,8 @@ export interface ResultatTransaktion {
   transaktionId?: string;
   /** Samma affär som något som redan finns: filen kopplades dit i stället för att bli en egen transaktion (./skriv). */
   kopplad?: string;
-}
-
-export interface Preliminart { konto: string; kontonamn: string; nar: string }
-
-/** De preliminära kontona som går att bokföra på, en gång var. Tom när inget saknas. */
-export function preliminaraKonton(saknas: unknown[], konton: { konto?: unknown; nar?: unknown }[] | null | undefined): Preliminart[] {
-  if (!saknas.length) return [];
-  const ut: Preliminart[] = [];
-  for (const p of Array.isArray(konton) ? konton : []) {
-    const konto = String(p?.konto ?? '').trim();
-    if (!/^\d{4}$/.test(konto) || ut.some((x) => x.konto === konto)) continue;
-    const namn = kontonamn(konto);
-    if (!namn) continue;
-    ut.push({ konto, kontonamn: namn, nar: String(p?.nar ?? '').trim() });
-  }
-  return ut;
+  /** Redan bokförd när filen kördes om: verifikationen ligger kvar och det nya förslaget används inte (./skriv). */
+  behallen?: boolean;
 }
 
 export interface GammalTransaktion {
@@ -126,14 +108,14 @@ export interface ResultatFil {
 export interface Resultat {
   filer: ResultatFil[];
   anteckningar: string[];
+  /** Frågorna till kunden. `kop` pekar ut affärerna: "F3.1". Sparas som förslag när körningen skrivs (./skriv). */
+  kundfragor?: (NyFraga & { kop: string[] })[];
   /** Det som inte stämde med svaret som helhet. */
   kontroller: string[];
   hoppade: Hoppad[];
 }
 
 const ore = (n: number) => Math.round(n * 100) / 100;
-export const kontonamn = (k: string) => slaUppKonto(k)?.namn ?? OMVAND_KONTONAMN[k] ?? (k === KORTSKULD ? KORTSKULD_NAMN : '');
-
 /** Fälten modellen lämnade tomma tas bort, så att uppgifterna ser ut som förut. */
 function rensaUppgifter(u: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(Object.entries(u ?? {}).filter(([, v]) => v !== null && v !== '' && !(Array.isArray(v) && !v.length)));
@@ -147,9 +129,6 @@ function valutakod(v: string | null | undefined): string {
   const s = (v || 'SEK').trim().toUpperCase();
   return ({ $: 'USD', 'US$': 'USD', '€': 'EUR', '£': 'GBP', KR: 'SEK', 'KR.': 'SEK' } as Record<string, string>)[s] ?? s;
 }
-
-/** Betal- och momskonton säger inget om vad affären är. */
-const BETAL_OCH_MOMS = /^(1930|2013|2017|2890|2440|1500|26\d\d)$/;
 
 /** Det som redan finns för underlagen: transaktionerna, förslagen, valet och bokföringen. */
 export async function gamlaKonteringar(supabase: SupabaseClient, underlagIds: string[]): Promise<Map<string, GammalTransaktion[]>> {
@@ -213,8 +192,7 @@ async function provaTransaktion(
     uppgifter,
     dublett: { ...s.dublett, transaktionId: ref?.transaktionId ?? null, verifikationId: ref?.verifikationId ?? null, refText: '' },
     saknas: s.saknas ?? [],
-    preliminara: preliminaraKonton(s.saknas ?? [], s.preliminara_konton),
-    antaganden: s.antaganden,
+    antaganden: '',
   };
 
   let t: Transaktion = {
@@ -243,46 +221,15 @@ async function provaTransaktion(
   if (!(bas.belopp > 0)) return { ...bas, kronor: null, kontering: null, verifikation: null, fel: 'Beloppet är 0 — inget att bokföra' };
 
   try {
-    t = await raknaOmTillKronor(supabase, t, { spara: false });
-    const iKr = iKronor(t);
-    // Modellen gav delarna i underlagets valuta. Är transaktionen omräknad räknas de om med samma kurs.
-    const kurs = iKr.valuta === 'SEK' && t.valuta !== 'SEK' && t.kronor ? t.kronor.kurs : 1;
-    const beslut: Beslut = {
-      analys: '',
-      delar: s.kontering.delar.map((d) => ({ ...d, belopp: ore(d.belopp * kurs), moms: d.moms === null ? null : ore(d.moms * kurs) })),
-      momshantering: s.kontering.momshantering,
-      omvand_typ: s.kontering.omvand_typ,
-      sakerhet: s.kontering.sakerhet,
-      motivering: s.kontering.motivering,
-      regler: s.kontering.regler,
-      brutna_regler: s.kontering.brutna_regler,
-      granskning_kravs: s.kontering.granskning_kravs,
-    };
-    const k = konteringUrBeslut(iKr, kontext.betalsatt, beslut, kontext.regelIdn);
+    const provad = await provaSvaret(supabase, t, kontext.betalsatt, s.kontering);
+    t = provad.t;
+    const { k } = provad;
 
-    // Det som också hindrar grönt i omgången.
-    // Osäkerheten och granskningen blir en flagga med det modellen är osäker på, så att det syns i
-    // Flöde och följer med till mejlet om osäkra. Står osäkerheten redan under saknas behövs den inte,
-    // utom vid låg säkerhet.
-    const osakerPa = s.kontering.osaker_pa?.trim() ?? '';
-    const flaggor: Flagga[] = k.flaggor.filter((f) => f.typ !== 'osaker' && f.typ !== 'manuell-granskning');
-    const sak = s.kontering.sakerhet;
-    if ((sak !== 'hog' || s.kontering.granskning_kravs) && (osakerPa || !bas.saknas.length || sak === 'lag')) {
-      const rubrik = sak === 'lag' ? 'Modellens säkerhet: låg.' : sak === 'medel' ? 'Modellens säkerhet: medel.' : 'Kräver granskning enligt reglerna.';
-      flaggor.push({ typ: sak === 'hog' ? 'manuell-granskning' : 'osaker', allvar: 'granskning', text: osakerPa ? `${rubrik} ${osakerPa}` : rubrik });
-    }
+    const flaggor = [...k.flaggor];
     if (bas.saknas.length) flaggor.push({ typ: 'saknas', allvar: 'granskning', text: `Saknas: ${bas.saknas.map((x) => x.vad).join(', ')}` });
+    else if (k.status === 'Komplettering') flaggor.push({ typ: 'saknas', allvar: 'granskning', text: 'Väntar på uppgifter från kunden.' });
     if (s.dublett.status === 'dublett') flaggor.push({ typ: 'dublett', allvar: 'stopp', text: 'Samma affär som något som redan finns — filen kopplas dit och bokförs inte igen.' });
     if (ref && !ref.ok) flaggor.push({ typ: 'dublett', allvar: 'granskning', text: 'Dubbletten pekar på en rad som inte finns.' });
-
-    // Motkontot: bara ett betalkonto, och bara när det skiljer sig från kundens vanliga
-    const angivet = String(s.kontering.motkonto ?? '').trim();
-    let motkonto: string | null = null;
-    if (angivet && !MOTKONTON.includes(angivet)) {
-      flaggor.push({ typ: 'motkonto', allvar: 'granskning', text: `Motkontot ${angivet} är inget betalkonto och användes inte — kundens vanliga betalkonto gäller.` });
-    } else if (angivet && angivet !== betalkonto(kontext.betalsatt, t.riktning)) {
-      motkonto = angivet;
-    }
 
     let verifikation: ResultatTransaktion['verifikation'] = null;
     let faktura: ResultatTransaktion['faktura'] = null;
@@ -290,13 +237,13 @@ async function provaTransaktion(
     if (k.konto) {
       try {
         const plan = planeradeVerifikationer(t, k.konto, k.momssats ?? 0, kontext.betalsatt,
-          kontext.redovisningsmetod, motkonto ?? undefined, k.momsdelar, k.omvand);
+          kontext.redovisningsmetod, k.motkonto ?? undefined, k.momsdelar, k.omvand);
         const visa = (rader: { konto: string; belopp: number }[]) => rader.map((r) => ({ konto: r.konto, kontonamn: kontonamn(r.konto), belopp: ore(r.belopp) }));
         const rader = plan[0].rader;
         verifikation = visa(rader);
         if (plan[1]) faktura = { datum: plan[0].datum, betalning: { datum: plan[1].datum, rader: visa(plan[1].rader) } };
         const summa = ore(rader.reduce((x, r) => x + r.belopp, 0));
-        // Ett underlag som inte går ihop har redan sin flagga (raknaMoms)
+        // Ett underlag som inte går ihop har redan sin flagga (prova)
         if (Math.abs(summa) > 0.005 && !flaggor.some((f) => f.typ === 'summa')) flaggor.push({ typ: 'balans', allvar: 'stopp', text: `Verifikationen går inte jämnt ut (${summa} kr).` });
       } catch (err) {
         fel = `Verifikationen gick inte att bygga: ${err instanceof Error ? err.message : err}`;
@@ -304,24 +251,21 @@ async function provaTransaktion(
       }
     }
 
-    const omdome = flaggor.some((f) => f.allvar === 'stopp') ? 'rod' : flaggor.length ? 'gul' : 'gron';
     return {
       ...bas,
       kronor: t.kronor,
       kontering: {
+        status: k.status,
         konto: k.konto,
         kontonamn: k.konto ? kontonamn(k.konto) : '',
-        motkonto,
+        motkonto: k.motkonto,
         momssats: k.momssats,
         momsdelar: k.momsdelar,
         omvand: k.omvand,
         motivering: k.motivering,
         regler: k.regler,
-        granskning: k.granskning,
         flaggor,
-        omdome,
-        sakerhet: s.kontering.sakerhet,
-        momshantering: s.kontering.momshantering,
+        omdome: omdomeAv(flaggor),
       },
       verifikation,
       faktura,
@@ -330,23 +274,6 @@ async function provaTransaktion(
   } catch (err) {
     return { ...bas, kronor: t.kronor, kontering: null, verifikation: null, fel: err instanceof Error ? err.message : String(err) };
   }
-}
-
-/**
- * Webbsökningen lägger ibland källor i texterna, som "([skatteverket.se](https://…?utm_source=openai))".
- * De tas bort; en länk mitt i en mening blir sin text.
- */
-function utanLankar<T>(v: T): T {
-  if (typeof v === 'string') {
-    return v
-      .replace(/\s*\(\[[^\]]*\]\([^)]*\)\)/g, '')
-      .replace(/\[([^\]]*)\]\(https?:[^)]*\)/g, '$1')
-      .replace(/\s*\(?https?:\/\/[^\s)]*[^\s).,;]\)?/g, '')
-      .trim() as T;
-  }
-  if (Array.isArray(v)) return v.map(utanLankar) as T;
-  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, utanLankar(x)])) as T;
-  return v;
 }
 
 /** Tolkar och prövar svaret för en del av omgången. */
@@ -358,9 +285,6 @@ export async function provaSvar(
   kontext: Kontext,
   hoppade: Hoppad[],
 ): Promise<Resultat> {
-  svar = utanLankar(svar);
-  // Spärrarna i kontoreglerna prövas med byråns ändringar
-  await laddK1Andringar(supabase);
   const kontroller: string[] = [];
   // Grannsidorna (G1, G2 …) kan pekas på som sida eller dubblett men får inget eget svar — de läses i sin egen del
   const perFil = new Map(filer.map((f) => [f.fil.toUpperCase(), f]));
@@ -434,5 +358,13 @@ export async function provaSvar(
         : fil ? `filen ${fil.namn}` : verifikation ? `verifikation ${verifikation}` : 'okänd rad';
   }
 
-  return { filer: resultat, anteckningar: (svar.anteckningar ?? []).filter((a) => String(a).trim()), kontroller, hoppade };
+  // Frågorna till kunden: varje affär står i högst en, och bara affärer som finns och inte är dubbletter
+  const kvar = new Set(resultat.flatMap((f) => f.transaktioner.filter((t) => t.dublett.status !== 'dublett').map((t) => `${f.fil}.${t.nr}`)));
+  const kundfragor = (svar.kundfragor ?? []).flatMap((f) => {
+    const kop = [...new Set((f.kop ?? []).map((k) => String(k).trim().toUpperCase()))].map((k) => (k.includes('.') ? k : `${k}.1`)).filter((k) => kvar.delete(k));
+    const fraga = rensaFraga(f);
+    return kop.length && fraga ? [{ ...fraga, kop }] : [];
+  });
+
+  return { filer: resultat, kundfragor, anteckningar: (svar.anteckningar ?? []).filter((a) => String(a).trim()), kontroller, hoppade };
 }

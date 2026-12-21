@@ -35,15 +35,12 @@ const ITEMS: { href: string; label: string }[] = [
   { href: '/admin/medarbetare', label: 'Derek' },
 ];
 
-/** Under Mer. Ärenden, Löpande bokföring och Bokslut flyttades hit 2026-11-29. */
+/** Under Mer. */
 const MER: { href: string; label: string }[] = [
   { href: '/admin/arenden', label: 'Ärenden' },
-  { href: '/admin/kontoplan/lopande', label: 'Löpande bokföring' },
-  { href: '/admin/kontoplan/bokslut', label: 'Bokslut' },
   { href: '/admin/ringlista', label: 'Ringlista' },
   { href: '/admin/kampanj', label: 'Mejlutskick' },
   { href: '/admin/kalender', label: 'Kalender' },
-  { href: '/admin/testflode', label: 'Testflöde' },
 ];
 
 const arAktiv = (pathname: string | null, href: string) => pathname === href || !!pathname?.startsWith(`${href}/`);
