@@ -99,9 +99,9 @@ async function betalfragor(supabase: SupabaseClient, userId: string, fragor: Kun
       return {
         typ: 'datum' as const, alternativ: [], generell: false,
         fraga: t.riktning === 'in'
-          ? `Vilket datum fick du betalt för faktura${nr}${vem ? ` till ${vem}` : ''}?`
-          : `Vilket datum betalade du fakturan${vem ? ` från ${vem}` : ''}?`,
-        forklaring: 'Fakturan bokförs den dag den betalades, och vi ser inte betalningen.',
+          ? `När fick du betalt för faktura${nr}${vem ? ` till ${vem}` : ''}?`
+          : `När betalade du fakturan${vem ? ` från ${vem}` : ''}?`,
+        forklaring: null,
         transaktion_ids: [t.id], underlag_ids: [t.underlag_id!],
         bakgrund: `Kontantmetoden: ${t.kf.forfallodatum ? `förfallodagen ${t.kf.forfallodatum}` : `fakturadatumet ${t.kf.fakturadatum}`} har passerat och betalningen syns inte.`,
       };

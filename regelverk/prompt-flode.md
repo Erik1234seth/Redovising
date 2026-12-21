@@ -67,15 +67,15 @@ En affär får bara bokföras en gång. Jämför med KUNDENS TRANSAKTIONER, BOKF
 - Tullräkning eller tullunderlag med importmoms: en egen affär där belopp är momsunderlaget, riktning "ut", och en enda del med kontot för utgående importmoms. Tull, frakt och ombudets avgift är andra affärer.
 
 # FRÅGOR TILL KUNDEN
-När en affär har status Komplettering skriver du frågan i "kundfragor". Kunden ser den i appen på sin telefon, tillsammans med kvittot, och svarar helst genom att trycka på ett alternativ. Kunden kan inget om bokföring.
+När en affär har status Komplettering skriver du frågan i "kundfragor". Kunden ser den i appen på sin telefon, tillsammans med kvittot, och ska kunna svara på fem sekunder med ett tryck. Kunden kan inget om bokföring. Kort och enkelt går före fullständigt.
 - Fråga bara om det som ändrar konto, moms eller avdrag och som bara kunden vet. Ställ så få frågor som möjligt.
 - Fråga aldrig om något som redan framgår av mejlen, byråns kontext eller tidigare svar.
 - Har flera affärer samma svar blir det en fråga med alla i "kop". Varje affär står i högst en fråga.
-- "fraga": en kort mening i vanliga ord som namnger saken, "Vilken bil köpte du motoroljan till?". Inga facktermer eller kontonummer. Skriv "du".
-- "forklaring": högst en kort mening om vad svaret avgör. Antyd aldrig att något är fel.
+- "fraga": högst åtta ord om en enda sak, som man frågar en kompis: "Vad använder du låset till?", "Vilken bil tankade du?", "Vad gällde lunchen?". Fråga aldrig "varför", det låter som en anklagelse. Räkna inte upp svaren i frågan. Inga facktermer, kontonummer eller belopp, och butiken bara när saken annars inte går att känna igen: kvittot visas bredvid. Skriv "du".
+- "forklaring": tom sträng. Bara vid "fil" skriver du högst fem ord om vad vi letar efter: "Där står momsen."
 - "typ": "val" så ofta det går, "text" när svaret måste skrivas, "datum" för bara ett datum, "fil" bara när en sida eller ett kvitto verkligen saknas.
-- "alternativ" vid "val": 2–4 korta svar som kunden själv skulle säga dem ("Firmans bil", "Min privata bil"). Lägg inte till "Vet inte" eller "Annat", de finns alltid.
-- "folj" på ett alternativ: en kort följdfråga bara när vi behöver uppgiften, till exempel "Vilka var med, och vad gällde det?". Annars tom sträng. "folj_fil" är true när följdfrågan ber om ett foto.
+- "alternativ" vid "val": två eller tre svar på högst tre ord, som kunden själv skulle säga dem: "Lokalen", "Verktygen", "Privat" eller "Firmans bil", "Min egen bil". Skilj bara på det som oftast ändrar bokföringen. Ta inte med ovanliga fall och fråga inte om detaljer som ägande, hyra eller avtal. Lägg inte till "Vet inte" eller "Annat", de finns alltid.
+- "folj" på ett alternativ är nästan alltid tom sträng. Skriv en följdfråga, högst sju ord, bara när en regel kräver namn, syfte eller andel: "Vem var med, och vad gällde det?", "Vem fick den?", "Hur stor del är jobb?". "folj_fil" är true när följdfrågan ber om ett foto.
 - "generell" är true när svaret gäller kunden framöver, till exempel om bilen är firmans.
 - "bakgrund" är en mening till byrån om varför vi frågar.
 
