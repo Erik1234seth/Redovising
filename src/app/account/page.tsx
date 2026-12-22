@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
+import { jsonHeaders } from '@/lib/supabase';
 import { formateraPris, kundensPris } from '@/lib/kundpris';
 
 const NAV_BG = '#173b57';
@@ -286,11 +287,8 @@ function PrenumerationTab({ email }: { email: string }) {
   const [redirecting, setRedirecting] = useState(false);
 
   useEffect(() => {
-    fetch('/api/stripe/subscription-status', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email }),
-    })
+    jsonHeaders()
+      .then(headers => fetch('/api/stripe/subscription-status', { method: 'POST', headers }))
       .then(r => r.json())
       .then(data => { setSubscription(data.subscription ?? null); setLoadingData(false); })
       .catch(() => setLoadingData(false));
@@ -298,13 +296,10 @@ function PrenumerationTab({ email }: { email: string }) {
 
   const handleManage = async () => {
     setRedirecting(true);
-    const res = await fetch('/api/stripe/portal', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email }),
-    });
+    const res = await fetch('/api/stripe/portal', { method: 'POST', headers: await jsonHeaders() });
     const { url } = await res.json();
-    window.location.href = url;
+    if (url) window.location.href = url;
+    else setRedirecting(false);
   };
 
   const statusLabel: Record<string, { text: string; color: string; bg: string }> = {

@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useAuth } from '@/contexts/AuthContext';
-import { createClient } from '@/lib/supabase';
+import { createClient, jsonHeaders } from '@/lib/supabase';
 import { PAYMENTS_ENABLED } from '@/lib/config';
 import { formateraPris, kundensPris } from '@/lib/kundpris';
 import { baraArsbetalning } from '@/lib/arsbetalning';
@@ -56,11 +56,8 @@ export default function KontoPage() {
 
   useEffect(() => {
     if (user?.email) {
-      fetch('/api/stripe/subscription-status', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: user.email }),
-      })
+      jsonHeaders()
+        .then(headers => fetch('/api/stripe/subscription-status', { method: 'POST', headers }))
         .then(r => r.json())
         .then(data => setSubscription(data.subscription ?? null))
         .catch(() => {});
@@ -161,8 +158,8 @@ export default function KontoPage() {
     try {
       const res = await fetch('/api/yearly-signup', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId: user.id, email: user.email, name: profile?.full_name || '' }),
+        headers: await jsonHeaders(),
+        body: JSON.stringify({ name: profile?.full_name || '' }),
       });
       const { ok } = await res.json();
       if (ok) {
@@ -179,13 +176,10 @@ export default function KontoPage() {
   async function handleManageSubscription() {
     if (!user?.email) return;
     setPortalLoading(true);
-    const res = await fetch('/api/stripe/portal', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: user.email }),
-    });
+    const res = await fetch('/api/stripe/portal', { method: 'POST', headers: await jsonHeaders() });
     const { url } = await res.json();
-    window.location.href = url;
+    if (url) window.location.href = url;
+    else setPortalLoading(false);
   }
 
   async function handleSignOut() {

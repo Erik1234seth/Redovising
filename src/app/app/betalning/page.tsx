@@ -6,7 +6,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { packages } from '@/data/packages';
 import FlowCheckpoints from '@/components/FlowCheckpoints';
 import { useMainSiteUrl } from '@/lib/useMainSiteUrl';
-import { createClient } from '@/lib/supabase';
+import { jsonHeaders } from '@/lib/supabase';
 import { TIDIGARE_PRIS, TIDIGARE_PRIS_STORAGE } from '@/lib/tidigare-pris';
 import { baraArsbetalning } from '@/lib/arsbetalning';
 import { Arspris } from '@/components/Arspris';
@@ -42,10 +42,9 @@ export default function BetalningPage() {
 
   const sparaTidigarePris = async () => {
     if (!tidigareKod || profile?.tidigare_pris) return;
-    const { data } = await createClient().auth.getSession();
     const res = await fetch('/api/tidigare-pris', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${data.session?.access_token ?? ''}` },
+      headers: await jsonHeaders(),
       body: JSON.stringify({ kod: tidigareKod }),
     }).catch(() => null);
     if (!res?.ok) throw new Error('Kunde inte spara det tidigare priset');
@@ -105,12 +104,8 @@ export default function BetalningPage() {
       try {
         const res = await fetch('/api/yearly-signup', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            userId: user.id,
-            email: user.email,
-            name: profile?.full_name || '',
-          }),
+          headers: await jsonHeaders(),
+          body: JSON.stringify({ name: profile?.full_name || '' }),
         });
         const { ok, error: apiError } = await res.json();
         if (ok) {

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import { userFromRequest } from '@/lib/auth-user';
 import { sendWelcomeEmails } from '@/lib/welcome-email';
 import { packages } from '@/data/packages';
 import { formateraPris } from '@/lib/kundpris';
@@ -14,11 +15,13 @@ const supabase = createClient(
 // Vi fakturerar dem manuellt i Stripe först när vi lämnat in årsbokslutet.
 // Status 'invoice' räknas som aktiv access (se AppShell / betalning / valkommen).
 export async function POST(req: NextRequest) {
-  const { userId, email, name, contactMethod } = await req.json();
-
-  if (!userId || !email) {
-    return NextResponse.json({ error: 'Saknar användaruppgifter' }, { status: 400 });
-  }
+  // Vem det gäller kommer från inloggningen, aldrig från anropet: annars kan
+  // vem som helst ändra betalstatus på någon annans konto.
+  const user = await userFromRequest(req);
+  if (!user?.email) return NextResponse.json({ error: 'Du behöver logga in igen.' }, { status: 401 });
+  const userId = user.id;
+  const email = user.email;
+  const { name, contactMethod } = await req.json().catch(() => ({}));
 
   // Verifiera att användaren finns och inte redan har en aktiv prenumeration
   const { data: profile } = await supabase

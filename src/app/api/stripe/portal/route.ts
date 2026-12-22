@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { userFromRequest } from '@/lib/auth-user';
 import { stripe } from '@/lib/stripe';
 import { createClient } from '@supabase/supabase-js';
 
@@ -8,12 +9,14 @@ const supabase = createClient(
 );
 
 export async function POST(req: NextRequest) {
-  const { email } = await req.json();
+  // Portalen visar fakturor och kan avsluta abonnemanget: bara för kunden själv
+  const user = await userFromRequest(req);
+  if (!user?.email) return NextResponse.json({ error: 'Du behöver logga in igen.' }, { status: 401 });
 
   const { data: subscription } = await supabase
     .from('subscriptions')
     .select('stripe_customer_id')
-    .eq('email', email)
+    .eq('email', user.email)
     .single();
 
   if (!subscription?.stripe_customer_id) {

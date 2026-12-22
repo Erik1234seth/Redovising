@@ -89,15 +89,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     });
 
     if (data.user && !error) {
-      // Create or update profile (upsert to handle trigger-created profiles)
-      await supabase.from('profiles').upsert({
-        id: data.user.id,
-        email,
-        full_name: fullName,
-        order_count: 0,
-      }, {
-        onConflict: 'id'
-      });
+      // Profilen skapas av databasen (handle_new_user), med id och mejl. Kunden
+      // får bara ändra sina egna uppgifter (supabase/las-profiles.sql).
+      await supabase.from('profiles').update({ full_name: fullName }).eq('id', data.user.id);
     }
 
     return { error };
