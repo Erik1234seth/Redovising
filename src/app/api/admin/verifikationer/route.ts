@@ -51,7 +51,7 @@ export async function GET(request: NextRequest) {
   const ut: unknown[] = [];
   for (let fran = 0; ; fran += 500) {
     const { data, error } = await supabase.from('verifikationer')
-      .select('id, kalla, underlag_id, transaktion_id, betalning, serie, nummer, datum, text, summa, balanserad, bokforing_underlag(file_name, namn), verifikation_rader(radnr, konto, kontonamn, belopp, text, borttagen, tillagd)')
+      .select('id, kalla, underlag_id, transaktion_id, betalning, serie, nummer, datum, text, summa, balanserad, bokforing_underlag(file_name, namn), transaktioner(uppgifter), verifikation_rader(radnr, konto, kontonamn, belopp, text, borttagen, tillagd)')
       .eq('user_id', userId)
       .order('datum', { ascending: false, nullsFirst: false })
       .order('id')
@@ -64,6 +64,8 @@ export async function GET(request: NextRequest) {
         id: v.id, kalla: v.kalla, underlagId: v.underlag_id, transaktionId: v.transaktion_id, betalning: !!v.betalning,
         serie: v.serie ?? '', nummer: v.nummer ?? '', datum: v.datum ?? '', text: v.text ?? '',
         summa: Number(v.summa), balanserad: v.balanserad,
+        // Betaldagen kan ha kommit efter att AI:n läste underlaget, från kundens svar
+        betaldatum: (v.transaktioner as unknown as { uppgifter: { betaldatum?: string | null } | null } | null)?.uppgifter?.betaldatum ?? null,
         filnamn: fil ? (fil.namn?.trim() || fil.file_name) : null,
         // Rader som strukits eller lagts till i efterhand (SIE #RTRANS/#BTRANS) räknas inte
         rader: rader.filter((r) => !r.borttagen && !r.tillagd).sort((a, b) => a.radnr - b.radnr)

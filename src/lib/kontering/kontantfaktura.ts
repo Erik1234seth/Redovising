@@ -188,12 +188,12 @@ export async function obetaldaFakturor(supabase: SupabaseClient, userId?: string
 export async function kandaBetaldagar(supabase: SupabaseClient, rader: Rad[]): Promise<Map<string, KandBetalning>> {
   const ut = new Map<string, KandBetalning>();
   const okanda: Rad[] = [];
+  const daterade: Rad[] = [];
   for (const t of rader) {
     const d = underlagetsBetaldatum(t);
     ut.set(t.id, { betaldag: d, stripeavgift: 0 });
-    if (!d) okanda.push(t);
+    (d ? daterade : okanda).push(t);
   }
-  if (!okanda.length) return ut;
 
   type K = { faktura_id: string | null; transaktion_id: string | null; bank_datum: string | null; status: string; sakerhet: string; del: string; avvikelse: number | string | null; kommentar: string | null };
   const betalning = (k: K) => k.del === 'betalning' && !!k.bank_datum && k.status !== 'avvisad';
@@ -209,16 +209,21 @@ export async function kandaBetaldagar(supabase: SupabaseClient, rader: Rad[]): P
   };
 
   const kopplingar: K[] = [];
-  for (let i = 0; i < okanda.length; i += 200) {
+  for (let i = 0; i < rader.length; i += 200) {
     const { data, error } = await supabase.from('betalningskopplingar')
       .select('faktura_id, transaktion_id, bank_datum, status, sakerhet, del, avvikelse, kommentar')
-      .in('transaktion_id', okanda.slice(i, i + 200).map((t) => t.id));
+      .in('transaktion_id', rader.slice(i, i + 200).map((t) => t.id));
     if (error) throw new Error(`Kunde inte läsa betalningskopplingarna: ${error.message}`);
     kopplingar.push(...((data ?? []) as K[]));
   }
   for (const t of okanda) {
     const d = senast(kopplingar.filter((k) => k.transaktion_id === t.id));
     if (d) ut.set(t.id, d);
+  }
+  // Är betaldagen redan känd gäller den, men banken visar vad Stripe drog
+  for (const t of daterade) {
+    const d = senast(kopplingar.filter((k) => k.transaktion_id === t.id));
+    if (d?.stripeavgift) ut.set(t.id, { ...ut.get(t.id)!, stripeavgift: d.stripeavgift });
   }
 
   // Appens egna fakturor: på fakturanumret

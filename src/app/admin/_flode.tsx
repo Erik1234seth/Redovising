@@ -297,6 +297,8 @@ interface Verif {
   underlagId: string | null;
   transaktionId: string | null;
   betalning: boolean;
+  /** Transaktionens betaldag nu. Den kan ha kommit efter körningen, från kundens svar. */
+  betaldatum?: string | null;
   serie: string;
   nummer: string;
   datum: string;
@@ -1252,7 +1254,7 @@ function VerKort({ v, post, oppen, onKlick, onAndrad }: { v: Verif; post?: Post;
               </section>
             </div>
           )}
-          {t && k && lage !== 'andra' && <Beslutslogg t={t} fil={filer[0]} />}
+          {t && k && lage !== 'andra' && <Beslutslogg t={t} fil={filer[0]} v={v} />}
 
           {lage === 'anteckna' && post && <Anteckna post={post} onStang={() => setLage('')} />}
           {fel && <p className="text-xs text-red-600">{fel}</p>}
@@ -1278,18 +1280,46 @@ function VerKort({ v, post, oppen, onKlick, onAndrad }: { v: Verif; post?: Post;
 }
 
 /**
+ * AI:n skriver loggen innan systemet matchat fakturan mot banken och innan
+ * kunden svarat, så där står att betaldagen saknas. Vet vi betaldagen nu byts
+ * det steget mot det som avgjorde datumet. `v` är verifikationen, när den finns.
+ */
+function medBetalningen(t: Tx, v: Verif | undefined, bank: Banktransaktion[]): Loggsteg[] {
+  const logg = t.kontering?.logg ?? [];
+  if (!logg.length || t.uppgifter?.betaldatum || !/faktura/i.test(String(t.uppgifter?.dokumenttyp ?? ''))) return logg;
+  const betalningar = bank.filter((b) => b.betalar);
+  const rad = v ? betalningar.find((b) => b.datum === v.datum) : betalningar.length === 1 ? betalningar[0] : undefined;
+  const svar = !rad && !!v?.betaldatum && v.betaldatum === v.datum;
+  if (!rad && !svar) return logg;
+  // AI:n hittade samma betalning själv
+  if (rad && logg.some((l) => l.kalla === 'Banken' && l.uppgift.includes(rad.datum))) return logg;
+  const vantade = (l: Loggsteg) => l.steg === 'Tidpunkt' && /betal|förfall|autogiro|avvakta|debiter/i.test(`${l.uppgift} ${l.beslut}`);
+  const nytt: Loggsteg = {
+    steg: 'Tidpunkt',
+    kalla: rad ? 'Banken, matchad av systemet' : 'Kundens svar',
+    uppgift: rad ? `${kr.format(Math.abs(rad.belopp))} ${rad.valuta === 'SEK' ? 'kr' : rad.valuta} ${rad.belopp > 0 ? 'in på' : 'ut från'} kontot ${rad.datum}` : `Betald ${v!.datum}`,
+    beslut: [v ? 'Bokförd på betaldagen.' : 'Bokförs på betaldagen när den är godkänd.', rad?.osaker ? 'Osäker matchning.' : '', rad?.kommentar ? `${rad.kommentar.replace(/\.$/, '')}.` : ''].filter(Boolean).join(' '),
+    konto: '',
+    regler: [...new Set(logg.filter(vantade).flatMap((l) => l.regler))],
+  };
+  const plats = logg.findIndex(vantade);
+  return plats < 0 ? [...logg, nytt] : logg.flatMap((l, i) => (i === plats ? [nytt] : vantade(l) ? [] : [l]));
+}
+
+/**
  * AI:ns beslut ett för ett: det som stod på underlaget, vad det ledde till, och
  * kontot och reglerna det bygger på. Regeln fälls ut när man klickar på den.
  * Körningar från före loggen har bara reglerna.
  */
-function Beslutslogg({ t, fil }: { t: Tx; fil?: { id: string; namn: string } }) {
+function Beslutslogg({ t, fil, v }: { t: Tx; fil?: { id: string; namn: string }; v?: Verif }) {
+  const bankrader = useContext(Bankrader);
   const kontoplan = useContext(Kontoplan);
   const regler = useContext(Regler);
   const oppna = useContext(OppnaRegelverk);
   /** Regeln som är utfälld, som "steg:regel". */
   const [oppen, setOppen] = useState('');
   const k = t.kontering!;
-  const logg = k.logg ?? [];
+  const logg = medBetalningen(t, v, (t.transaktionId && bankrader?.[t.transaktionId]) || []);
   if (!logg.length && !k.regler.length && !t.antaganden) return null;
 
   const knappar = (i: number, ids: string[]) => ids.map((id) => {

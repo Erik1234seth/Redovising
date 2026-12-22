@@ -72,6 +72,12 @@ Skriv alltid "betalkonto". Utgå från "Betalar via" under KUNDEN: företagskont
 - Täcker bankraderna inte tiden säger det inget att betalningen saknas där. Då gäller kundens vanliga konto.
 - Antagandet påverkar aldrig "status" och är ingen fråga i sig. Avviker kontot från kundens vanliga har loggen ett steg "Betalning" som säger vad det bygger på.
 
+## Betalningen på banken
+- Står det i KUNDENS TRANSAKTIONER vilken faktura en bankrad betalar har systemet matchat dem: följ det.
+- En betaltjänst drar ofta sin avgift innan pengarna når kontot. Betalningen av en kundfaktura kan därför vara några procent lägre än fakturan, och avsändaren syns inte alltid. "belopp" och "delar" är ändå hela fakturan, och "betalkonto" är kontot pengarna kom in på, inte kontot för kortinlösare. Systemet bokför avgiften.
+- När betalningen syns på banken har loggen ett steg "Tidpunkt" med källan "Banken": beloppet, dagen och skillnaden mot fakturan om det finns någon. Då saknas inte betaldagen. "betaldatum" i "uppgifter" är null när dagen bara syns på banken.
+- Är matchningen osäker skriver du det i loggen. Det ändrar inte statusen.
+
 # FRÅGOR TILL KUNDEN
 När en affär har status Komplettering skriver du frågan i "kundfragor". Kunden ser den i appen på sin telefon, tillsammans med kvittot, och ska kunna svara på fem sekunder med ett tryck. Kunden kan inget om bokföring. Kort och enkelt går före fullständigt.
 - Fråga bara om det som ändrar konto, moms eller avdrag och som bara kunden vet. Ställ så få frågor som möjligt.

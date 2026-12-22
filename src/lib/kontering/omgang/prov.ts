@@ -13,6 +13,7 @@ import { raknaOmTillKronor } from '../kronor';
 import { angivenOmvand, momsI, redigerbaraRader, slaIhopDelar, utanMomsbelopp, type Momsdel, type Omvand } from '../momsdelar';
 import { KREDITKORT, omvandFor, utanMoms } from '@regelverk/konton';
 import { kontonamn, laddaRegelverk, slaUppKonto } from '@regelverk/las';
+import { matchaBetalningar } from '@/lib/betalningar/kor';
 import { korSokverktyg } from '../leverantorsdatabas';
 import { synkaAppdata } from '@/lib/underlag/appdata';
 
@@ -123,6 +124,9 @@ export async function startaProv(
   const korning = o.korning ?? crypto.randomUUID();
   const lev = leverantor(o.modell);
   const bas = { modell: lev.modell, jamfor_med: o.jamforMed ?? null };
+  // Matcha mot banken först: fakturor som lästs förut får sin betalning utpekad för AI:n. Nya filer
+  // matchas efteråt (skrivResultat), för beloppet är okänt tills de lästs.
+  await matchaBetalningar(supabase, userId).catch((err) => console.error('[flode] betalningsmatchningen före körningen misslyckades:', err));
   const forb = await forberedOmgang(supabase, userId, underlagIds, lev);
   const delar = forb.delar.length;
 

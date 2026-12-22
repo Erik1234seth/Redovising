@@ -122,14 +122,18 @@ interface Fakturabetalning {
   typ: string;
   sakerhet: keyof typeof SAKERHET_TEXT;
   belopp: number;
+  /** Matchningens förklaring, t.ex. att Stripe dragit sin avgift. */
+  kommentar: string | null;
   fakturor: { faktura_nr: string; kund_namn: string | null } | null;
+  /** Den inskickade fakturan. Läses dess fil om just nu har den inget K-nummer, och då behövs numret och beloppet. */
+  transaktioner: { belopp: number; valuta: string | null; motpart: string | null; uppgifter: { fakturanummer?: string | null } | null } | null;
 }
 
 /** Kundens kopplingar mellan fakturor och bankrader (betalningskopplingar). Tom om tabellen saknas. */
 async function fakturabetalningar(supabase: SupabaseClient, userId: string): Promise<Fakturabetalning[]> {
   const { data, error } = await supabase
     .from('betalningskopplingar')
-    .select('konto_hash, bank_transaktion_id, bank_datum, bank_belopp, transaktion_id, del, typ, sakerhet, belopp, fakturor(faktura_nr, kund_namn)')
+    .select('konto_hash, bank_transaktion_id, bank_datum, bank_belopp, transaktion_id, del, typ, sakerhet, belopp, kommentar, fakturor(faktura_nr, kund_namn), transaktioner(belopp, valuta, motpart, uppgifter)')
     .eq('user_id', userId).neq('status', 'avvisad');
   return error || !data ? [] : (data as unknown as Fakturabetalning[]);
 }
@@ -137,7 +141,7 @@ async function fakturabetalningar(supabase: SupabaseClient, userId: string): Pro
 /**
  * Vad kopplingarna säger om en rad i listan:
  * - en bankrad: "betalar egen faktura 2026-003 till Kund AB (säker)" eller
- *   "betalar fakturan K12 (trolig)"
+ *   "betalar fakturan K12 (trolig)", med nummer och belopp när fakturan läses om
  * - en inskickad faktura: "betald enligt bankraden K340 2026-11-14 (säker)"
  */
 function betalningText(r: Arsrad, kopplingar: Fakturabetalning[], nummer: Map<string, number>, bankNummer: Map<string, number>): string {
@@ -152,7 +156,10 @@ function betalningText(r: Arsrad, kopplingar: Fakturabetalning[], nummer: Map<st
         delar.push(`${vad} ${k.fakturor.faktura_nr}${k.fakturor.kund_namn ? ` till ${k.fakturor.kund_namn}` : ''}${delText(k)} (${sak(k)})`);
       } else if (k.transaktion_id) {
         const n = nummer.get(k.transaktion_id);
-        delar.push(`${k.typ === 'delbetalning' ? 'delbetalar' : 'betalar'} fakturan ${n ? `K${n}` : 'i en annan fil'}${delText(k)} (${sak(k)})`);
+        const f = k.transaktioner;
+        const vilken = n || !f ? (n ? `K${n}` : 'i en annan fil')
+          : `${f.uppgifter?.fakturanummer ?? ''} ${f.motpart ? `(${f.motpart})` : ''} på ${Number(f.belopp)} ${f.valuta || 'SEK'}`.replace(/\s+/g, ' ').trim();
+        delar.push(`${k.typ === 'delbetalning' ? 'delbetalar' : 'betalar'} fakturan ${vilken}${delText(k)} (${sak(k)}${k.kommentar ? `: ${k.kommentar}` : ''})`);
       }
     }
   }
