@@ -1,4 +1,5 @@
 import * as XLSX from 'xlsx';
+import { oppnaPdf } from '@/lib/pdfjs';
 
 /**
  * Gör om en fil till det OpenAIs Agents API kan läsa: text och bilder.
@@ -42,21 +43,7 @@ async function skalaNer(bytes: Buffer, mime: string): Promise<string> {
 
 /** PDF:ens text och de första sidorna som bilder. */
 async function lasPdf(bytes: Buffer): Promise<{ text: string; bilder: string[]; sidor: number }> {
-  // pdfjs laddar @napi-rs/canvas på ett sätt som Vercel inte ser, och utan den
-  // går PDF:en inte att läsa. Importen här gör att paketet följer med i
-  // funktionen.
-  await import('@napi-rs/canvas');
-  const pdfjsLib: any = await import('pdfjs-dist/legacy/build/pdf.mjs'); // eslint-disable-line @typescript-eslint/no-explicit-any
-  const { resolve } = await import('path');
-  pdfjsLib.GlobalWorkerOptions.workerSrc = `file://${resolve(process.cwd(), 'node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs')}`;
-  // Många fakturor bär inte med sina typsnitt (Helvetica, Times), och skannade
-  // PDF:er är ofta packade så att pdfjs behöver sina wasm-filer. Utan de här
-  // mapparna blir sidan tom på Vercel. De följer med via next.config.ts.
-  const hjalpfiler = (mapp: string) => `${resolve(process.cwd(), 'node_modules/pdfjs-dist', mapp).replace(/\\/g, '/')}/`;
-  const doc = await pdfjsLib.getDocument({
-    data: new Uint8Array(bytes), password: '',
-    standardFontDataUrl: hjalpfiler('standard_fonts'), cMapUrl: hjalpfiler('cmaps'), wasmUrl: hjalpfiler('wasm'),
-  }).promise;
+  const doc = await oppnaPdf(bytes);
   try {
     const sidor = Number(doc.numPages);
     const texter: string[] = [];

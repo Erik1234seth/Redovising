@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { oppnaPdf } from '@/lib/pdfjs';
 import { spreadsheetToText } from '@/lib/underlag/fil-delar';
 import { kompaktPdf, sidTokens, sidskala } from '@/lib/underlag/kompakt-pdf';
 
@@ -105,13 +106,9 @@ const KRYPTERAD_MAX_SIDOR = 30;
  * att öppnas går det inte, och då skickas den inte.
  */
 async function avkryptera(bytes: Buffer): Promise<{ ok: true; bytes: Buffer; sidor: number; tokens: number } | { ok: false; orsak: string }> {
-  const pdfjsLib: any = await import('pdfjs-dist/legacy/build/pdf.mjs'); // eslint-disable-line @typescript-eslint/no-explicit-any
-  // Samma arbetare som avläsningen av inmejlade PDF:er (@/lib/inmail/handlers/new-transaction)
-  const { resolve } = await import('path');
-  pdfjsLib.GlobalWorkerOptions.workerSrc = `file://${resolve(process.cwd(), 'node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs')}`;
   let doc;
   try {
-    doc = await pdfjsLib.getDocument({ data: new Uint8Array(bytes), password: '' }).promise;
+    doc = await oppnaPdf(bytes);
   } catch (err) {
     if ((err as { name?: string })?.name === 'PasswordException') return { ok: false, orsak: 'PDF:en är lösenordsskyddad — be kunden skicka den utan lösenord' };
     return { ok: false, orsak: `Den krypterade PDF:en går inte att öppna: ${err instanceof Error ? err.message : err}` };

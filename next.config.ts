@@ -1,5 +1,15 @@
 import type { NextConfig } from "next";
 
+/** Filerna @/lib/pdfjs behöver för att läsa och rita PDF:er på Vercel. */
+const PDFJS = [
+  './node_modules/pdfjs-dist/legacy/build/**/*',
+  './node_modules/pdfjs-dist/standard_fonts/**/*',
+  './node_modules/pdfjs-dist/cmaps/**/*',
+  './node_modules/pdfjs-dist/wasm/**/*',
+  './node_modules/@napi-rs/canvas/**/*',
+  './node_modules/@napi-rs/canvas-linux-x64-gnu/**/*',
+];
+
 const nextConfig: NextConfig = {
   images: {
     // 90 för fotona på startsidan och Om oss, annars standard.
@@ -20,22 +30,12 @@ const nextConfig: NextConfig = {
     '/api/inmail': ['./src/lib/inmail/knowledge/**/*'],
     '/api/inmail/reply': ['./src/lib/inmail/knowledge/**/*'],
     // PDF:er på kundens frågesida och i medarbetarens chatt läses och ritas med pdfjs
-    '/api/fragor/fil': [
-      './node_modules/pdfjs-dist/legacy/build/**/*',
-      './node_modules/pdfjs-dist/standard_fonts/**/*',
-      './node_modules/pdfjs-dist/cmaps/**/*',
-      './node_modules/pdfjs-dist/wasm/**/*',
-      './node_modules/@napi-rs/canvas/**/*',
-      './node_modules/@napi-rs/canvas-linux-x64-gnu/**/*',
-    ],
-    '/api/admin/agent/fil': [
-      './node_modules/pdfjs-dist/legacy/build/**/*',
-      './node_modules/pdfjs-dist/standard_fonts/**/*',
-      './node_modules/pdfjs-dist/cmaps/**/*',
-      './node_modules/pdfjs-dist/wasm/**/*',
-      './node_modules/@napi-rs/canvas/**/*',
-      './node_modules/@napi-rs/canvas-linux-x64-gnu/**/*',
-    ],
+    '/api/fragor/fil': PDFJS,
+    '/api/admin/agent/fil': PDFJS,
+    // Flöde ritar om låsta PDF:er innan de skickas till AI:n: byråns körningar och kundens svar med en ny fil
+    '/api/admin/kontering-prov': PDFJS,
+    '/api/admin/kundfragor': PDFJS,
+    '/api/queues/kundsvar': PDFJS,
   },
   turbopack: {},
   // Prisförklaringen låg först på /varfor-sa-billigt (sitelänk i Google Ads).
