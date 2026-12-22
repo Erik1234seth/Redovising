@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { KUNDFORDRAN, LEVERANTORSSKULD } from '@regelverk/konton';
 import { svenskDag } from '@/lib/dagskassa';
+import { STRIPE_KOMMENTAR } from '@/lib/betalningar/matcha';
 
 /**
  * Fakturor vid kontantmetoden (Eriks beslut 2026-12-13).
@@ -21,6 +22,10 @@ import { svenskDag } from '@/lib/dagskassa';
  * Gäller inte kvitton, kontantfakturor, betalda fakturor, kreditkortsfakturor
  * och kortköp — de är betalda när de skrivs — och inte när byrån valt ett eget
  * betalkonto.
+ *
+ * Betalar kunden via Stripe drar Stripe sin avgift före utbetalningen. Då
+ * bokförs det banken fick på betalkontot och avgiften på 1580. Stripes egen
+ * faktura krediterar sedan 1580, så att avgiften bara blir kostnad en gång.
  */
 
 export interface Kontantfaktura {
@@ -35,7 +40,12 @@ export interface Kontantfaktura {
 export interface Betalningslage {
   betaldag: string | null;
   idag: string;
+  /** Det Stripe drog före utbetalningen, i kronor. */
+  stripeavgift?: number;
 }
+
+/** Betalningen av en faktura, så långt den är känd (kandaBetaldagar). */
+export interface KandBetalning { betaldag: string | null; stripeavgift: number }
 
 const DATUM = /^\d{4}-\d{2}-\d{2}$/;
 const datumUr = (v: unknown) => (typeof v === 'string' && DATUM.test(v.trim()) ? v.trim() : null);
@@ -126,7 +136,7 @@ export async function obetaldaFakturor(supabase: SupabaseClient, userId?: string
   if (!kandidater.length) return [];
 
   const betaldagar = await kandaBetaldagar(supabase, kandidater);
-  let obetalda = kandidater.filter((t) => !betaldagar.get(t.id));
+  let obetalda = kandidater.filter((t) => !betaldagar.get(t.id)?.betaldag);
 
   const bokforda = new Set<string>();
   for (let i = 0; i < obetalda.length; i += 200) {
@@ -165,36 +175,39 @@ export async function obetaldaFakturor(supabase: SupabaseClient, userId?: string
  * matchade bankradens dag. Null när ingen betalning är känd. En delbetald
  * faktura räknas som betald den dag sista delen kom. Ett förslag där bara
  * beloppet stämmer räknas när det är fakturans enda; byrån kan avvisa det
- * under kundens betalningar.
+ * under kundens betalningar. Är bankraden Stripes utbetalning följer avgiften
+ * de drog med.
  *
  * Kundens egna fakturor från appen matchas som fakturor (`faktura_id`), inte
  * som transaktioner — de hittas på fakturanumret.
  */
-export async function kandaBetaldagar(supabase: SupabaseClient, rader: Rad[]): Promise<Map<string, string | null>> {
-  const ut = new Map<string, string | null>();
+export async function kandaBetaldagar(supabase: SupabaseClient, rader: Rad[]): Promise<Map<string, KandBetalning>> {
+  const ut = new Map<string, KandBetalning>();
   const okanda: Rad[] = [];
   for (const t of rader) {
     const d = underlagetsBetaldatum(t);
-    ut.set(t.id, d);
+    ut.set(t.id, { betaldag: d, stripeavgift: 0 });
     if (!d) okanda.push(t);
   }
   if (!okanda.length) return ut;
 
-  type K = { faktura_id: string | null; transaktion_id: string | null; bank_datum: string | null; status: string; sakerhet: string; del: string };
+  type K = { faktura_id: string | null; transaktion_id: string | null; bank_datum: string | null; status: string; sakerhet: string; del: string; avvikelse: number | string | null; kommentar: string | null };
   const betalning = (k: K) => k.del === 'betalning' && !!k.bank_datum && k.status !== 'avvisad';
   const saker = (k: K) => k.status === 'bekraftad' || k.sakerhet === 'saker' || k.sakerhet === 'trolig';
   // Bekräftade och säkra kopplingar; annars ett förslag (bara beloppet stämmer) när det är det enda
-  const senast = (lista: K[]) => {
+  const senast = (lista: K[]): KandBetalning | null => {
     const alla = lista.filter(betalning);
     const sakra = alla.filter(saker);
     const valda = sakra.length ? sakra : alla.length === 1 ? alla : [];
-    return valda.map((k) => k.bank_datum!).sort().at(-1) ?? null;
+    if (!valda.length) return null;
+    const avgift = valda.filter((k) => k.kommentar?.includes(STRIPE_KOMMENTAR)).reduce((s, k) => s - Number(k.avvikelse), 0);
+    return { betaldag: valda.map((k) => k.bank_datum!).sort().at(-1)!, stripeavgift: Math.max(0, Math.round(avgift * 100) / 100) };
   };
 
   const kopplingar: K[] = [];
   for (let i = 0; i < okanda.length; i += 200) {
     const { data, error } = await supabase.from('betalningskopplingar')
-      .select('faktura_id, transaktion_id, bank_datum, status, sakerhet, del')
+      .select('faktura_id, transaktion_id, bank_datum, status, sakerhet, del, avvikelse, kommentar')
       .in('transaktion_id', okanda.slice(i, i + 200).map((t) => t.id));
     if (error) throw new Error(`Kunde inte läsa betalningskopplingarna: ${error.message}`);
     kopplingar.push(...((data ?? []) as K[]));
@@ -205,14 +218,14 @@ export async function kandaBetaldagar(supabase: SupabaseClient, rader: Rad[]): P
   }
 
   // Appens egna fakturor: på fakturanumret
-  const kvar = okanda.filter((t) => !ut.get(t.id) && typeof t.uppgifter?.fakturanummer === 'string' && t.uppgifter.fakturanummer.trim());
+  const kvar = okanda.filter((t) => !ut.get(t.id)?.betaldag && typeof t.uppgifter?.fakturanummer === 'string' && t.uppgifter.fakturanummer.trim());
   for (const userId of new Set(kvar.map((t) => t.user_id))) {
     const deras = kvar.filter((t) => t.user_id === userId);
     const { data: fakturor } = await supabase.from('fakturor').select('id, faktura_nr')
       .eq('user_id', userId).in('faktura_nr', deras.map((t) => String(t.uppgifter!.fakturanummer).trim()));
     if (!fakturor?.length) continue;
     const { data: fk } = await supabase.from('betalningskopplingar')
-      .select('faktura_id, transaktion_id, bank_datum, status, sakerhet, del').in('faktura_id', fakturor.map((f) => f.id));
+      .select('faktura_id, transaktion_id, bank_datum, status, sakerhet, del, avvikelse, kommentar').in('faktura_id', fakturor.map((f) => f.id));
     for (const t of deras) {
       const f = fakturor.find((x) => x.faktura_nr === String(t.uppgifter!.fakturanummer).trim());
       const d = f ? senast(((fk ?? []) as K[]).filter((k) => k.faktura_id === f.id)) : null;

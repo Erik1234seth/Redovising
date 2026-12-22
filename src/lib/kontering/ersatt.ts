@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { tolkaBetalsatt } from './betalsatt';
 import { TRANSAKTION_KOLUMNER, planeradeVerifikationer, type Flagga, type ValdKontering } from './kontera';
 import { slutligKontering } from './preliminar';
-import { idag, kandaBetaldagar, kontantfaktura } from './kontantfaktura';
+import { idag, kandaBetaldagar, kontantfaktura, type KandBetalning } from './kontantfaktura';
 
 /**
  * Kör om alla: en bokförd transaktion har konterats om. Blev det samma
@@ -67,7 +67,7 @@ export async function ersattVerifikationer(supabase: SupabaseClient, userId: str
   const metod = (profil?.redovisningsmetod as string | null) ?? null;
   // Kontantmetodens fakturor bokförs på betaldagen (./kontantfaktura)
   const kontant = ((trans ?? []) as unknown as Rad[]).filter((t) => kontantfaktura(t, metod));
-  const betaldagar = kontant.length ? await kandaBetaldagar(supabase, kontant) : new Map<string, string | null>();
+  const betaldagar = kontant.length ? await kandaBetaldagar(supabase, kontant) : new Map<string, KandBetalning>();
   const dag = idag();
   const inlamnad = new Set((inl ?? []).map((r) => `${r.typ}:${r.period}`));
   const arInlamnad = (datum: string | null) => {
@@ -87,7 +87,7 @@ export async function ersattVerifikationer(supabase: SupabaseClient, userId: str
     let samma = false;
     if (slutlig && betalsatt) {
       try {
-        const betalning = kontantfaktura(t, metod, slutlig.motkonto) ? { betaldag: betaldagar.get(t.id) ?? null, idag: dag } : undefined;
+        const betalning = kontantfaktura(t, metod, slutlig.motkonto) ? { betaldag: null, ...betaldagar.get(t.id), idag: dag } : undefined;
         // En faktura som väntar på betalningen har ingen verifikation för den än
         const nya = planeradeVerifikationer(t, slutlig.konto, slutlig.momssats, betalsatt, metod, slutlig.motkonto ?? undefined, slutlig.momsdelar, slutlig.omvand, betalning)
           .filter((v) => !v.vantar).map((v) => nyckel(v.datum, v.rader)).sort();

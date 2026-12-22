@@ -37,6 +37,8 @@ export const BELOPP_MARGINAL = 0.005;
 export const ORESAVRUNDNING_KR = 1;
 /** Stripe drar sin avgift före utbetalningen: så mycket lägre kan den vara. */
 export const STRIPE_AVGIFT = 0.05;
+/** Står i kopplingens kommentar, och visar att avvikelsen är Stripes avgift (kandaBetaldagar). */
+export const STRIPE_KOMMENTAR = 'trolig avgift till Stripe';
 /** Utländsk valuta: avvikelse från Riksbankens kurs. */
 export const VALUTA_MARGINAL = 0.05;
 /** En trolig bankavgift: så mycket lägre än väntat, det större av de två. */
@@ -346,7 +348,7 @@ export function matcha(fakturor: MatchFaktura[], bank: MatchBankrad[], beslut: B
       if (!p) continue;
       const namn = harNamn(f.motpart, b.text);
       if (!namn && p.avvikelse < 0 && -p.avvikelse <= p.vantat * STRIPE_AVGIFT && !prick(p.avvikelse) && franStripe(f, b)) {
-        const kommentar = `${(-p.avvikelse).toLocaleString('sv-SE')} kr lägre än fakturan, trolig avgift till Stripe`;
+        const kommentar = `${(-p.avvikelse).toLocaleString('sv-SE')} kr lägre än fakturan, ${STRIPE_KOMMENTAR}`;
         kandidater.push({ f, b, grund: 'belopp', p: { ...p, slag: 'avgift', kommentar }, avstand: Math.abs(dagar(b.datum, vantadDag(f))) });
         continue;
       }

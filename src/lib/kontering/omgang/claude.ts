@@ -1,4 +1,6 @@
 import Anthropic, { toFile } from '@anthropic-ai/sdk';
+import { leverantorer } from '@regelverk/las';
+import { leverantorstext } from '../leverantorsdatabas';
 import { SCHEMA, instruktion, ordna, type Indatafil } from './anrop';
 import type { Svarsstatus } from './openai';
 
@@ -99,6 +101,17 @@ function medUppgifter(text: string): string {
   }
 }
 
+/**
+ * En batch kan inte vänta på en sökning, så Claude får hela leverantörsdatabasen
+ * i instruktionen i stället för verktyget.
+ */
+const medLeverantorer = () => `${instruktion()}
+
+# LEVERANTÖRSDATABASEN
+Hela databasen står här. Du har inget sökverktyg, läs den i stället.
+
+${leverantorer().map(leverantorstext).join('\n\n')}`;
+
 /** Anropets kropp: instruktionen med regler och kontoplan först (cachas), sedan kunden, sist underlagen. */
 export function byggKropp(kund: string, alla: Indatafil[]): Anthropic.Messages.MessageCreateParamsNonStreaming {
   const content = ordna(kund, alla).flatMap((d): Anthropic.Messages.ContentBlockParam[] => {
@@ -117,7 +130,7 @@ export function byggKropp(kund: string, alla: Indatafil[]): Anthropic.Messages.M
     thinking: { type: 'adaptive' },
     output_config: { effort: 'high', format: { type: 'json_schema', schema: claudeSchema(SCHEMA as Schema) as Record<string, unknown> } },
     // Lika för alla kunder: cachas en timme
-    system: [{ type: 'text', text: instruktion(), cache_control: { type: 'ephemeral', ttl: '1h' } }],
+    system: [{ type: 'text', text: medLeverantorer(), cache_control: { type: 'ephemeral', ttl: '1h' } }],
     messages: [{ role: 'user', content }],
   };
 }

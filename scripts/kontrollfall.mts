@@ -8,6 +8,7 @@
  */
 import { tabell } from '../regelverk/las';
 import { MODELL, SCHEMA, instruktion, type Svar } from '../src/lib/kontering/omgang/anrop';
+import { korSokverktyg, sokverktyg } from '../src/lib/kontering/leverantorsdatabas';
 import { planeradeVerifikationer, prova, type Transaktion } from '../src/lib/kontering/kontera';
 
 const SAMTIDIGA = 24;
@@ -32,6 +33,9 @@ const facitrader = (debet: string, kredit: string): Rader => {
 const somText = (r: Rader) => [...r].sort((a, b) => a[0].localeCompare(b[0])).map(([k, b]) => `${k} ${b}`).join(', ') || 'inga rader';
 const lika = (a: Rader, b: Rader) => a.size === b.size && [...a].every(([k, x]) => Math.abs(x - (b.get(k) ?? NaN)) <= 0.5);
 
+/** Ärendena där AI:n sökte i leverantörsdatabasen. */
+const sokta: string[] = [];
+
 async function fraga(underlag: string): Promise<Svar> {
   // Kollegans förutsättningar står överst på fliken: godkänd kund, kontantmetod, huvudkonto, giltiga underlag och full avdragsrätt
   const kund = `KUNDEN
@@ -42,18 +46,27 @@ KUNDENS TRANSAKTIONER: det som redan är bokfört framgår av ärendet.`;
 Ärendet återger ett underlag i korthet. Underlaget är giltigt och fullständigt: det ärendet inte nämner, som datum, parternas namn och nummer, finns på det och är i sin ordning. Sätt datum till 2026-06-15 om inget annat framgår. Behandla filen som underlaget och bokför det som återstår.
 
 ${underlag}`;
-  const res = await fetch('https://api.openai.com/v1/responses', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.OPENAI_API_KEY}` },
-    body: JSON.stringify({
-      model: MODELL, store: false, reasoning: { effort: 'high' }, instructions: instruktionen, prompt_cache_key: 'kontrollfall', max_output_tokens: 32_000,
-      text: { format: { type: 'json_schema', name: 'omgang', strict: true, schema: SCHEMA } },
-      input: [{ role: 'user', content: [{ type: 'input_text', text: kund }, { type: 'input_text', text: 'UNDERLAGEN (1 filer):' }, { type: 'input_text', text: arende }] }],
-    }),
-  });
-  if (!res.ok) throw new Error(`${res.status}: ${(await res.text()).slice(0, 200)}`);
-  const json = await res.json();
-  return JSON.parse(json.output.filter((o: { type: string }) => o.type === 'message').flatMap((o: { content: { text?: string }[] }) => o.content).map((c: { text?: string }) => c.text ?? '').join(''));
+  const input: unknown[] = [{ role: 'user', content: [{ type: 'input_text', text: kund }, { type: 'input_text', text: 'UNDERLAGEN (1 filer):' }, { type: 'input_text', text: arende }] }];
+  for (let vanda = 1; ; vanda++) {
+    const res = await fetch('https://api.openai.com/v1/responses', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.OPENAI_API_KEY}` },
+      body: JSON.stringify({
+        model: MODELL, store: false, reasoning: { effort: 'high' }, instructions: instruktionen, prompt_cache_key: 'kontrollfall', max_output_tokens: 32_000,
+        text: { format: { type: 'json_schema', name: 'omgang', strict: true, schema: SCHEMA } },
+        tools: [sokverktyg()], tool_choice: vanda > 3 ? 'none' : 'auto', include: ['reasoning.encrypted_content'], input,
+      }),
+    });
+    if (!res.ok) throw new Error(`${res.status}: ${(await res.text()).slice(0, 200)}`);
+    const json = await res.json();
+    const sokningar = (json.output as { type: string; call_id: string; arguments: string }[]).filter((o) => o.type === 'function_call');
+    if (sokningar.length) {
+      sokta.push(arende.split('\n').at(-1)!.slice(0, 60));
+      input.push(...json.output, ...sokningar.map((s) => ({ type: 'function_call_output', call_id: s.call_id, output: korSokverktyg(s.arguments).svar })));
+      continue;
+    }
+    return JSON.parse(json.output.filter((o: { type: string }) => o.type === 'message').flatMap((o: { content: { text?: string }[] }) => o.content).map((c: { text?: string }) => c.text ?? '').join(''));
+  }
 }
 
 let ratt = 0;
@@ -105,4 +118,5 @@ async function kor([id, , underlag, beslut, utfall, debet, kredit]: string[]) {
 const ko = [...fall];
 await Promise.all(Array.from({ length: SAMTIDIGA }, async () => { for (let f = ko.shift(); f; f = ko.shift()) await kor(f); }));
 console.log(fel.sort((a, b) => Number(a.slice(1, 3)) - Number(b.slice(1, 3))).join('\n\n'));
+if (sokta.length) console.log(`\nSökte i leverantörsdatabasen: ${sokta.join(' | ')}`);
 console.log(`\n${ratt} av ${fall.length} rätt`);

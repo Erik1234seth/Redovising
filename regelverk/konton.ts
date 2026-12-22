@@ -21,6 +21,8 @@ export const PRIVAT_UT = '2017';
 /** Köp med kreditkort är en skuld tills kortfakturan betalas. */
 export const KREDITKORT = '2890';
 export const KUNDFORDRAN = '1500';
+/** Det Stripe är skyldig kunden: avgiften de drog före utbetalningen, tills deras faktura bokförs. */
+export const KORTINLOSARE = '1580';
 export const LEVERANTORSSKULD = '2440';
 
 /** Konton som en affär kan betalas eller avräknas mot, och hur det visas i Flöde. */

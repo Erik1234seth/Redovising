@@ -3,6 +3,7 @@ import type { Svar } from './anrop';
 import { kanSkickas } from './filer';
 import { forberedOmgang, type Filpost, type Hoppad, type Kontext } from './forbered';
 import { leverantor, type Flodesmodell } from './leverantor';
+import type { Svarsstatus } from './openai';
 import { skrivResultat, godkannTransaktion, lasInBokforda } from './skriv';
 import { provaSvar, type Resultat } from './svar';
 import { AVRUNDNING, arKortkop, betalkonto, valjKonto } from '../kontera';
@@ -11,6 +12,7 @@ import { raknaOmTillKronor } from '../kronor';
 import { angivenOmvand, momsI, redigerbaraRader, slaIhopDelar, utanMomsbelopp, type Momsdel, type Omvand } from '../momsdelar';
 import { KREDITKORT, omvandFor, utanMoms } from '@regelverk/konton';
 import { kontonamn, slaUppKonto } from '@regelverk/las';
+import { korSokverktyg } from '../leverantorsdatabas';
 import { synkaAppdata } from '@/lib/underlag/appdata';
 
 /**
@@ -177,6 +179,7 @@ export async function uppdateraProv(supabase: SupabaseClient, rad: Provrad): Pro
   }
   const lev = leverantor(rad.modell);
   const svar = await lev.hamtaSvar(rad.openai_id);
+  if (!svar.klar && svar.verktyg) return svaraPaSokning(supabase, rad, svar);
   if (!svar.klar) {
     // OpenAI tappar ibland ett bakgrundsjobb: det står som queued för alltid och
     // sidan väntar på det. Efter KO_GRANS avbryts det, och underlagen kan köras om.
@@ -185,12 +188,13 @@ export async function uppdateraProv(supabase: SupabaseClient, rad: Provrad): Pro
   }
 
   // Ta raden — en annan flik kan fråga samtidigt
-  const { data: tagen } = await supabase.from('kontering_prov').update({ status: 'tar-emot' }).eq('id', rad.id).eq('status', 'skickad').select('id');
+  const { data: tagen } = await supabase.from('kontering_prov').update({ status: 'tar-emot' }).eq('id', rad.id).eq('status', 'skickad').eq('openai_id', rad.openai_id).select('id');
   if (!tagen?.length) return;
 
-  const kostnad = await lev.logga({ steg: STEG, userId: rad.user_id }, svar);
+  // Tidigare vändor med sökningar har redan kostat
+  const kostnad = plus(rad.kostnad_usd, await lev.logga({ steg: STEG, userId: rad.user_id }, svar));
   // Sökningarna sparas med användningen, så att det syns vad modellen letade efter
-  const klar = { usage: { ...svar.usage, webbsokningar: svar.sokningar }, kostnad_usd: kostnad, klar_at: new Date().toISOString() };
+  const klar = { usage: { ...svar.usage, webbsokningar: svar.sokningar, ...sokningarna(rad) }, kostnad_usd: kostnad, klar_at: new Date().toISOString() };
 
   try {
     if (!svar.ok) throw new Error(svar.fel);
@@ -212,6 +216,40 @@ export async function uppdateraProv(supabase: SupabaseClient, rad: Provrad): Pro
     await supabase.from('kontering_prov').update({ ...klar, status: 'fel', fel: err instanceof Error ? err.message : String(err) }).eq('id', rad.id);
   } finally {
     await raderaFiler(lev.modell, rad.filer);
+  }
+}
+
+const plus = (a: number | null, b: number | null) => (a === null && b === null ? null : Number(a ?? 0) + (b ?? 0));
+
+/** Så många gånger får AI:n söka innan den måste svara. */
+const MAX_SOKVANDOR = 3;
+
+/** Det AI:n hittills sökt på i leverantörsdatabasen, en lista per vända. */
+const sokningarna = (rad: Provrad): { leverantorssokningar?: string[][] } => {
+  const s = rad.usage?.leverantorssokningar;
+  return Array.isArray(s) ? { leverantorssokningar: s as string[][] } : {};
+};
+
+/**
+ * AI:n söker i leverantörsdatabasen innan den svarar. Sökningen görs här och
+ * skickas tillbaka, och raden väntar på det nya svaret. Filerna behövs än.
+ */
+async function svaraPaSokning(supabase: SupabaseClient, rad: Provrad, svar: Extract<Svarsstatus, { status: 'verktyg' }>): Promise<void> {
+  const { data: tagen } = await supabase.from('kontering_prov').update({ status: 'tar-emot' })
+    .eq('id', rad.id).eq('status', 'skickad').eq('openai_id', rad.openai_id!).select('id');
+  if (!tagen?.length) return;
+  const lev = leverantor(rad.modell);
+  const kostnad_usd = plus(rad.kostnad_usd, await lev.logga({ steg: STEG, userId: rad.user_id }, svar));
+  try {
+    const korda = svar.verktyg.map((v) => ({ id: v.id, ...korSokverktyg(v.argument) }));
+    const vandor = [...(sokningarna(rad).leverantorssokningar ?? []), korda.flatMap((k) => k.sokningar)];
+    const id = await lev.fortsatt(rad.openai_id!, korda, vandor.length >= MAX_SOKVANDOR);
+    const { error } = await supabase.from('kontering_prov')
+      .update({ status: 'skickad', openai_id: id, kostnad_usd, usage: { leverantorssokningar: vandor } }).eq('id', rad.id);
+    if (error) throw new Error(`Kunde inte spara sökningen: ${error.message}`);
+  } catch (err) {
+    await supabase.from('kontering_prov').update({ status: 'fel', kostnad_usd, fel: err instanceof Error ? err.message : String(err), klar_at: new Date().toISOString() }).eq('id', rad.id);
+    await raderaFiler(rad.modell, rad.filer);
   }
 }
 

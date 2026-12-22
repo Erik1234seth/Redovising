@@ -11,6 +11,8 @@ import { KODENS_KONTON, KREDITKORT, egetKonto } from './konton';
 
 export interface Konto { konto: string; namn: string; beskrivning: string }
 export interface Regel { id: string; kategori: string; villkor: string; regel: string; typ: string }
+/** En leverantör med byråns instruktion för hur dess fakturor bokförs. */
+export interface Leverantorspost { namn: string; nummer: string; land: string; instruktion: string; regler: string[] }
 
 const MAPP = path.join(process.cwd(), 'regelverk');
 
@@ -53,12 +55,31 @@ function lasRegler(): Regel[] {
   return rader.map(([id, kategori, villkor, regel, typ]) => ({ id, kategori, villkor, regel, typ }));
 }
 
-let sparat: { plan: Map<string, Konto>; regler: Regel[] } | null = null;
-const regelverk = () => (sparat ??= { plan: lasKontoplan(), regler: lasRegler() });
+function lasLeverantorer(regler: Regel[]): Leverantorspost[] {
+  const rader = tabell('leverantorer.xlsx', 'Leverantörer', 'Leverantör');
+  utanDubbletter('leverantorer.xlsx', rader.map((r) => r[0]));
+  return rader.map(([namn, nummer, land, instruktion, kopplade]) => {
+    if (!instruktion) throw new Error(`regelverk/leverantorer.xlsx: ${namn} saknar instruktion`);
+    const ids = kopplade.split(/[,;\s]+/).filter(Boolean);
+    const okanda = ids.filter((id) => !regler.some((r) => r.id === id));
+    if (okanda.length) throw new Error(`regelverk/leverantorer.xlsx: ${namn} hänvisar till regler som inte finns: ${okanda.join(', ')}`);
+    return { namn, nummer, land, instruktion, regler: ids };
+  });
+}
+
+let sparat: { plan: Map<string, Konto>; regler: Regel[]; leverantorer: Leverantorspost[] } | null = null;
+const regelverk = () => {
+  if (!sparat) {
+    const regler = lasRegler();
+    sparat = { plan: lasKontoplan(), regler, leverantorer: lasLeverantorer(regler) };
+  }
+  return sparat;
+};
 
 export const kontoplan = (): Konto[] => [...regelverk().plan.values()];
 export const slaUppKonto = (konto: string): Konto | null => regelverk().plan.get(String(konto ?? '').trim()) ?? null;
 export const kontonamn = (konto: string): string => slaUppKonto(konto)?.namn ?? '';
+export const leverantorer = (): Leverantorspost[] => regelverk().leverantorer;
 export const arRegel = (id: string): boolean => regelverk().regler.some((r) => r.id === id);
 
 /**

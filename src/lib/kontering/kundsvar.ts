@@ -7,6 +7,7 @@ import type { Tillrackligt } from '@/lib/transaktioner/tillrackligt';
 import { svarText, type Svar } from '@/lib/kundfragor/typer';
 import { tolkaBetalsatt } from './betalsatt';
 import { TRANSAKTION_KOLUMNER, omdomeAv, planeradeVerifikationer, provaSvaret, type Kontering, type Transaktion } from './kontera';
+import { leverantorstext, sokLeverantor } from './leverantorsdatabas';
 import { fraga } from './modeller';
 import { KONTERING, MODELL, SAKNAS, type Konteringssvar } from './omgang/anrop';
 import type { Resultat, ResultatTransaktion } from './omgang/svar';
@@ -118,6 +119,13 @@ function affaren(t: Rad, f: { konto: string | null; momssats: number | null; mot
   ].filter(Boolean).join('\n');
 }
 
+/** Byråns instruktion för leverantören, när köpet är från en i leverantörsdatabasen. */
+function leverantoren(t: Rad): string {
+  if (t.riktning !== 'ut') return '';
+  const [l] = [t.vat_nummer, t.motpart].filter((s): s is string => !!s?.trim()).flatMap(sokLeverantor);
+  return l ? `LEVERANTÖRSDATABASEN\n${leverantorstext(l)}` : '';
+}
+
 export interface KundsvarUtfall {
   provade: number;
   /** Blev gröna och bokfördes. */
@@ -158,6 +166,7 @@ export async function bokforKundsvar(supabase: SupabaseClient, userId: string, s
         user: [
           kontextFor(instruktioner, rad),
           affaren(rad, (forslag ?? []).find((f) => f.transaktion_id === rad.id)),
+          leverantoren(rad),
           `KUNDENS SVAR\n${svar.get(rad.id)}`,
         ].filter(Boolean).join('\n\n'),
         namn: 'kundsvar', schema: SCHEMA,

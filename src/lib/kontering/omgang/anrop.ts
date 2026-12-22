@@ -1,5 +1,6 @@
 import { BETALKONTON } from '@regelverk/konton';
 import { prompt } from '@regelverk/las';
+import { sokverktyg } from '../leverantorsdatabas';
 
 /**
  * Flödes anrop: AI:n får alla kundens nya underlag och gör allt på en gång —
@@ -208,7 +209,26 @@ export function ordna(kund: string, alla: Indatafil[]): (string | Indatafil)[] {
   ];
 }
 
-/** Anropets kropp. Samma för bakgrundsläget och för en rad i batchfilen. */
+/** Det som är lika i alla vändor av samma anrop. */
+const grund = () => ({
+  model: MODELL,
+  reasoning: { effort: 'high' },
+  instructions: instruktion(),
+  text: { format: { type: 'json_schema', name: 'omgang', strict: true, schema: SCHEMA } },
+  tools: [sokverktyg()],
+  max_output_tokens: MAX_UTDATA,
+  prompt_cache_key: 'kontering-omgang',
+});
+
+/** Nästa vända: svaren på sökningarna. AI:n har kvar filerna och tänkandet från förra. `sista`: inga fler sökningar. */
+export const byggFortsattning = (forra: string, svar: { id: string; svar: string }[], sista: boolean): object => ({
+  ...grund(),
+  previous_response_id: forra,
+  ...(sista ? { tool_choice: 'none' } : {}),
+  input: svar.map((s) => ({ type: 'function_call_output', call_id: s.id, output: s.svar })),
+});
+
+/** Anropets kropp. */
 export function byggKropp(kund: string, alla: Indatafil[]): object {
   const content = ordna(kund, alla).flatMap((d): unknown[] => {
     if (typeof d === 'string') return [{ type: 'input_text', text: d }];
@@ -220,15 +240,7 @@ export function byggKropp(kund: string, alla: Indatafil[]): object {
         : { type: 'input_text', text: i.text },
     ];
   });
-  return {
-    model: MODELL,
-    reasoning: { effort: 'high' },
-    instructions: instruktion(),
-    text: { format: { type: 'json_schema', name: 'omgang', strict: true, schema: SCHEMA } },
-    input: [{ role: 'user', content }],
-    max_output_tokens: MAX_UTDATA,
-    prompt_cache_key: 'kontering-omgang',
-  };
+  return { ...grund(), input: [{ role: 'user', content }] };
 }
 
 /** Ungefär så många tokens instruktionen med regler och kontoplan är. */

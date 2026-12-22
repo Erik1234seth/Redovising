@@ -80,12 +80,16 @@ export async function skickaIBakgrunden(body: object): Promise<string> {
   return json.id as string;
 }
 
+/** AI:n vill söka i leverantörsdatabasen innan den svarar. */
+export interface Verktygsanrop { id: string; namn: string; argument: string }
+
 export type Svarsstatus =
-  | { klar: false; status: string }
+  | { klar: false; status: string; verktyg?: undefined }
+  | { klar: false; status: 'verktyg'; verktyg: Verktygsanrop[]; usage: Record<string, unknown> | null; modell: string; sokningar: string[] }
   | { klar: true; ok: true; text: string; usage: Record<string, unknown> | null; modell: string; sokningar: string[] }
   | { klar: true; ok: false; fel: string; usage: Record<string, unknown> | null; modell: string; sokningar: string[] };
 
-interface Utdata { type: string; action?: { query?: string }; content?: { type: string; text?: string; refusal?: string }[] }
+interface Utdata { type: string; call_id?: string; name?: string; arguments?: string; action?: { query?: string }; content?: { type: string; text?: string; refusal?: string }[] }
 
 /** Frågar efter svaret. Klart är det när status inte längre är queued eller in_progress. */
 export async function hamtaSvar(id: string): Promise<Svarsstatus> {
@@ -105,6 +109,9 @@ export async function hamtaSvar(id: string): Promise<Svarsstatus> {
       : json.error?.message ?? json.incomplete_details?.reason ?? status;
     return { klar: true, ok: false, fel: `Modellen blev inte klar (${status}): ${orsak}`, usage, modell, sokningar };
   }
+  const verktyg = ((json.output ?? []) as Utdata[]).filter((u) => u.type === 'function_call')
+    .map((u) => ({ id: u.call_id ?? '', namn: u.name ?? '', argument: u.arguments ?? '' }));
+  if (verktyg.length) return { klar: false, status: 'verktyg', verktyg, usage, modell, sokningar };
   const delar = ((json.output ?? []) as Utdata[]).filter((u) => u.type === 'message').flatMap((u) => u.content ?? []);
   const vagran = delar.find((d) => d.type === 'refusal');
   if (vagran) return { klar: true, ok: false, fel: `Modellen vägrade: ${vagran.refusal}`, usage, modell, sokningar };

@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { tolkaBetalsatt, type Betalsatt } from './betalsatt';
 import { TRANSAKTION_KOLUMNER, bokfor, planeradeVerifikationer, type ValdKontering } from './kontera';
-import { idag, kandaBetaldagar, kontantfaktura } from './kontantfaktura';
+import { idag, kandaBetaldagar, kontantfaktura, type KandBetalning } from './kontantfaktura';
 import { ersattVerifikationer } from './ersatt';
 import { rensaMomsdelar, sammaMoms, tolkaOmvand, type Momsdel, type Omvand } from './momsdelar';
 
@@ -118,7 +118,7 @@ export async function bokforForfallna(
     }
     // Kontantmetodens fakturor bokförs på betaldagen (./kontantfaktura)
     const kontant = del.filter((t) => kontantfaktura(t, metod.get(t.user_id), t.byrans_kontering?.motkonto));
-    const betaldagar = kontant.length ? await kandaBetaldagar(supabase, kontant) : new Map<string, string | null>();
+    const betaldagar = kontant.length ? await kandaBetaldagar(supabase, kontant) : new Map<string, KandBetalning>();
 
     for (const t of del) {
       if (!(Number(t.belopp) > 0)) continue;
@@ -130,7 +130,7 @@ export async function bokforForfallna(
       const namn = [t.motpart, t.beskrivning].filter(Boolean).join(', ') || t.id;
       if (!bs) { res.fel.push(`${namn}: kunden saknar betalsätt (Kundkontext)`); continue; }
       const kf = kontantfaktura(t, metod.get(t.user_id), slutlig.motkonto);
-      const betalning = kf ? { betaldag: betaldagar.get(t.id) ?? null, idag: dag } : undefined;
+      const betalning = kf ? { betaldag: null, ...betaldagar.get(t.id), idag: dag } : undefined;
       if (deras.length && !betalning) continue;
       try {
         let redan = deras.map((x) => !!x.betalning);

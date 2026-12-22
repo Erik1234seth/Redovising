@@ -1,5 +1,5 @@
 import { kostnadClaude, kostnadOpenAI, loggaClaude, loggaOpenAI, type Anropsinfo } from '@/lib/ai-logg';
-import { MODELL, byggKropp as byggGpt, type Indatafil } from './anrop';
+import { MODELL, byggFortsattning, byggKropp as byggGpt, type Indatafil } from './anrop';
 import * as claude from './claude';
 import * as openai from './openai';
 import type { Svarsstatus } from './openai';
@@ -32,9 +32,11 @@ export interface Leverantor {
   byggKropp(kund: string, indata: Indatafil[]): object;
   skicka(kropp: object): Promise<string>;
   hamtaSvar(id: string): Promise<Svarsstatus>;
+  /** Skickar svaren på AI:ns sökningar. Svarar med det nya svarets id. */
+  fortsatt(forra: string, svar: { id: string; svar: string }[], sista: boolean): Promise<string>;
   avbryt(id: string): Promise<void>;
   /** Loggar anropet i ai_anrop och svarar med kostnaden i dollar. */
-  logga(anrop: Anropsinfo, svar: Extract<Svarsstatus, { klar: true }>): Promise<number | null>;
+  logga(anrop: Anropsinfo, svar: Pick<Extract<Svarsstatus, { klar: true }>, 'usage' | 'modell' | 'sokningar'>): Promise<number | null>;
 }
 
 const gpt: Leverantor = {
@@ -47,6 +49,7 @@ const gpt: Leverantor = {
   byggKropp: byggGpt,
   skicka: openai.skickaIBakgrunden,
   hamtaSvar: openai.hamtaSvar,
+  fortsatt: (forra, svar, sista) => openai.skickaIBakgrunden(byggFortsattning(forra, svar, sista)),
   avbryt: openai.avbryt,
   async logga(anrop, svar) {
     const webb = { webbsokningar: svar.sokningar.length };
@@ -65,6 +68,8 @@ const opus: Leverantor = {
   byggKropp: claude.byggKropp,
   skicka: claude.skicka,
   hamtaSvar: claude.hamtaSvar,
+  // Claude får hela leverantörsdatabasen från början (./claude) och söker aldrig
+  fortsatt: () => Promise.reject(new Error('Claude söker inte i leverantörsdatabasen')),
   avbryt: claude.avbryt,
   async logga(anrop, svar) {
     await loggaClaude(anrop, svar.modell || claude.CLAUDE_MODELL, svar.usage, { batch: true });

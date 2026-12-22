@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
-  BETALKONTON, FORETAGSKONTO, IMPORTMOMS, KREDITKORT, KUNDFORDRAN, LEVERANTORSSKULD, MOMS_IN, MOMS_UT, OMVAND_IN_SVERIGE, OMVAND_IN_UTLAND,
+  BETALKONTON, FORETAGSKONTO, IMPORTMOMS, KREDITKORT, KORTINLOSARE, KUNDFORDRAN, LEVERANTORSSKULD, MOMS_IN, MOMS_UT, OMVAND_IN_SVERIGE, OMVAND_IN_UTLAND,
   OMVAND_UT, PRIVAT_IN, PRIVAT_UT, harUtgaendeMoms, omvandFor, utanMoms, type Omvand,
 } from '@regelverk/konton';
 import { arRegel, kontonamn, slaUppKonto } from '@regelverk/las';
@@ -329,9 +329,8 @@ export async function valjKonto(
   if (vFel) throw new Error(`Kunde inte läsa verifikationen: ${vFel.message}`);
   // Kontantmetoden: en faktura bokförs på betaldagen, och väntar tills den är betald.
   // Är den redan bokförd räknas den som betald den dagen, så att den inte försvinner.
-  const betalning = kontantfaktura(t, metod, motkonto)
-    ? { betaldag: (await kandaBetaldagar(supabase, [t])).get(t.id) ?? forut?.at(-1)?.datum ?? null, idag: idag() }
-    : undefined;
+  const kand = kontantfaktura(t, metod, motkonto) ? (await kandaBetaldagar(supabase, [t])).get(t.id) : null;
+  const betalning = kand ? { ...kand, betaldag: kand.betaldag ?? forut?.at(-1)?.datum ?? null, idag: idag() } : undefined;
   const rensade = rensaMomsdelar(momsdelar);
   // Prövas innan något ändras: okända konton och belopp som inte går ihop stoppas här
   if (!dubblett) {
@@ -419,6 +418,16 @@ export function fakturametod(
   return { fakturadatum, betaldag, skuldkonto: t.riktning === 'ut' ? LEVERANTORSSKULD : KUNDFORDRAN };
 }
 
+/**
+ * Stripe drog sin avgift före utbetalningen: betalkontot får det som kom in,
+ * och avgiften står på 1580 tills Stripes faktura bokförs därifrån.
+ */
+function medStripeavgift(rader: { konto: string; belopp: number }[], bank: string | null, avgift = 0) {
+  const pa = rader.find((r) => r.konto === bank);
+  if (!pa || !(avgift > 0) || pa.belopp <= avgift || bank === KORTINLOSARE) return rader;
+  return rader.flatMap((r) => (r === pa ? [{ ...r, belopp: ore(r.belopp - avgift) }, { konto: KORTINLOSARE, belopp: avgift }] : [r]));
+}
+
 export interface PlaneradVerifikation {
   datum: string;
   /** Betalningen av en faktura vid faktureringsmetoden, eller av en faktura som var obetald vid årsskiftet vid kontantmetoden. */
@@ -458,17 +467,18 @@ export function planeradeVerifikationer(
     const betaldag = betalning ? betalning.betaldag : underlagetsBetaldatum(t);
     const dag = betalning?.idag ?? idag();
     // Betald under året (eller väntar, och året är inte slut): en verifikation mot betalkontot
+    const bank = betalkonto(betalsatt, t.riktning);
     if (betaldag ? betaldag <= kontant.arsslut : dag <= kontant.arsslut) {
-      return [{ datum: betaldag ?? '', betalning: false, ...(betaldag ? {} : { vantar: true }), rader: verifikationsrader(t, konto, momssats, betalsatt, undefined, momsdelar, omvand) }];
+      const rader = verifikationsrader(t, konto, momssats, betalsatt, undefined, momsdelar, omvand);
+      return [{ datum: betaldag ?? '', betalning: false, ...(betaldag ? {} : { vantar: true }), rader: medStripeavgift(rader, bank, betalning?.stripeavgift) }];
     }
     // Obetald vid årsskiftet: kundfordran eller leverantörsskulden i bokslutet, betalningen för sig
-    const bank = betalkonto(betalsatt, t.riktning);
     if (!bank) throw new Error('Betalkonto saknas');
     const rader = verifikationsrader(t, konto, momssats, betalsatt, kontant.skuldkonto, momsdelar, omvand);
     const skuld = ore(rader.filter((r) => r.konto === kontant.skuldkonto).reduce((s, r) => s + r.belopp, 0));
     return [
       { datum: kontant.arsslut, betalning: false, rader },
-      { datum: betaldag ?? '', betalning: true, ...(betaldag ? {} : { vantar: true }), rader: [{ konto: kontant.skuldkonto, belopp: -skuld }, { konto: bank, belopp: skuld }] },
+      { datum: betaldag ?? '', betalning: true, ...(betaldag ? {} : { vantar: true }), rader: medStripeavgift([{ konto: kontant.skuldkonto, belopp: -skuld }, { konto: bank, belopp: skuld }], bank, betalning?.stripeavgift) },
     ];
   }
   const faktura = fakturametod(t, metod, motkontoOverride);
