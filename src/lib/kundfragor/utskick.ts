@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { sendViaGmail } from '@/lib/emails/send-via-gmail';
 import { SIGNATURE_HTML } from '@/lib/emails/signature';
 import { svenskDag } from '@/lib/dagskassa';
+import { LANK_DAGAR, personligLank } from './lank';
 import { rensaInaktuella, utskicksrad } from './skriv';
 import { kundensFragor } from './svar';
 import type { KundensFraga } from './typer';
@@ -9,13 +10,11 @@ import type { KundensFraga } from './typer';
 /**
  * Mejlen om frågorna: ett när byrån trycker Skicka i Flöde, och påminnelser
  * efter tre och sju dagar om något är obesvarat. Frågorna står inte i mejlet,
- * bara en knapp till sidan där kunden svarar.
+ * bara en knapp med kundens personliga länk till sidan där de besvaras (./lank).
  */
 
 /** Dagar efter utskicket som påminnelserna går. Sedan får byrån ta det. */
 export const PAMINN_EFTER = [3, 7];
-
-const lankTillFragorna = () => (process.env.NODE_ENV === 'production' ? 'https://app.enklabokslut.se/fragor' : 'http://app.localhost:3000/fragor');
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
@@ -25,7 +24,7 @@ const FONT = "'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI'
  * Tabeller och inbäddade stilar, för att se likadant ut i Gmail, Outlook och
  * mobilen. Inga bilder: de blockeras ofta och drar upp spampoängen.
  */
-export function fragemejl(fornamn: string | null, antal: number, paminnelse: boolean): { subject: string; html: string } {
+export function fragemejl(fornamn: string | null, antal: number, paminnelse: boolean, lank: string): { subject: string; html: string } {
   const en = antal === 1;
   const fragor = en ? 'en fråga' : `${antal} frågor`;
   const stor = en ? 'En fråga' : fragor;
@@ -47,9 +46,9 @@ export function fragemejl(fornamn: string | null, antal: number, paminnelse: boo
 ${stycke(`Hej${fornamn ? ` ${esc(fornamn)}` : ''}!`, 8)}
 ${stycke(`${rad} Du ser underlaget bredvid ${en ? 'frågan' : 'varje fråga'} och svarar oftast med ett tryck.`, 26)}
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td align="center" bgcolor="#0a233d" style="background-color:#0a233d; border-radius:10px;">
-<a href="${lankTillFragorna()}" style="display:block; padding:16px 24px; font-size:17px; font-weight:700; color:#ffffff; text-decoration:none;">${en ? 'Svara på frågan' : 'Svara på frågorna'}</a>
+<a href="${esc(lank)}" style="display:block; padding:16px 24px; font-size:17px; font-weight:700; color:#ffffff; text-decoration:none;">${en ? 'Svara på frågan' : 'Svara på frågorna'}</a>
 </td></tr></table>
-<p style="margin:16px 0 0 0; font-size:14px; line-height:1.6; color:#5a6b7d;">Logga in som vanligt så kommer du direkt dit. Du hittar också frågorna på app.enklabokslut.se. Är det något du inte vet trycker du på "Jag vet inte", så löser vi det.</p>
+<p style="margin:16px 0 0 0; font-size:14px; line-height:1.6; color:#5a6b7d;">Du behöver inte logga in. Länken är personlig och gäller i ${LANK_DAGAR} dagar, så skicka den inte vidare. Du hittar också frågorna på app.enklabokslut.se. Är det något du inte vet trycker du på "Jag vet inte", så löser vi det.</p>
 <div style="margin-top:28px; border-top:1px solid #dfe6ee; padding-top:4px;">${SIGNATURE_HTML}</div>
 </td></tr>
 </table>
@@ -70,7 +69,7 @@ async function mottagare(supabase: SupabaseClient, userId: string) {
 export async function forhandsvisa(supabase: SupabaseClient, userId: string): Promise<{ mejl: { till: string; subject: string; html: string }; fragor: KundensFraga[] }> {
   const { email, fornamn } = await mottagare(supabase, userId);
   const fragor = await kundensFragor(supabase, userId, { forslag: true });
-  return { mejl: { till: email, ...fragemejl(fornamn, fragor.filter((f) => !f.svar).length, false) }, fragor };
+  return { mejl: { till: email, ...fragemejl(fornamn, fragor.filter((f) => !f.svar).length, false, '#') }, fragor };
 }
 
 /** Skickar kundens förslag: de blir synliga på sidan och kunden får mejlet. */
@@ -89,7 +88,7 @@ export async function skickaFragor(supabase: SupabaseClient, userId: string): Pr
 
   // Tidigare obesvarade räknas med, kunden ser alla på sidan
   const { count } = await supabase.from('kundfragor').select('id', { count: 'exact', head: true }).eq('user_id', userId).eq('status', 'skickad');
-  const { subject, html } = fragemejl(fornamn, count ?? tagna.length, false);
+  const { subject, html } = fragemejl(fornamn, count ?? tagna.length, false, personligLank(userId));
   if (!(await sendViaGmail({ to: email, subject, html, kind: 'kundfragor' }))) {
     await supabase.from('kundfragor').update({ status: 'forslag', skickad_at: null }).in('id', tagna.map((t) => t.id)).eq('status', 'skickad');
     throw new Error('Mejlet kunde inte skickas. Frågorna ligger kvar, försök igen om en stund.');
@@ -121,7 +120,7 @@ export async function skickaPaminnelser(supabase: SupabaseClient, { torrkorning 
         .update({ paminnelser: u.paminnelser + 1, paminnelse_at: new Date().toISOString() })
         .eq('user_id', u.user_id).eq('paminnelser', u.paminnelser).select('user_id');
       if (!tagen?.length) continue;
-      const { subject, html } = fragemejl(fornamn, kvar, true);
+      const { subject, html } = fragemejl(fornamn, kvar, true, personligLank(u.user_id));
       if (await sendViaGmail({ to: email, subject, html, kind: 'kundfragor_paminnelse' })) ut.skickade.push(u.user_id);
       else {
         await supabase.from('kundfrage_utskick').update({ paminnelser: u.paminnelser }).eq('user_id', u.user_id);

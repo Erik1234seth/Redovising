@@ -13,13 +13,19 @@ import type { KundensFraga, Svar } from '@/lib/kundfragor/typer';
  * sparas direkt, så kunden kan sluta mitt i och fortsätta senare. Hur det ser
  * ut står i @/components/Fragevy.
  *
+ * Länken i mejlet är personlig: då är kunden känd genom en kaka och behöver
+ * inte logga in (?lank=1, se @/lib/kundfragor/lank). Alla andra får logga in.
  * Ligger utan sidomeny och låsning (BARE_PREFIXES i AppShell) och sköter
- * inloggningen själv, så att länken alltid leder tillbaka hit.
+ * inloggningen själv, så att man alltid kommer tillbaka hit.
  */
 
 const SIDAN = '/fragor';
 
+/** Kom kunden via länken i mejlet? Då gäller den, också när någon annan är inloggad i webbläsaren. */
+const viaLank = () => new URLSearchParams(window.location.search).has('lank');
+
 async function api(path: string, init: RequestInit = {}) {
+  if (viaLank()) return fetch(path, init);
   const { data } = await createClient().auth.getSession();
   return fetch(path, { ...init, headers: { ...init.headers, Authorization: `Bearer ${data.session?.access_token ?? ''}` } });
 }
@@ -46,11 +52,19 @@ async function laddaUpp(frageId: string, filer: File[]): Promise<string[]> {
 
 const sparaSvar = (id: string, svar: Svar) => apiJson('/api/fragor', { id, svar });
 
+async function hamtaPdf(id: string): Promise<string[]> {
+  const res = await api(`/api/fragor/fil?id=${id}`);
+  const json = await res.json();
+  if (!res.ok || !json.bilder?.length) throw new Error(json.error ?? 'Inga sidor');
+  return json.bilder;
+}
+
 export default function FragorPage() {
   const router = useRouter();
   const { user, loading } = useAuth();
   const [fragor, setFragor] = useState<KundensFraga[] | null>(null);
   const [fel, setFel] = useState('');
+  const [gast, setGast] = useState(false);
 
   const loggaIn = useCallback(() => router.replace(`/auth/login?redirect=${encodeURIComponent(SIDAN)}`), [router]);
   const ladda = useCallback(async () => {
@@ -68,9 +82,10 @@ export default function FragorPage() {
 
   const userId = user?.id;
   useEffect(() => {
+    if (viaLank()) { setGast(true); ladda(); return; }
     if (loading) return;
     if (!userId) loggaIn(); else ladda();
   }, [loading, userId, ladda, loggaIn]);
 
-  return <Fragevy fragor={fragor} fel={fel} onForsokIgen={ladda} sparaSvar={sparaSvar} laddaUpp={laddaUpp} />;
+  return <Fragevy fragor={fragor} fel={fel} onForsokIgen={ladda} sparaSvar={sparaSvar} laddaUpp={laddaUpp} hamtaPdf={hamtaPdf} gast={gast && !userId} />;
 }

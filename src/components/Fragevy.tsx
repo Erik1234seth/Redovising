@@ -16,8 +16,8 @@ export interface Handlingar {
   sparaSvar: (id: string, svar: Svar) => Promise<unknown>;
   /** Laddar upp filerna och svarar med deras id. */
   laddaUpp: (frageId: string, filer: File[]) => Promise<string[]>;
-  /** PDF:ens sidor som bilder. Utan den hämtas de som inloggad kund. */
-  hamtaPdf?: (filId: string) => Promise<string[]>;
+  /** PDF:ens sidor som bilder. */
+  hamtaPdf: (filId: string) => Promise<string[]>;
 }
 
 const DAG = new Intl.DateTimeFormat('sv-SE', { day: 'numeric', month: 'long', year: 'numeric' });
@@ -58,12 +58,13 @@ function Svarsdel({ fraga, onSvar, sparar, laddaUpp }: { fraga: KundensFraga; on
   const betal = fraga.kalla === 'betalning';
   const [oppen, setOppen] = useState<string | null>(() => {
     if (s?.typ === 'text' && fraga.typ !== 'text') return 'eget';
+    if (s?.typ === 'datum' && s.ungefar) return 'ungefar';
     if (s?.typ === 'val' && fraga.alternativ.find((a) => a.text === s.text)?.folj) return s.text ?? null;
     return null;
   });
   const [text, setText] = useState(s?.typ === 'text' ? s.text ?? '' : '');
   const [folj, setFolj] = useState(s?.folj ?? '');
-  const [datum, setDatum] = useState(s?.datum ?? '');
+  const [datum, setDatum] = useState(s?.ungefar ? '' : s?.datum ?? '');
   const [konto, setKonto] = useState(s?.konto ?? null);
   const [filer, setFiler] = useState<File[]>([]);
   const spara = (svar: Svar) => onSvar(async () => svar);
@@ -96,6 +97,20 @@ function Svarsdel({ fraga, onSvar, sparar, laddaUpp }: { fraga: KundensFraga; on
     <button type="button" disabled={disabled || sparar} onClick={gor} className={primar} style={{ backgroundColor: BRAND.navy }}>{sparar ? 'Sparar…' : ord}</button>
   );
 
+  const kontoval = fraga.valjKonto && (
+    <fieldset>
+      <legend className="mb-2 text-[15px] font-semibold text-slate-900">{fraga.kop[0]?.riktning === 'in' ? 'Vilket konto kom pengarna in på?' : 'Vilket konto betalade du från?'}</legend>
+      <div className="grid grid-cols-2 gap-2">
+        {([['foretag', 'Företagskonto'], ['privat', 'Privat konto']] as const).map(([v, namn]) => (
+          <button key={v} type="button" disabled={sparar} aria-pressed={konto === v} onClick={() => setKonto(v)}
+            className={`rounded-xl border px-3 py-3.5 text-[16px] font-medium transition disabled:opacity-50 ${konto === v ? 'border-[#2a72b5] bg-[#ecf3fc] text-[#0a233d]' : 'border-slate-300 bg-white text-slate-900 hover:border-[#2a72b5]'}`}>{namn}</button>
+        ))}
+      </div>
+    </fieldset>
+  );
+  const kontosvar = fraga.valjKonto && konto ? { konto } : {};
+  const antagen = betal ? fraga.antagenBetaldag : null;
+
   return (
     <div className="space-y-2.5">
       {fraga.typ === 'val' && fraga.alternativ.map((a) => {
@@ -124,19 +139,9 @@ function Svarsdel({ fraga, onSvar, sparar, laddaUpp }: { fraga: KundensFraga; on
 
       {fraga.typ === 'datum' && (
         <div className="space-y-3">
-          <input type="date" value={datum} onChange={(e) => setDatum(e.target.value)} aria-label={fraga.fraga} max={betal ? new Date().toLocaleDateString('sv-SE') : undefined} className={falt} />
-          {fraga.valjKonto && (
-            <fieldset>
-              <legend className="mb-2 text-[15px] font-semibold text-slate-900">{fraga.kop[0]?.riktning === 'in' ? 'Vilket konto kom pengarna in på?' : 'Vilket konto betalade du från?'}</legend>
-              <div className="grid grid-cols-2 gap-2">
-                {([['foretag', 'Företagskonto'], ['privat', 'Privat konto']] as const).map(([v, namn]) => (
-                  <button key={v} type="button" disabled={sparar} aria-pressed={konto === v} onClick={() => setKonto(v)}
-                    className={`rounded-xl border px-3 py-3.5 text-[16px] font-medium transition disabled:opacity-50 ${konto === v ? 'border-[#2a72b5] bg-[#ecf3fc] text-[#0a233d]' : 'border-slate-300 bg-white text-slate-900 hover:border-[#2a72b5]'}`}>{namn}</button>
-                ))}
-              </div>
-            </fieldset>
-          )}
-          {knapp(!datum || (fraga.valjKonto && !konto), () => spara({ typ: 'datum', datum, ...(fraga.valjKonto && konto ? { konto } : {}) }))}
+          <input type="date" value={datum} onChange={(e) => { setDatum(e.target.value); setOppen(null); }} aria-label={fraga.fraga} max={betal ? new Date().toLocaleDateString('sv-SE') : undefined} className={falt} />
+          {oppen !== 'ungefar' && kontoval}
+          {oppen !== 'ungefar' && knapp(!datum || (fraga.valjKonto && !konto), () => spara({ typ: 'datum', datum, ...kontosvar }))}
         </div>
       )}
 
@@ -148,7 +153,19 @@ function Svarsdel({ fraga, onSvar, sparar, laddaUpp }: { fraga: KundensFraga; on
         </div>
       )}
 
-      {betal && valknapp('Den är inte betald än', s?.typ === 'ej_betald', () => tryck('Den är inte betald än', { typ: 'ej_betald' }))}
+      {antagen && (
+        <div>
+          {valknapp('Betald, men jag vet inte när', oppen === 'ungefar', () => { setDatum(''); setOppen('ungefar'); })}
+          {oppen === 'ungefar' && (
+            <div className="mt-2 mb-4 space-y-4 rounded-xl bg-white border border-slate-200 p-4">
+              <p className="text-[16px] text-slate-800">Då bokför vi den på {antagen.vad}, <span className="font-semibold text-slate-900">{dag(antagen.datum)}</span>.</p>
+              {kontoval}
+              {knapp(fraga.valjKonto && !konto, () => { setTryckt('Betald, men jag vet inte när'); spara({ typ: 'datum', datum: antagen.datum, ungefar: true, ...kontosvar }); })}
+            </div>
+          )}
+        </div>
+      )}
+      {betal && valknapp('Den är inte betald än', s?.typ === 'ej_betald' && !oppen, () => tryck('Den är inte betald än', { typ: 'ej_betald' }))}
 
       {oppen === 'eget' && (
         <div className="space-y-3 rounded-xl bg-white border border-slate-200 p-4">
@@ -242,11 +259,13 @@ function Fraga({ fraga, onSparad, sparaSvar, laddaUpp, hamtaPdf }: { fraga: Kund
   );
 }
 
-export default function Fragevy({ fragor: hamtade, fel, onForsokIgen, ...handlingar }: Handlingar & {
+export default function Fragevy({ fragor: hamtade, fel, onForsokIgen, gast, ...handlingar }: Handlingar & {
   /** Null medan de hämtas. */
   fragor: KundensFraga[] | null;
   fel?: string;
   onForsokIgen?: () => void;
+  /** Kunden kom via länken i mejlet och är inte inloggad: inga vägar in i resten av appen. */
+  gast?: boolean;
 }) {
   // Svaren som sparats här, tills sidan laddas om
   const [svaren, setSvaren] = useState<Record<string, Svar>>({});
@@ -270,7 +289,7 @@ export default function Fragevy({ fragor: hamtade, fel, onForsokIgen, ...handlin
     <div className="min-h-dvh flex flex-col bg-slate-50">
       <header className="shrink-0" style={{ backgroundColor: BRAND.navy }}>
         <div className="max-w-5xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between">
-          <Link href="/" aria-label="Till startsidan"><Wordmark className="text-[19px]" /></Link>
+          {gast ? <Wordmark className="text-[19px]" /> : <Link href="/" aria-label="Till startsidan"><Wordmark className="text-[19px]" /></Link>}
           {fraga && <span className="text-sm font-medium text-white/80 tabular-nums">Fråga {nr + 1} av {antal}</span>}
         </div>
         {antal > 0 && (
@@ -297,12 +316,12 @@ export default function Fragevy({ fragor: hamtade, fel, onForsokIgen, ...handlin
             </div>
           </>
         ) : antal === 0 ? (
-          <Slut rubrik="Inga frågor just nu" text="Vi hör av oss när det är något vi behöver veta om dina kvitton och fakturor." />
+          <Slut gast={gast} rubrik="Inga frågor just nu" text="Vi hör av oss när det är något vi behöver veta om dina kvitton och fakturor." />
         ) : kvar ? (
-          <Slut rubrik={kvar === 1 ? 'En fråga är kvar' : `${kvar} frågor är kvar`} text="Dina svar är sparade. Du kan svara på resten nu, eller komma tillbaka när det passar."
+          <Slut gast={gast} rubrik={kvar === 1 ? 'En fråga är kvar' : `${kvar} frågor är kvar`} text="Dina svar är sparade. Du kan svara på resten nu, eller komma tillbaka när det passar."
             knapp={<button onClick={() => ga(fragor.findIndex((f) => !f.svar))} className={primar} style={{ backgroundColor: BRAND.navy }}>Fortsätt svara</button>} />
         ) : (
-          <Slut klar rubrik="Tack för dina svar" text="Vi bokför utifrån dina svar. Du behöver inte göra något mer.">
+          <Slut klar gast={gast} rubrik="Tack för dina svar" text="Vi bokför utifrån dina svar. Du behöver inte göra något mer.">
             <ul className="mt-8 text-left border-y border-slate-200 divide-y divide-slate-200">
               {fragor.map((f, i) => (
                 <li key={f.id} className="py-3 flex items-start justify-between gap-4">
@@ -318,7 +337,7 @@ export default function Fragevy({ fragor: hamtade, fel, onForsokIgen, ...handlin
   );
 }
 
-function Slut({ rubrik, text, knapp, klar, children }: { klar?: boolean; rubrik: string; text: string; knapp?: React.ReactNode; children?: React.ReactNode }) {
+function Slut({ rubrik, text, knapp, klar, gast, children }: { klar?: boolean; gast?: boolean; rubrik: string; text: string; knapp?: React.ReactNode; children?: React.ReactNode }) {
   return (
     <div className="max-w-xl mx-auto text-center py-8 sm:py-14">
       {klar && (
@@ -330,7 +349,9 @@ function Slut({ rubrik, text, knapp, klar, children }: { klar?: boolean; rubrik:
       <p className="mt-3 text-[16px] leading-relaxed text-slate-600">{text}</p>
       {knapp && <div className="mt-6">{knapp}</div>}
       {children}
-      <Link href="/" className={`inline-block mt-8 text-[15px] font-semibold ${klar ? 'rounded-xl px-7 py-3.5 text-white hover:opacity-90' : 'text-slate-600 hover:text-slate-900'}`} style={klar ? { backgroundColor: BRAND.navy } : undefined}>Till startsidan</Link>
+      {gast ? klar && <p className="mt-8 text-[15px] text-slate-600">Du kan stänga sidan nu.</p> : (
+        <Link href="/" className={`inline-block mt-8 text-[15px] font-semibold ${klar ? 'rounded-xl px-7 py-3.5 text-white hover:opacity-90' : 'text-slate-600 hover:text-slate-900'}`} style={klar ? { backgroundColor: BRAND.navy } : undefined}>Till startsidan</Link>
+      )}
     </div>
   );
 }

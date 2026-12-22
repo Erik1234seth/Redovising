@@ -50,7 +50,7 @@ export default function Forhandsvisning() {
 
   return (
     <div onClickCapture={(e) => { const a = (e.target as HTMLElement).closest('a'); if (a && a.target !== '_blank') { e.preventDefault(); e.stopPropagation(); } }}>
-      <Fragevy fragor={fragor} fel={fel} onForsokIgen={ladda} sparaSvar={sparaInget} laddaUpp={laddaInteUpp} hamtaPdf={hamtaPdf} />
+      <Fragevy fragor={fragor} fel={fel} onForsokIgen={ladda} sparaSvar={sparaInget} laddaUpp={laddaInteUpp} hamtaPdf={hamtaPdf} gast />
     </div>
   );
 }

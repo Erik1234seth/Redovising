@@ -26,6 +26,8 @@ export interface Svar {
   datum?: string;
   /** Med ett betaldatum: kontot det betalades från eller kom in på. */
   konto?: 'foretag' | 'privat';
+  /** Betald, men kunden vet inte när: datum är det vi antar (AntagenBetaldag). */
+  ungefar?: true;
   /** Underlagen kunden laddade upp. */
   filer?: string[];
 }
@@ -94,7 +96,12 @@ export interface KundensFraga {
   svar: Svar | null;
   /** Kunden väljer också konto: betaldagen, för den som inte betalar allt privat. */
   valjKonto: boolean;
+  /** Dagen vi bokför på när kunden vet att fakturan är betald men inte när. */
+  antagenBetaldag: AntagenBetaldag | null;
 }
+
+/** Förfallodagen, om den har varit. Annars dagens datum, eller fakturans datum när förfallodagen saknas. */
+export interface AntagenBetaldag { datum: string; vad: 'förfallodagen' | 'dagens datum' | 'fakturans datum' }
 
 export const DATUMFORMAT = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -104,7 +111,7 @@ export function svarText(s: Svar | null): string {
   switch (s.typ) {
     case 'vet_ej': return 'Vet inte';
     case 'ej_betald': return 'Inte betald än';
-    case 'datum': return [s.datum, s.konto && (s.konto === 'privat' ? 'privat konto' : 'företagskontot')].filter(Boolean).join(', ');
+    case 'datum': return [s.ungefar ? `Betald, vet inte när. Bokförs ${s.datum}` : s.datum, s.konto && (s.konto === 'privat' ? 'privat konto' : 'företagskontot')].filter(Boolean).join(', ');
     case 'fil': return s.filer?.length === 1 ? 'Laddade upp en fil' : `Laddade upp ${s.filer?.length ?? 0} filer`;
     default: return [s.text, s.folj, s.filer?.length ? 'laddade upp en fil' : ''].filter((x) => x?.trim()).join(' — ');
   }

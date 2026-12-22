@@ -1,7 +1,6 @@
 'use client';
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { createClient } from '@/lib/supabase';
 import type { Fragefil } from '@/lib/kundfragor/typer';
 
 /**
@@ -15,14 +14,6 @@ import type { Fragefil } from '@/lib/kundfragor/typer';
 
 /** Hämtade PDF:er, så att de inte ritas om när kunden går fram och tillbaka. */
 const cache = new Map<string, Promise<string[]>>();
-
-async function kundensPdf(id: string): Promise<string[]> {
-  const { data } = await createClient().auth.getSession();
-  const res = await fetch(`/api/fragor/fil?id=${id}`, { headers: { Authorization: `Bearer ${data.session?.access_token ?? ''}` } });
-  const json = await res.json();
-  if (!res.ok || !json.bilder?.length) throw new Error(json.error ?? 'Inga sidor');
-  return json.bilder as string[];
-}
 
 function pdfSidor(id: string, hamta: (id: string) => Promise<string[]>): Promise<string[]> {
   const finns = cache.get(id);
@@ -60,13 +51,13 @@ function useSidor(filer: Fragefil[], hamtaPdf: (id: string) => Promise<string[]>
 
 const Snurra = () => <span className="w-5 h-5 border-2 border-slate-300 border-t-transparent rounded-full animate-spin" />;
 
-export default function Underlagsvisare({ filer, underlagId, onUnderlag, hamtaPdf = kundensPdf }: {
+export default function Underlagsvisare({ filer, underlagId, onUnderlag, hamtaPdf }: {
   filer: Fragefil[];
   /** Köpet som är valt i listan: dess underlag visas. */
   underlagId: string | null;
   onUnderlag: (id: string) => void;
-  /** PDF:ens sidor som bilder. Byråns förhandsvisning hämtar dem utan kundens inloggning. */
-  hamtaPdf?: (id: string) => Promise<string[]>;
+  /** PDF:ens sidor som bilder. */
+  hamtaPdf: (id: string) => Promise<string[]>;
 }) {
   const [sidor, trasig] = useSidor(filer, hamtaPdf);
   const [vald, setVald] = useState<string | null>(null);
