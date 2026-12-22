@@ -6,7 +6,7 @@ import {
 import { arRegel, kontonamn, slaUppKonto } from '@regelverk/las';
 import { svenskDag } from '@/lib/dagskassa';
 import { LEVERANTORSSTOD, type Konteringssvar, type Loggsteg, type Status } from './omgang/anrop';
-import { tolkaBetalsatt, type Betalsatt } from './betalsatt';
+import { betalsattFor, betalvag, medBetalvag, tolkaBetalsatt, type Betalsatt } from './betalsatt';
 import { momsI, momsText, rensaMomsdelar, slaIhopDelar, tolkaOmvand, type Momsdel } from './momsdelar';
 import { arUtlandsk, iKronor, raknaOmTillKronor, type Kronor } from './kronor';
 import { idag, kandaBetaldagar, kontantfaktura, underlagetsBetaldatum, type Betalningslage } from './kontantfaktura';
@@ -63,7 +63,7 @@ export interface Kontering {
   momsdelar: Momsdel[] | null;
   /** Omvänd moms: momssatsen är då den som köparen räknar ut. */
   omvand: Omvand | null;
-  /** Betalkontot när affären betalats en annan väg än kunden brukar. */
+  /** Betalkontot när det varken är företagskontot eller privat: kontant, förskott … Privat står i `uppgifter.betalt_via` (./betalsatt). */
   motkonto: string | null;
   motivering: string;
   /** Besluten ett för ett: uppgiften, beslutet, kontot och reglerna. */
@@ -183,7 +183,8 @@ function delaMoms(delar: Momsdel[]): Momsdel[] {
 
 /**
  * AI:ns svar prövat mot kontoplanen och underlagets siffror. Grön blir den när
- * statusen är Godkänd och allt stämmer. Transaktionen ska vara i kronor.
+ * statusen är Godkänd och allt stämmer. Transaktionen ska vara i kronor och ha
+ * AI:ns betalväg i uppgifterna (medBetalvag).
  */
 export function prova(t: Transaktion, betalsatt: Betalsatt, s: Konteringssvar): Kontering {
   const flaggor: Flagga[] = [];
@@ -235,10 +236,10 @@ export function prova(t: Transaktion, betalsatt: Betalsatt, s: Konteringssvar): 
     }
   }
 
-  // Betalkontot sparas bara när det skiljer sig från kundens vanliga
-  const vanligt = arKortkop(t) ? KREDITKORT : betalkonto(betalsatt, t.riktning);
+  // Företagskontot och privat följer av betalvägen; bara ett annat betalkonto sparas för sig
+  const vanligt = arKortkop(t) ? KREDITKORT : betalkonto(betalsattFor(t, betalsatt), t.riktning);
   const angivet = String(s.betalkonto ?? '').trim();
-  const motkonto = angivet && angivet in BETALKONTON && angivet !== vanligt ? angivet : null;
+  const motkonto = angivet in BETALKONTON && angivet !== vanligt && !betalvag(angivet) ? angivet : null;
   if (!motkonto && !vanligt) flagga('betalsatt', 'Kunden betalar via både företags- och privatkonto — välj betalkonto.');
   if (delar.some((d) => d.konto === (motkonto ?? vanligt))) flagga('samma-konto', `${motkonto ?? vanligt} är också betalkontot.`, 'stopp');
 
@@ -280,6 +281,7 @@ export function prova(t: Transaktion, betalsatt: Betalsatt, s: Konteringssvar): 
 export async function provaSvaret(
   supabase: SupabaseClient, t: Transaktion, betalsatt: Betalsatt, s: Konteringssvar, { spara = false } = {},
 ): Promise<{ t: Transaktion; k: Kontering }> {
+  t = { ...t, uppgifter: medBetalvag(t.uppgifter, betalsatt, betalvag(String(s.betalkonto ?? '').trim())) };
   t = await raknaOmTillKronor(supabase, t, { spara });
   const iKr = iKronor(t);
   const kurs = iKr.valuta === 'SEK' && t.valuta !== 'SEK' && t.kronor ? t.kronor.kurs : 1;
@@ -332,7 +334,7 @@ export async function valjKonto(
   if (!betalsatt) throw new Error('Välj först om kunden betalar via företagskonto eller privatkonto');
   if (motkonto && !(motkonto in BETALKONTON)) throw new Error(`${motkonto} är inget betalkonto`);
   if (![0, 6, 12, 25].includes(momssats)) throw new Error('Momssatsen måste vara 0, 6, 12 eller 25');
-  if (!motkonto && !arKortkop(t) && !betalkonto(betalsatt, t.riktning)) throw new Error('Kunden betalar från båda hållen — välj betalkonto');
+  if (!motkonto && !arKortkop(t) && !betalkonto(betalsattFor(t, betalsatt), t.riktning)) throw new Error('Kunden betalar från båda hållen — välj betalkonto');
   const metod = profil?.redovisningsmetod ?? null;
   const dubblett = !!(t.dublett_av || t.dublett_orsak);
 
@@ -384,7 +386,7 @@ export function verifikationsrader(
   // Verifikationen är alltid i kronor — ett belopp i euro bokfört som kronor är värre än inget
   t = iKronor(t);
   if (arUtlandsk(t)) throw new Error(`Beloppet är i ${t.valuta} och har inte räknats om till kronor — kör om underlaget`);
-  const motkonto = motkontoOverride ?? (arKortkop(t) ? KREDITKORT : betalkonto(betalsatt, t.riktning));
+  const motkonto = motkontoOverride ?? (arKortkop(t) ? KREDITKORT : betalkonto(betalsattFor(t, betalsatt), t.riktning));
   if (!motkonto) throw new Error('Betalkonto saknas');
   const delar: Momsdel[] = rensaMomsdelar(momsdelar) ?? [{ konto, momssats, belopp: Number(t.belopp), moms: null }];
   for (const k of new Set([konto, ...delar.map((d) => d.konto ?? konto)])) {
@@ -472,6 +474,7 @@ export function planeradeVerifikationer(
   omvand?: Omvand | null,
   betalning?: Betalningslage,
 ): PlaneradVerifikation[] {
+  betalsatt = betalsattFor(t, betalsatt);
   // Importmoms ur en tullräkning: inget betalas, så det finns ingen faktura att vänta på
   if (konto in IMPORTMOMS) return [{ datum: t.datum ?? '', betalning: false, rader: verifikationsrader(t, konto, momssats, betalsatt, motkontoOverride, momsdelar, omvand) }];
   const kontant = kontantfaktura(t, metod, motkontoOverride);

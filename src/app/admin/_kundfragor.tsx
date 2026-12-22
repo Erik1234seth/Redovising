@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { svarText, type Fragefil, type Fragetyp, type Kop, type Kundfraga } from '@/lib/kundfragor/typer';
+import { Forhandsvisning } from './_forhandsvisning';
 
 /**
  * Frågorna till kunden, överst i Granska (/api/admin/kundfragor). AI:n skriver
@@ -131,6 +132,8 @@ export function Kundfragor({ userId, uppdaterad, onAndrad }: { userId: string; /
   const [arbetar, setArbetar] = useState('');
   const [fel, setFel] = useState('');
   const [skickat, setSkickat] = useState('');
+  const [visar, setVisar] = useState(false);
+  const stang = useCallback(() => setVisar(false), []);
 
   const ladda = useCallback(async () => {
     try { setData(await anrop('GET', undefined, `?userId=${encodeURIComponent(userId)}`)); }
@@ -186,6 +189,7 @@ export function Kundfragor({ userId, uppdaterad, onAndrad }: { userId: string; /
         <span className="text-xs text-slate-500 mr-auto">
           {forslag.length ? `${forslag.length} att skicka` : skickade.length ? 'Väntar på svar' : ''}
         </span>
+        {forslag.length + skickade.length > 0 && <button type="button" onClick={() => setVisar(true)} disabled={!!andrar} className={lugn}>Visa som kunden</button>}
         {forslag.length > 0 && (
           <button onClick={skicka} disabled={!!arbetar || !!andrar}
             className="bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium px-4 py-1.5 rounded-lg disabled:opacity-40">
@@ -193,6 +197,7 @@ export function Kundfragor({ userId, uppdaterad, onAndrad }: { userId: string; /
           </button>
         )}
       </div>
+      {visar && <Forhandsvisning userId={userId} onStang={stang} />}
       {skickat && <p className="text-xs text-emerald-700">{skickat}</p>}
       {(fel || data.utskick?.fel) && <p className="text-xs text-orange-700">{fel || data.utskick?.fel}</p>}
 
@@ -205,6 +210,7 @@ export function Kundfragor({ userId, uppdaterad, onAndrad }: { userId: string; /
                   <div className="min-w-0 flex-1 space-y-1.5">
                     <Kopen f={f} data={data} />
                     <p className="text-sm font-medium text-slate-900">{f.fraga}</p>
+                    {f.forklaring && <p className="text-sm text-slate-600">{f.forklaring}</p>}
                     {f.alternativ.length > 0 ? (
                       <p className="flex flex-wrap gap-1">
                         {f.alternativ.map((a) => <span key={a.text} title={a.folj ? `Följdfråga: ${a.folj}` : undefined} className="text-xs bg-white border border-slate-200 rounded-md px-2 py-0.5 text-slate-700">{a.text}{a.folj ? ' …' : ''}</span>)}

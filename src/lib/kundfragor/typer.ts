@@ -24,6 +24,8 @@ export interface Svar {
   folj?: string;
   /** YYYY-MM-DD */
   datum?: string;
+  /** Med ett betaldatum: kontot det betalades från eller kom in på. */
+  konto?: 'foretag' | 'privat';
   /** Underlagen kunden laddade upp. */
   filer?: string[];
 }
@@ -90,6 +92,8 @@ export interface KundensFraga {
   kop: Kop[];
   filer: Fragefil[];
   svar: Svar | null;
+  /** Kunden väljer också konto: betaldagen, för den som inte betalar allt privat. */
+  valjKonto: boolean;
 }
 
 export const DATUMFORMAT = /^\d{4}-\d{2}-\d{2}$/;
@@ -100,7 +104,7 @@ export function svarText(s: Svar | null): string {
   switch (s.typ) {
     case 'vet_ej': return 'Vet inte';
     case 'ej_betald': return 'Inte betald än';
-    case 'datum': return s.datum ?? '';
+    case 'datum': return [s.datum, s.konto && (s.konto === 'privat' ? 'privat konto' : 'företagskontot')].filter(Boolean).join(', ');
     case 'fil': return s.filer?.length === 1 ? 'Laddade upp en fil' : `Laddade upp ${s.filer?.length ?? 0} filer`;
     default: return [s.text, s.folj, s.filer?.length ? 'laddade upp en fil' : ''].filter((x) => x?.trim()).join(' — ');
   }

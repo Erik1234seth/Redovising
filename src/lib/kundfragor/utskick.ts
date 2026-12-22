@@ -3,6 +3,8 @@ import { sendViaGmail } from '@/lib/emails/send-via-gmail';
 import { SIGNATURE_HTML } from '@/lib/emails/signature';
 import { svenskDag } from '@/lib/dagskassa';
 import { rensaInaktuella, utskicksrad } from './skriv';
+import { kundensFragor } from './svar';
+import type { KundensFraga } from './typer';
 
 /**
  * Mejlen om frågorna: ett när byrån trycker Skicka i Flöde, och påminnelser
@@ -62,6 +64,13 @@ async function mottagare(supabase: SupabaseClient, userId: string) {
   const email = data?.email?.trim();
   if (!email) throw new Error('Kunden saknar mejladress.');
   return { email: email as string, fornamn: (data?.full_name as string | null)?.trim().split(/\s+/)[0] || null };
+}
+
+/** Mejlet och sidan precis som kunden får dem när byrån trycker Skicka. Inget skickas. */
+export async function forhandsvisa(supabase: SupabaseClient, userId: string): Promise<{ mejl: { till: string; subject: string; html: string }; fragor: KundensFraga[] }> {
+  const { email, fornamn } = await mottagare(supabase, userId);
+  const fragor = await kundensFragor(supabase, userId, { forslag: true });
+  return { mejl: { till: email, ...fragemejl(fornamn, fragor.filter((f) => !f.svar).length, false) }, fragor };
 }
 
 /** Skickar kundens förslag: de blir synliga på sidan och kunden får mejlet. */

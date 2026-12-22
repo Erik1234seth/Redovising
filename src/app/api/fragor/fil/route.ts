@@ -2,9 +2,9 @@ import { NextRequest, NextResponse, after } from 'next/server';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { userFromRequest } from '@/lib/auth-user';
 import { createServerClient } from '@/lib/supabase-server';
-import { gorOmFil } from '@/lib/agent/filer';
 import { UNDERLAG_BUCKET } from '@/lib/inmail/save-attachments';
 import { sorteringVidUppladdning } from '@/lib/underlag/sortering';
+import { pdfBilder } from '@/lib/kundfragor/pdfbilder';
 import type { Alternativ } from '@/lib/kundfragor/typer';
 import { komprimeraUnderlagen } from '@/lib/underlag/komprimera';
 
@@ -20,9 +20,6 @@ import { komprimeraUnderlagen } from '@/lib/underlag/komprimera';
 export const maxDuration = 60;
 
 const MAX_SIZE = 50 * 1024 * 1024;
-const MAX_SIDOR = 5;
-/** Vercel släpper igenom 4,5 MB per svar. */
-const MAX_SVAR = 4_000_000;
 const TILLATNA = /\.(pdf|jpe?g|png|webp|heic|heif)$/i;
 
 export async function GET(request: NextRequest) {
@@ -30,20 +27,10 @@ export async function GET(request: NextRequest) {
   if (!user) return NextResponse.json({ error: 'Inte inloggad' }, { status: 401 });
   const id = request.nextUrl.searchParams.get('id') ?? '';
   const supabase = createServerClient();
-  const { data: f } = await supabase.from('bokforing_underlag').select('file_name, file_path, original_path, mime_type').eq('id', id).eq('user_id', user.id).maybeSingle();
-  if (!f) return NextResponse.json({ error: 'Filen finns inte' }, { status: 404 });
   try {
-    const { data: blob, error } = await supabase.storage.from(UNDERLAG_BUCKET).download(f.original_path || f.file_path);
-    if (error || !blob) throw new Error(error?.message ?? 'filen gick inte att hämta');
-    const { bilder } = await gorOmFil(Buffer.from(await blob.arrayBuffer()), f.file_name, f.mime_type ?? '');
-    const ut: string[] = [];
-    let storlek = 0;
-    for (const b of bilder.slice(0, MAX_SIDOR)) {
-      storlek += b.length;
-      if (storlek > MAX_SVAR) break;
-      ut.push(b);
-    }
-    return NextResponse.json({ bilder: ut, fler: bilder.length > ut.length }, { headers: { 'Cache-Control': 'private, max-age=3600' } });
+    const bilder = await pdfBilder(supabase, user.id, id);
+    if (!bilder) return NextResponse.json({ error: 'Filen finns inte' }, { status: 404 });
+    return NextResponse.json({ bilder }, { headers: { 'Cache-Control': 'private, max-age=3600' } });
   } catch (err) {
     console.error('[fragor/fil]', id, err instanceof Error ? err.message : err);
     return NextResponse.json({ error: 'Filen gick inte att visa här' }, { status: 422 });

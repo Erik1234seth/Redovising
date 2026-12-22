@@ -8,7 +8,7 @@ import { sokverktyg } from '../leverantorsdatabas';
  * frågorna till kunden.
  *
  * Instruktionen, reglerna och kontoplanen ligger i mappen regelverk/. Här finns
- * bara formatet på svaret. AI:n väljer konto, belopp och momssats; betalkonto,
+ * bara formatet på svaret. AI:n väljer konto, belopp, momssats och betalkonto;
  * momskonton och omvänd moms bokför koden (../kontera).
  *
  * Ordningen i anropet: instruktionen med regler och kontoplan först (lika för
@@ -63,7 +63,7 @@ export const KONTERING = objekt({
   },
   betalkonto: {
     type: 'string', enum: ['', ...Object.keys(BETALKONTON)],
-    description: 'Kontot affären betalas eller avräknas mot, bara när det syns att betalningen gått en annan väg än kunden brukar. Tom sträng annars, också när affären inte är betald än',
+    description: 'Kontot affären betalas från eller pengarna kommer in på. Skrivs alltid, också ett antagande. En obetald faktura får kontot den troligen betalas från, aldrig 1500 eller 2440 för att den är obetald. Tom sträng bara när inget betalas, t.ex. importmoms',
   },
   kopt_som: {
     type: 'string', enum: ['inte', 'eu-vara', 'eu-tjanst', 'utanfor-eu-tjanst', 'sverige-tjanst', 'sverige-vara'],

@@ -148,6 +148,8 @@ function kanVaraSida(f: Forberedd): boolean {
   return f.typ === 'bild' || (f.typ === 'dokument' && (f.sidor ?? 99) <= 2 && f.bytes.length < 5 * 1024 * 1024);
 }
 
+const BETALAR: Record<Betalsatt, string> = { foretagskonto: 'företagskonto', privatkonto: 'privatkonto', bada: 'både företagskonto och privatkonto' };
+
 /** Kunddelen av anropet: lika för alla delar i omgången. */
 async function kunddel(
   supabase: SupabaseClient, userId: string, kund: Kund | null, betalsatt: Betalsatt,
@@ -161,7 +163,7 @@ async function kunddel(
   ]);
   const kontext = kontextFor(instruktioner, { id: '', underlag_id: null, user_id: userId });
   const text = [
-    `KUNDEN:\n${byggKundkontext(kund)}\nBetalar via: ${betalsatt === 'privatkonto' ? 'privatkonto' : 'företagskonto'}`,
+    `KUNDEN:\n${byggKundkontext(kund)}\nBetalar via: ${BETALAR[betalsatt]}\nBankrader: ${arslista.bank ? `från ${arslista.bank.fran} till ${arslista.bank.till}` : 'finns inte'}`,
     kontext,
     bokfort,
     verifikationer.text,

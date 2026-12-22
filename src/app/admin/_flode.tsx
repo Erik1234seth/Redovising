@@ -1683,6 +1683,7 @@ function TxDetaljer({ post: p, onAngra, onGodkann, sparar }: { post: Post; onAng
               <span className="font-medium text-slate-800">{k.konto} {k.kontonamn}</span>
               <span className="text-slate-500">{momsText(k.momssats, k.momsdelar, k.omvand)}</span>
               {k.motkonto && <span className="text-xs rounded-full bg-violet-50 text-violet-700 px-2 py-0.5">{motkontoText(k.motkonto)} ({k.motkonto})</span>}
+              {!k.motkonto && !!t.uppgifter?.betalt_via && <span className="text-xs rounded-full bg-violet-50 text-violet-700 px-2 py-0.5">{t.uppgifter.betalt_via === 'privat' ? (t.riktning === 'in' ? 'Till privat konto' : 'Betalt privat') : 'Företagskontot'}</span>}
             </div>
           )}
           {t.verifikation ? (

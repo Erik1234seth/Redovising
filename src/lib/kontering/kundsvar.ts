@@ -175,7 +175,7 @@ export async function bokforKundsvar(supabase: SupabaseClient, userId: string, s
 
       const nu = new Date().toISOString();
       const datum = /^\d{4}-\d{2}-\d{2}$/.test(ai.datum) ? ai.datum : rad.datum;
-      const { k } = await provaSvaret(supabase, { ...rad, datum }, betalsatt, ai.kontering, { spara: true });
+      const { t, k } = await provaSvaret(supabase, { ...rad, datum }, betalsatt, ai.kontering, { spara: true });
       const saknas = (ai.saknas ?? []).filter((s) => s.vad?.trim());
       if (saknas.length || k.status === 'Komplettering') {
         k.flaggor.push({ typ: 'saknas', allvar: 'granskning', text: saknas.length ? `Saknas: ${saknas.map((s) => s.vad).join(', ')}` : 'Kundens svar räckte inte.' });
@@ -193,7 +193,7 @@ export async function bokforKundsvar(supabase: SupabaseClient, userId: string, s
       const tillrackligt: Vantande = {
         ...rad.tillrackligt, status: saknas.length ? 'saknar' : 'tillrackligt', saknas, provad_at: nu, omkorningar: (rad.tillrackligt.omkorningar ?? 0) + 1,
       };
-      const { error: tFel } = await supabase.from('transaktioner').update({ tillrackligt, datum, konterad_at: nu }).eq('id', rad.id);
+      const { error: tFel } = await supabase.from('transaktioner').update({ tillrackligt, datum, uppgifter: t.uppgifter, konterad_at: nu }).eq('id', rad.id);
       if (tFel) throw new Error(tFel.message);
 
       utfall.provade++;
@@ -250,7 +250,7 @@ async function visaIFlode(supabase: SupabaseClient, userId: string, andrade: Map
       }
       const { flaggor, omdome, status, konto, motkonto, momssats, momsdelar, omvand, motivering, logg, regler } = k;
       const nytt: Partial<ResultatTransaktion> = {
-        datum: t.datum, kronor: t.kronor, saknas: t.tillrackligt.saknas, preliminara: [], fel: null, verifikation, faktura,
+        datum: t.datum, uppgifter: t.uppgifter ?? {}, kronor: t.kronor, saknas: t.tillrackligt.saknas, preliminara: [], fel: null, verifikation, faktura,
         omkord: { at: nu, antal: t.tillrackligt.omkorningar ?? 1, lost: omdome === 'gron' },
         kontering: { status, konto, kontonamn: konto ? kontonamn(konto) : '', motkonto, momssats, momsdelar, omvand, motivering, logg, regler, flaggor, omdome },
       };

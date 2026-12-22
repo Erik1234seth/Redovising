@@ -52,7 +52,7 @@ export interface ResultatTransaktion {
   antaganden: string;
   kontering: (Pick<Kontering, 'konto' | 'momssats' | 'momsdelar' | 'omvand' | 'motivering' | 'regler' | 'flaggor' | 'omdome'> & {
     kontonamn: string;
-    /** Betalkontot när just den här betalningen gått en annan väg än kunden brukar. */
+    /** Betalkontot när det varken är företagskontot eller privat (../kontera). */
     motkonto?: string | null;
     /** Saknas i körningar från före 2026-12-21. */
     status?: Kontering['status'];
@@ -111,7 +111,7 @@ export interface Resultat {
   /** Frågorna till kunden. `kop` pekar ut affärerna: "F3.1". Sparas som förslag när körningen skrivs (./skriv). */
   kundfragor?: (NyFraga & { kop: string[] })[];
   /** Frågorna om när en faktura betalades, en per faktura. */
-  betalfragor?: { kop: string; fraga: string }[];
+  betalfragor?: { kop: string; fraga: string; forklaring?: string | null }[];
   /** Det som inte stämde med svaret som helhet. */
   kontroller: string[];
   hoppade: Hoppad[];
@@ -255,6 +255,8 @@ async function provaTransaktion(
 
     return {
       ...bas,
+      // Med betalvägen när den skiljer sig från kundens vanliga
+      uppgifter: t.uppgifter ?? {},
       kronor: t.kronor,
       kontering: {
         status: k.status,
@@ -369,8 +371,8 @@ export async function provaSvar(
   const obetalda = new Set(affarer);
   const betalfragor = (svar.kundfragor ?? []).filter((f) => f.typ === 'betaldatum').flatMap((f) => {
     const [kop, ...fler] = kopen(f);
-    const fraga = rensaFraga(f)?.fraga;
-    return kop && !fler.length && fraga && obetalda.delete(kop) ? [{ kop, fraga }] : [];
+    const fraga = rensaFraga(f);
+    return kop && !fler.length && fraga && obetalda.delete(kop) ? [{ kop, fraga: fraga.fraga, forklaring: fraga.forklaring }] : [];
   });
   const kundfragor = (svar.kundfragor ?? []).filter((f) => f.typ !== 'betaldatum').flatMap((f) => {
     const kop = kopen(f).filter((k) => kvar.delete(k));

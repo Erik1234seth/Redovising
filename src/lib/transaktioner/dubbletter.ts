@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { betaltFranBanken } from '../kontering/betalvag';
 import { DAGAR_FORE_FAKTURADATUM, MANADER_EFTER_FORFALLO } from '../betalningar/matcha';
 
 /**
@@ -25,6 +26,9 @@ import { DAGAR_FORE_FAKTURADATUM, MANADER_EFTER_FORFALLO } from '../betalningar/
  * beloppet eller i en annan valuta — pekar den på fakturans transaktion. Den
  * bokförs då aldrig för sig, eftersom fakturan redan är bokförd med sin
  * betalning. Kör därför betalningsmatchningen först.
+ *
+ * Antogs en matchad affär vara betald privat stämde det inte: banken visar
+ * betalningen, och affären bokförs om mot kundens vanliga konto.
  *
  * Allt räknas om varje gång, så en rad som raderats eller lästs om tappar sin
  * flagga.
@@ -210,5 +214,8 @@ export async function markeraDubbletter(supabase: SupabaseClient, userId: string
     if (error) throw new Error(`Kunde inte flagga dubbletter: ${error.message}`);
     andrade++;
   }
+
+  const iBanken = new Set([...onskat.values()].map((o) => o.dublett_av));
+  await betaltFranBanken(supabase, userId, underlag.filter((u) => iBanken.has(u.id) && u.uppgifter?.betalt_via));
   return andrade;
 }

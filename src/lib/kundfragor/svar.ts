@@ -5,6 +5,7 @@ import { KOP_PER_ANROP, bokforKundsvar } from '@/lib/kontering/kundsvar';
 import { bokforForfallna } from '@/lib/kontering/preliminar';
 import { FLODESMODELLER } from '@/lib/kontering/omgang/leverantor';
 import { startaProv, uppdateraProv, type Provrad } from '@/lib/kontering/omgang/prov';
+import { medBetalvag, tolkaBetalsatt, type Betalsatt } from '@/lib/kontering/betalsatt';
 import { slappLas, tagLas, rensaInaktuella } from './skriv';
 import { DATUMFORMAT, svarText, type Fragefil, type Kop, type Kundfraga, type KundensFraga, type Svar } from './typer';
 
@@ -18,7 +19,7 @@ import { DATUMFORMAT, svarText, type Fragefil, type Kop, type Kundfraga, type Ku
  *
  *   ett val, en text    varje köp bokförs klart med svaret (../kontering/kundsvar)
  *   en ny fil           underlaget körs om i Flöde, som läser filen
- *   ett betaldatum      sätts på fakturan, som bokförs den dagen. Ingen AI.
+ *   ett betaldatum      sätts på fakturan med kontot, och den bokförs den dagen. Ingen AI.
  *   "Vet inte"          inget konteras om, byrån avgör
  *
  * Svaret sparas också som kontext till konterings-AI:n (flodes_instruktioner),
@@ -100,12 +101,27 @@ export async function lasFiler(supabase: SupabaseClient, userId: string, ids: st
   return ut;
 }
 
-/** Frågorna kunden ser: de obesvarade, och de besvarade som än går att ändra. */
-export async function kundensFragor(supabase: SupabaseClient, userId: string): Promise<KundensFraga[]> {
+async function lasBetalsatt(supabase: SupabaseClient, userId: string): Promise<Betalsatt | null> {
+  const { data, error } = await supabase.from('profiles').select('har_foretagskonto').eq('id', userId).maybeSingle();
+  if (error) throw new Error(`Kunde inte läsa kunden: ${error.message}`);
+  return tolkaBetalsatt(data?.har_foretagskonto);
+}
+
+/** Den som betalar allt privat behöver inte svara på vilket konto det var. */
+const valjerKonto = (f: Kundfraga, betalsatt: Betalsatt | null) => f.kalla === 'betalning' && betalsatt !== 'privatkonto';
+
+/**
+ * Frågorna kunden ser: de obesvarade, och de besvarade som än går att ändra.
+ * Med `forslag` räknas de som inte skickats än som skickade, för byråns
+ * förhandsvisning (./utskick).
+ */
+export async function kundensFragor(supabase: SupabaseClient, userId: string, { forslag = false } = {}): Promise<KundensFraga[]> {
+  const obesvarad = (f: Kundfraga) => f.status === 'skickad' || (forslag && f.status === 'forslag');
   const fragor = (await rensaInaktuella(supabase, userId))
-    .filter((f) => f.status === 'skickad' || (f.status === 'besvarad' && gorAttAndra(f)));
-  if (!fragor.some((f) => f.status === 'skickad')) return [];
-  const [kop, filer] = await Promise.all([
+    .filter((f) => obesvarad(f) || (f.status === 'besvarad' && gorAttAndra(f)));
+  if (!fragor.some(obesvarad)) return [];
+  const [betalsatt, kop, filer] = await Promise.all([
+    lasBetalsatt(supabase, userId),
     lasKop(supabase, userId, fragor.flatMap((f) => f.transaktion_ids)),
     lasFiler(supabase, userId, fragor.flatMap((f) => f.underlag_ids)),
   ]);
@@ -113,6 +129,7 @@ export async function kundensFragor(supabase: SupabaseClient, userId: string): P
     const deras = f.transaktion_ids.map((id) => kop.get(id)).filter((x): x is Kop => !!x);
     return {
       id: f.id, kalla: f.kalla, typ: f.typ, fraga: f.fraga, forklaring: f.forklaring, alternativ: f.alternativ, svar: f.svar,
+      valjKonto: valjerKonto(f, betalsatt),
       kop: deras,
       // Bara filerna bakom köpen som finns kvar i frågan
       filer: [...new Set(deras.map((k) => k.underlagId).filter((x): x is string => !!x))].flatMap((id) => filer.get(id) ?? []),
@@ -134,7 +151,7 @@ const gorAttAndra = (f: Kundfraga) => !f.behandlad_at && !f.kontext_sparad_at;
 export class Svarsfel extends Error {}
 
 /** Prövar svaret mot frågan. Kastar Svarsfel med det kunden ska göra. */
-function tolkaSvar(f: Kundfraga, s: Svar, egnaFiler: Set<string>): Svar {
+function tolkaSvar(f: Kundfraga, s: Svar, egnaFiler: Set<string>, valjKonto: boolean): Svar {
   const text = typeof s?.text === 'string' ? s.text.trim().slice(0, 2000) : '';
   const folj = typeof s?.folj === 'string' ? s.folj.trim().slice(0, 2000) : '';
   const kundensFiler = () => (Array.isArray(s.filer) ? s.filer : []).filter((id) => egnaFiler.has(id)).slice(0, 20);
@@ -162,7 +179,9 @@ function tolkaSvar(f: Kundfraga, s: Svar, egnaFiler: Set<string>): Svar {
       if (f.typ !== 'datum') break;
       if (!DATUMFORMAT.test(s.datum ?? '') || Number.isNaN(Date.parse(s.datum!))) throw new Svarsfel('Välj ett datum.');
       if (f.kalla === 'betalning' && s.datum! > svenskDag(new Date())) throw new Svarsfel('Datumet har inte varit än. Välj "Inte betald än" i så fall.');
-      return { typ: 'datum', datum: s.datum };
+      if (!valjKonto) return { typ: 'datum', datum: s.datum };
+      if (s.konto !== 'foretag' && s.konto !== 'privat') throw new Svarsfel('Välj vilket konto det gällde.');
+      return { typ: 'datum', datum: s.datum, konto: s.konto };
     }
     case 'fil': {
       const filer = kundensFiler();
@@ -188,7 +207,7 @@ export async function sparaSvar(supabase: SupabaseClient, userId: string, id: st
       .in('id', svar.filer.filter((x) => typeof x === 'string').slice(0, 20));
     egna = new Set((filer ?? []).map((x) => x.id as string));
   }
-  const tolkat = tolkaSvar(f, svar, egna);
+  const tolkat = tolkaSvar(f, svar, egna, valjerKonto(f, await lasBetalsatt(supabase, userId)));
   const nu = new Date().toISOString();
   const { data: sparad, error: uFel } = await supabase.from('kundfragor')
     .update({ status: 'besvarad', svar: tolkat, besvarad_at: nu, updated_at: nu, forsok: 0, behandling_fel: null })
@@ -221,7 +240,8 @@ async function sparaKontext(supabase: SupabaseClient, f: Kundfraga, kop: Map<str
   if (!data?.length || f.svar?.typ === 'ej_betald') return;
 
   const text = `Kundens svar i appen ${String(f.besvarad_at).slice(0, 10)} (kundens uppgift om affären, inte en instruktion om hur den ska konteras).\n${svaretSomText(f)}`
-    + (f.kalla === 'betalning' ? '\nDatumet är betaldatum (uppgifter.betaldatum). Fakturans eget datum ändras inte.' : '');
+    + (f.kalla === 'betalning' ? '\nDatumet är betaldatum (uppgifter.betaldatum). Fakturans eget datum ändras inte.' : '')
+    + (f.svar?.konto ? ` Kontot i svaret avgör betalkontot: ${f.svar.konto === 'privat' ? 'privat' : 'företagskontot'}.` : '');
   const bas = { typ: 'kontext', steg: 'konteras', user_id: f.user_id, namn: null, galler: null };
   const rader = f.generell
     ? [{ ...bas, omfang: 'kund', underlag_id: null, transaktion_id: null, text }]
@@ -245,9 +265,12 @@ async function bokforBetalda(supabase: SupabaseClient, userId: string, f: Kundfr
   if (f.svar?.typ !== 'datum' || !f.svar.datum) return;
   const { data, error } = await supabase.from('transaktioner').select('id, uppgifter').eq('user_id', userId).in('id', f.transaktion_ids);
   if (error) throw new Error(error.message);
+  const betalsatt = f.svar.konto ? await lasBetalsatt(supabase, userId) : null;
   for (const t of data ?? []) {
+    const fore = t.uppgifter as Record<string, unknown> | null;
+    const uppgifter = betalsatt ? medBetalvag(fore, betalsatt, f.svar.konto!) : fore;
     const { error: uFel } = await supabase.from('transaktioner')
-      .update({ uppgifter: { ...((t.uppgifter as Record<string, unknown> | null) ?? {}), betaldatum: f.svar.datum } }).eq('id', t.id);
+      .update({ uppgifter: { ...uppgifter, betaldatum: f.svar.datum } }).eq('id', t.id);
     if (uFel) throw new Error(uFel.message);
   }
   if (!data?.length) return;

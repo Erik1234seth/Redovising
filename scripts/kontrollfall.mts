@@ -9,6 +9,7 @@
 import { tabell } from '../regelverk/las';
 import { MODELL, SCHEMA, instruktion, type Svar } from '../src/lib/kontering/omgang/anrop';
 import { korSokverktyg, sokverktyg } from '../src/lib/kontering/leverantorsdatabas';
+import { betalvag, medBetalvag } from '../src/lib/kontering/betalsatt';
 import { planeradeVerifikationer, prova, type Transaktion } from '../src/lib/kontering/kontera';
 
 const SAMTIDIGA = 24;
@@ -83,13 +84,14 @@ async function kor([id, , underlag, beslut, utfall, debet, kredit]: string[]) {
         dublettkoll: null, tillrackligt: null, kalla: 'ai', uppgifter: Object.fromEntries(Object.entries(s.uppgifter).filter(([, v]) => v !== null)),
       } as Transaktion;
       if (!t.belopp) continue; // ärendet anger inget belopp, så det finns inga rader att jämföra
+      t.uppgifter = medBetalvag(t.uppgifter, 'foretagskonto', betalvag(s.kontering.betalkonto));
       const k = prova(t, 'foretagskonto', s.kontering);
       flaggor.push(...k.flaggor.filter((f) => !['granskning', 'utanfor', 'datum'].includes(f.typ)).map((f) => f.text));
       if (!k.konto) continue;
       try {
         // Faktureringsmetoden bokför fakturan mot skuld eller fordran. Obetalda fakturor väntar med kontantmetoden.
         const faktureras = /faktureringsmetod/i.test(underlag);
-        if (faktureras) t.uppgifter = { dokumenttyp: 'faktura', fakturadatum: t.datum };
+        if (faktureras) t.uppgifter = { dokumenttyp: 'faktura', fakturadatum: t.datum, betalt_via: t.uppgifter?.betalt_via };
         const [plan] = planeradeVerifikationer(t, k.konto, k.momssats ?? 0, 'foretagskonto', faktureras ? 'faktureringsmetoden' : null, k.motkonto ?? undefined, k.momsdelar, k.omvand);
         if (!/obetald/i.test(underlag) || faktureras) for (const r of plan.rader) lagg(rader, r.konto, r.belopp);
       } catch (err) { flaggor.push(String(err)); }

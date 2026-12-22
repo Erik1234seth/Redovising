@@ -7,7 +7,8 @@ import type { Svarsstatus } from './openai';
 import { skrivResultat, godkannTransaktion, lasInBokforda } from './skriv';
 import { provaSvar, type Resultat } from './svar';
 import { AVRUNDNING, arKortkop, betalkonto, valjKonto } from '../kontera';
-import { tolkaBetalsatt } from '../betalsatt';
+import { betalsattFor, betalvag, medBetalvag, tolkaBetalsatt } from '../betalsatt';
+import { kandaBetaldagar, kontantfaktura } from '../kontantfaktura';
 import { raknaOmTillKronor } from '../kronor';
 import { angivenOmvand, momsI, redigerbaraRader, slaIhopDelar, utanMomsbelopp, type Momsdel, type Omvand } from '../momsdelar';
 import { KREDITKORT, omvandFor, utanMoms } from '@regelverk/konton';
@@ -410,12 +411,19 @@ export async function redigeraProv(
   if (!huvud) throw new Error('Kontona tar ut varandra — det finns inget att bokföra');
 
   const uppgifter = (rad.uppgifter ?? {}) as Record<string, unknown>;
-  const { data: profil } = await supabase.from('profiles').select('har_foretagskonto').eq('id', userId).maybeSingle();
+  const { data: profil } = await supabase.from('profiles').select('har_foretagskonto, redovisningsmetod').eq('id', userId).maybeSingle();
   const betalsatt = tolkaBetalsatt(profil?.har_foretagskonto ?? null);
-  const vanligt = arKortkop({ uppgifter }) ? KREDITKORT : betalsatt && betalkonto(betalsatt, rad.riktning);
-  // Betalkontot sparas bara när det skiljer sig från kundens vanliga, som i prova
-  const motkonto = r.motkonto && r.motkonto !== vanligt ? r.motkonto : null;
-  if (delar.some((d) => d.konto === (motkonto ?? vanligt))) throw new Error(`${motkonto ?? vanligt} är också betalkontot`);
+  const vanligt = arKortkop({ uppgifter }) ? KREDITKORT : betalsatt && betalkonto(betalsattFor({ uppgifter }, betalsatt), rad.riktning);
+  const bytt = r.motkonto && r.motkonto !== vanligt ? r.motkonto : null;
+  // Företagskontot och privat är betalvägen, så att en betald faktura behåller sin betaldag.
+  // Väntar fakturan på betalningen bokförs den direkt på det konto byrån väljer.
+  const via = bytt && betalsatt && !arKortkop({ uppgifter }) ? betalvag(bytt) : null;
+  const egen = { id: t.transaktionId, user_id: userId, riktning: rad.riktning as 'in' | 'ut', datum, uppgifter };
+  const vantar = !!via && !!kontantfaktura(egen, profil?.redovisningsmetod)
+    && !(await kandaBetaldagar(supabase, [egen])).get(t.transaktionId)?.betaldag;
+  const nyVag = via && !vantar ? via : null;
+  const motkonto = nyVag ? null : bytt;
+  if (delar.some((d) => d.konto === (bytt ?? vanligt))) throw new Error(`${bytt ?? vanligt} är också betalkontot`);
 
   const sammaBelopp = Number(rad.belopp) === belopp;
   // Är bara kontot bytt står underlagets moms kvar
@@ -423,7 +431,8 @@ export async function redigeraProv(
   const sammaSiffror = sammaBelopp && siffror(delar) === siffror(gamla);
   const moms = sammaSiffror ? rad.moms : ore(delar.reduce((s, d) => s + (d.moms ?? 0), 0)) || null;
   const rattad = !sammaSiffror || uppgifter.rattad_av_byran === true;
-  const nyaUppgifter = rattad ? { ...uppgifter, rattad_av_byran: true } : uppgifter;
+  const medVag = nyVag ? medBetalvag(uppgifter, betalsatt!, nyVag) ?? {} : uppgifter;
+  const nyaUppgifter = rattad ? { ...medVag, rattad_av_byran: true } : medVag;
   // Momsen i kronor räknas om med den nya momsen
   const kronor = sammaSiffror ? rad.kronor : null;
 
@@ -433,7 +442,7 @@ export async function redigeraProv(
     ['motpart', rad.motpart, motpart],
     ['belopp', rad.belopp, belopp],
     ['konton', k?.konto ? radText(gamla) : null, radText(delar)],
-    ['betalkonto', k?.motkonto ?? vanligt, motkonto ?? vanligt],
+    ['betalkonto', k?.motkonto ?? vanligt, bytt ?? vanligt],
     ['momsbelopp', rad.moms, moms],
   ] as [string, unknown, unknown][])
     .filter(([, fore, efter]) => String(fore ?? '') !== String(efter ?? ''))
@@ -477,7 +486,7 @@ export async function redigeraProv(
     .map((x) => ({ konto: x.konto, kontonamn: x.kontonamn ?? '', belopp: Number(x.belopp) }));
   const vers = (ver ?? []) as { datum: string; betalning: boolean; verifikation_rader: VerRad[] }[];
 
-  Object.assign(t, { datum, beskrivning, motpart, belopp, moms: moms ?? 0, kronor: ny?.kronor ?? null, fel: null, godkand: null, andrad: { at: nu } });
+  Object.assign(t, { datum, beskrivning, motpart, belopp, uppgifter: nyaUppgifter, moms: moms ?? 0, kronor: ny?.kronor ?? null, fel: null, godkand: null, andrad: { at: nu } });
   t.kontering = {
     motivering: '', regler: [],
     ...(k ?? {}),

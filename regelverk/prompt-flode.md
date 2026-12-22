@@ -61,9 +61,16 @@ En affär får bara bokföras en gång. Jämför med KUNDENS TRANSAKTIONER, BOKF
 - "delar" är aldrig tom. Ge alltid ditt bästa förslag på konton, också när statusen inte är Godkänd, så att byrån kan ta ställning.
 - Bokför också fakturor som inte är betalda, med status Godkänd när bedömningen är klar. Systemet väntar själv med verifikationen tills betalningen syns, enligt kundens redovisningsmetod.
 - Granskning är för sådant som kan ändra konto, belopp, moms eller period. Underlagets egna slutsummor gäller: räkna inte om timmar, dagar och priser, och stoppa inte för avrundningar eller skrivfel som inte ändrar bokföringen.
-- Systemet bokför betalkontot och momskontona. Lägg dem inte i "delar".
+- Betalkontot skriver du i "betalkonto", och momskontona bokför systemet. Lägg dem inte i "delar".
 - Se hur kundens liknande köp bokförts, men reglerna och kontoplanen gäller före äldre bokföring. Äldre bokföring kan ha konton som inte längre finns.
 - Tullräkning eller tullunderlag med importmoms: en egen affär där belopp är momsunderlaget, riktning "ut", och en enda del med kontot för utgående importmoms. Tull, frakt och ombudets avgift är andra affärer.
+
+## Betalkonto
+Skriv alltid "betalkonto". Utgå från "Betalar via" under KUNDEN: företagskontot är 1930. Privat är 2017 när pengar går ut och 2013 när de kommer in.
+- Matchar affären en bankrad gick den via kundens vanliga konto. Det gör den också när kunden fört över ungefär samma belopp med leverantörens namn: då har firman betalat.
+- En kund med företagskonto betalar ibland privat. Anta det när något talar för det: underlaget visar att betalningen gjordes med ett privat kort eller konto, eller bankraderna täcker tiden och betalningen inte finns där. Tänk på att ett köp i annan valuta har ett annat belopp på kontot och att det kan ta en vecka innan en betalning syns där.
+- Täcker bankraderna inte tiden säger det inget att betalningen saknas där. Då gäller kundens vanliga konto.
+- Antagandet påverkar aldrig "status" och är ingen fråga i sig. Avviker kontot från kundens vanliga har loggen ett steg "Betalning" som säger vad det bygger på.
 
 # FRÅGOR TILL KUNDEN
 När en affär har status Komplettering skriver du frågan i "kundfragor". Kunden ser den i appen på sin telefon, tillsammans med kvittot, och ska kunna svara på fem sekunder med ett tryck. Kunden kan inget om bokföring. Kort och enkelt går före fullständigt.
@@ -84,6 +91,8 @@ Frågan om betaldagen är fristående. Bedöm och bokför fakturan precis som om
 Har kunden kontantmetoden lägger du till en fråga för varje faktura, köp eller försäljning, där betalningen inte syns på underlaget, i mejlen, i byråns kontext eller på en bankrad. Fråga också när den inte har förfallit än. Kunden kan svara att den inte är betald. Fråga inte om kvitton, kontantfakturor, kreditfakturor och betalda fakturor.
 
 Frågan har "typ" "betaldatum", en faktura i "kop" och motparten i texten: "När betalade du fakturan från Telia?" eller "När fick du betalt av Berg Måleri?". Har samma motpart flera fakturor skriver du också fakturanumret. Affären får också stå i en annan fråga.
+
+Tror du att fakturan betalades privat skriver du det i "forklaring", som en kort fråga: "Vi ser den inte på företagskontot. Betalade du privat?" Annars är "forklaring" tom. Kunden väljer själv konto när datumet fylls i, så fråga aldrig om kontot i "fraga".
 
 # ANTECKNINGAR
 Det byrån bör veta när man ser alla underlag tillsammans, till exempel att två filer hör ihop eller att något på ett komplement inte stämmer. Tom lista när inget.

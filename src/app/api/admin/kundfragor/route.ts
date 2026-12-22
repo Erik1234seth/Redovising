@@ -1,14 +1,17 @@
 import { NextRequest, NextResponse, after } from 'next/server';
 import { createServerClient } from '@/lib/supabase-server';
 import { rensaAlternativ, rensaInaktuella } from '@/lib/kundfragor/skriv';
+import { pdfBilder } from '@/lib/kundfragor/pdfbilder';
 import { behandlaSvar, lasFiler, lasKop, vackSvaren } from '@/lib/kundfragor/svar';
-import { skickaFragor } from '@/lib/kundfragor/utskick';
+import { forhandsvisa, skickaFragor } from '@/lib/kundfragor/utskick';
 import type { Fragetyp } from '@/lib/kundfragor/typer';
 
 /**
  * Frågorna till kunden, i Flöde (@/lib/kundfragor).
  *
  *   GET ?userId=   förslagen, de skickade, svaren och äldre köp AI:n valde att inte fråga om
+ *   GET ?userId=&visa=kund   mejlet och frågorna som kunden får dem, för förhandsvisningen
+ *   GET ?userId=&fil=        en PDF:s sidor som bilder, till förhandsvisningen
  *   POST           { userId, action }: skicka (mejlar kunden), behandla (bokför svaren nu)
  *   PATCH          ändra ett förslag. En hoppad fråga blir ett förslag när den får en text.
  *   DELETE ?id=    ta bort frågan. Är den skickad försvinner den hos kunden också.
@@ -26,6 +29,9 @@ export async function GET(request: NextRequest) {
   if (!userId) return fel('userId saknas', 400);
   const supabase = createServerClient();
   try {
+    if (request.nextUrl.searchParams.get('visa') === 'kund') return NextResponse.json(await forhandsvisa(supabase, userId));
+    const fil = request.nextUrl.searchParams.get('fil');
+    if (fil) return NextResponse.json({ bilder: (await pdfBilder(supabase, userId, fil)) ?? [] });
     const alla = await rensaInaktuella(supabase, userId);
     const manad = new Date(Date.now() - 30 * 86_400_000).toISOString();
     const fragor = alla.filter((f) => ['forslag', 'skickad', 'hoppad'].includes(f.status) || (f.status === 'besvarad' && (f.besvarad_at ?? '') > manad));

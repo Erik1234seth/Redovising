@@ -2,7 +2,7 @@ import { randomUUID } from 'crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { FLYTTAD_FOR_HAND } from '@/lib/underlag/sortering';
 import { reservtitel, underlagsnamn } from '@/lib/underlag/namn';
-import { FORETAGSKONTO, KREDITKORT, PRIVAT_UT } from '@regelverk/konton';
+import { FORETAGSKONTO, KREDITKORT, PRIVAT_IN, PRIVAT_UT } from '@regelverk/konton';
 import { kontonamn } from '@regelverk/las';
 import { sparaBetalfragor, sparaFragor } from '@/lib/kundfragor/skriv';
 import { valjKonto } from '../kontera';
@@ -171,13 +171,33 @@ export async function skrivResultat(supabase: SupabaseClient, userId: string, fi
         console.error('[flode] bokföringen efter betalningsmatchningen misslyckades:', err);
       }
     }
+    await visaBankensKonto(supabase, resultat).catch((err) => console.error('[flode] betalkontona kunde inte läsas om:', err));
     // Först nu är det klart vilka fakturor banken inte visar som betalda
-    const texter = new Map((resultat.betalfragor ?? []).map((b) => [b.kop, b.fraga]));
+    const texter = new Map((resultat.betalfragor ?? []).map((b) => [b.kop, { fraga: b.fraga, forklaring: b.forklaring ?? null }]));
     const ids = new Map(resultat.filer.filter((f) => skrivna.has(f.underlagId))
       .flatMap((f) => f.transaktioner.filter((t) => t.transaktionId).map((t) => [t.transaktionId!, texter.get(`${f.fil}.${t.nr}`.toUpperCase()) ?? null] as const)));
     await sparaBetalfragor(supabase, userId, ids).catch((err) => {
       resultat.kontroller.push(`Frågorna om betaldagen kunde inte sparas: ${err instanceof Error ? err.message : String(err)}`);
     });
+  }
+}
+
+/** Antogs en affär vara betald privat fast banken visade betalningen har den bokförts om (../betalvag). Körningen visar det. */
+async function visaBankensKonto(supabase: SupabaseClient, resultat: Resultat) {
+  const egna = resultat.filer.flatMap((f) => f.transaktioner).filter((t) => t.transaktionId && t.uppgifter.betalt_via);
+  if (!egna.length) return;
+  const { data, error } = await supabase.from('transaktioner').select('id, uppgifter').in('id', egna.map((t) => t.transaktionId!));
+  if (error) throw new Error(error.message);
+  for (const t of egna) {
+    const uppgifter = (data ?? []).find((x) => x.id === t.transaktionId)?.uppgifter as Record<string, unknown> | undefined;
+    if (!uppgifter || uppgifter.betalt_via) continue;
+    const byt = t.uppgifter.betalt_via === 'privat'
+      ? { fran: [PRIVAT_IN, PRIVAT_UT], till: FORETAGSKONTO } : { fran: [FORETAGSKONTO], till: t.riktning === 'ut' ? PRIVAT_UT : PRIVAT_IN };
+    const egnaKonton = (t.kontering?.momsdelar ?? []).map((d) => d.konto).concat(t.kontering?.konto ?? []);
+    for (const r of [...(t.verifikation ?? []), ...(t.faktura?.betalning.rader ?? [])]) {
+      if (byt.fran.includes(r.konto) && !egnaKonton.includes(r.konto)) Object.assign(r, { konto: byt.till, kontonamn: kontonamn(byt.till) });
+    }
+    t.uppgifter = uppgifter;
   }
 }
 

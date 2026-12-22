@@ -30,6 +30,8 @@ export interface Arsrad {
   byrans_kontering: ValdKontering | null;
   bank_konto_hash?: string | null;
   bank_transaktion_id?: string | null;
+  dublett_av?: string | null;
+  uppgifter?: Record<string, unknown> | null;
 }
 
 export interface Arslista {
@@ -38,6 +40,8 @@ export interface Arslista {
   nummer: Map<string, number>;
   text: string;
   filnamn: Map<string, string>;
+  /** Tiden bankraderna täcker, null utan bankrader. */
+  bank: { fran: string; till: string } | null;
 }
 
 /**
@@ -60,14 +64,21 @@ export async function hamtaArslista(
   const rader: Arsrad[] = [];
   for (let fran = 0; rader.length < MAX_RADER; fran += 1000) {
     const { data, error } = await supabase.from('transaktioner')
-      .select('id, datum, riktning, belopp, moms, valuta, motpart, beskrivning, kalla, underlag_id, byrans_kontering, bank_konto_hash, bank_transaktion_id')
-      .eq('user_id', userId).is('dublett_av', null)
+      .select('id, datum, riktning, belopp, moms, valuta, motpart, beskrivning, kalla, underlag_id, byrans_kontering, bank_konto_hash, bank_transaktion_id, dublett_av, uppgifter')
+      .eq('user_id', userId).or('dublett_av.is.null,kalla.eq.bank')
       .order('datum', { ascending: false, nullsFirst: false }).order('id')
       .range(fran, fran + 999);
     if (error) throw new Error(`Kunde inte läsa kundens transaktioner: ${error.message}`);
     rader.push(...(data ?? []) as Arsrad[]);
     if ((data ?? []).length < 1000) break;
   }
+  const bankdagar = rader.filter((r) => r.kalla === 'bank' && r.datum).map((r) => r.datum!).sort();
+  const bank = bankdagar.length ? { fran: bankdagar[0], till: bankdagar.at(-1)! } : null;
+  // En bankrad som hör till en affär står på affärens rad. Läses affärens fil på nytt står bankraden själv,
+  // annars ser det ut som att pengarna aldrig lämnade kontot.
+  const iBanken = new Map(rader.filter((r) => r.dublett_av).map((r) => [r.dublett_av!, r.datum]));
+  const lasesOm = new Set(rader.filter((r) => r.underlag_id && utanUnderlag.has(r.underlag_id)).map((r) => r.id));
+  rader.splice(0, rader.length, ...rader.filter((r) => !r.dublett_av || lasesOm.has(r.dublett_av)));
   const underlagIds = [...new Set(rader.map((r) => r.underlag_id).filter((x): x is string => !!x))];
   const filnamn = new Map<string, string>();
   // En sida som läses med ett annat underlag har inga egna transaktioner —
@@ -92,10 +103,11 @@ export async function hamtaArslista(
       : konton.has(r.id) ? ` → ${konton.get(r.id)}`
       : r.byrans_kontering?.konto ? ` · byrån valde ${r.byrans_kontering.konto} ${namnPa(r.byrans_kontering.konto)}`.trimEnd() : '';
     const kalla = r.kalla === 'bank' ? 'bankrad' : r.kalla === 'woocommerce' ? 'webbutik' : filnamn.get(r.underlag_id ?? '') ?? 'fil';
-    const betalning = betalningText(r, betalningar, nummer, bankNummer);
+    const betalning = betalningText(r, betalningar, nummer, bankNummer)
+      || (iBanken.has(r.id) ? `syns på kontot ${iBanken.get(r.id) ?? ''}`.trim() : r.uppgifter?.betalt_via === 'privat' ? 'betalt privat' : '');
     return `K${i + 1} ${r.datum ?? 'okänt datum'} ${r.riktning === 'in' ? 'IN ' : 'UT '} ${Number(r.belopp)} ${r.valuta || 'SEK'} · ${r.motpart || '—'} · ${(r.beskrivning ?? '').slice(0, 80)} · ${kalla.slice(0, 40)}${betalning ? ` · ${betalning}` : ''}${vald}`;
   }).join('\n');
-  return { rader: lista, nummer, text, filnamn };
+  return { rader: lista, nummer, text, filnamn, bank };
 }
 
 const SAKERHET_TEXT = { saker: 'säker', trolig: 'trolig', forslag: 'osäker' } as const;

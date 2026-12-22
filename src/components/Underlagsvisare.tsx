@@ -16,16 +16,18 @@ import type { Fragefil } from '@/lib/kundfragor/typer';
 /** Hämtade PDF:er, så att de inte ritas om när kunden går fram och tillbaka. */
 const cache = new Map<string, Promise<string[]>>();
 
-function pdfSidor(id: string): Promise<string[]> {
+async function kundensPdf(id: string): Promise<string[]> {
+  const { data } = await createClient().auth.getSession();
+  const res = await fetch(`/api/fragor/fil?id=${id}`, { headers: { Authorization: `Bearer ${data.session?.access_token ?? ''}` } });
+  const json = await res.json();
+  if (!res.ok || !json.bilder?.length) throw new Error(json.error ?? 'Inga sidor');
+  return json.bilder as string[];
+}
+
+function pdfSidor(id: string, hamta: (id: string) => Promise<string[]>): Promise<string[]> {
   const finns = cache.get(id);
   if (finns) return finns;
-  const p = (async () => {
-    const { data } = await createClient().auth.getSession();
-    const res = await fetch(`/api/fragor/fil?id=${id}`, { headers: { Authorization: `Bearer ${data.session?.access_token ?? ''}` } });
-    const json = await res.json();
-    if (!res.ok || !json.bilder?.length) throw new Error(json.error ?? 'Inga sidor');
-    return json.bilder as string[];
-  })();
+  const p = hamta(id);
   cache.set(id, p);
   p.catch(() => cache.delete(id));
   return p;
@@ -33,17 +35,17 @@ function pdfSidor(id: string): Promise<string[]> {
 
 interface Sida { nyckel: string; fil: Fragefil; nr: number; av: number; /** Null medan den hämtas eller när den inte går att visa. */ src: string | null; /** Till miniatyren. */ mini: string | null; trasig: boolean }
 
-function useSidor(filer: Fragefil[]): [Sida[], (filId: string) => void] {
+function useSidor(filer: Fragefil[], hamtaPdf: (id: string) => Promise<string[]>): [Sida[], (filId: string) => void] {
   const [pdf, setPdf] = useState<Record<string, string[] | 'fel'>>({});
   const [trasiga, setTrasiga] = useState<Set<string>>(new Set());
   const ids = filer.filter((f) => f.typ === 'pdf').map((f) => f.id).join(',');
   useEffect(() => {
     let av = false;
     for (const id of ids ? ids.split(',') : []) {
-      pdfSidor(id).then((b) => { if (!av) setPdf((p) => ({ ...p, [id]: b })); }, () => { if (!av) setPdf((p) => ({ ...p, [id]: 'fel' })); });
+      pdfSidor(id, hamtaPdf).then((b) => { if (!av) setPdf((p) => ({ ...p, [id]: b })); }, () => { if (!av) setPdf((p) => ({ ...p, [id]: 'fel' })); });
     }
     return () => { av = true; };
-  }, [ids]);
+  }, [ids, hamtaPdf]);
   const sidor = filer.flatMap((fil): Sida[] => {
     const en = (src: string | null, trasig: boolean) => [{ nyckel: fil.id, fil, nr: 1, av: 1, src, mini: src && (fil.mini ?? src), trasig }];
     if (fil.typ === 'bild') return en(fil.url, !fil.url || trasiga.has(fil.id));
@@ -58,13 +60,15 @@ function useSidor(filer: Fragefil[]): [Sida[], (filId: string) => void] {
 
 const Snurra = () => <span className="w-5 h-5 border-2 border-slate-300 border-t-transparent rounded-full animate-spin" />;
 
-export default function Underlagsvisare({ filer, underlagId, onUnderlag }: {
+export default function Underlagsvisare({ filer, underlagId, onUnderlag, hamtaPdf = kundensPdf }: {
   filer: Fragefil[];
   /** Köpet som är valt i listan: dess underlag visas. */
   underlagId: string | null;
   onUnderlag: (id: string) => void;
+  /** PDF:ens sidor som bilder. Byråns förhandsvisning hämtar dem utan kundens inloggning. */
+  hamtaPdf?: (id: string) => Promise<string[]>;
 }) {
-  const [sidor, trasig] = useSidor(filer);
+  const [sidor, trasig] = useSidor(filer, hamtaPdf);
   const [vald, setVald] = useState<string | null>(null);
   const [stor, setStor] = useState(false);
   const stang = useCallback(() => setStor(false), []);

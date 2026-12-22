@@ -186,6 +186,9 @@ export default function AdminShell({ children }: { children: React.ReactNode }) 
   if (!checked) return null;
   if (!unlocked) return <CodeGate onUnlock={() => setUnlocked(true)} />;
 
+  // Visas i en ruta, precis som kunden ser den
+  if (pathname?.startsWith('/admin/forhandsvisning')) return children;
+
   const loggaUt = async () => {
     await fetch('/api/admin/login', { method: 'DELETE' }).catch(() => null);
     setUnlocked(false);

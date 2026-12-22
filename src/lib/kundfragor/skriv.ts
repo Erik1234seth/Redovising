@@ -148,11 +148,11 @@ export async function sparaFragor(supabase: SupabaseClient, userId: string, nya:
  * Koden avgör vilka fakturor som väntar, så att banken räknas med. Missade
  * AI:n en av dem används kodens text, annars skulle fakturan bli liggande.
  */
-export async function sparaBetalfragor(supabase: SupabaseClient, userId: string, texter: Map<string, string | null>): Promise<void> {
+export async function sparaBetalfragor(supabase: SupabaseClient, userId: string, texter: Map<string, Pick<NyFraga, 'fraga' | 'forklaring'> | null>): Promise<void> {
   if (!texter.size) return;
   const nya = (await betalfragor(supabase, userId, await lasFragor(supabase, userId)))
     .filter((f) => texter.has(f.transaktion_ids[0]))
-    .map((f) => ({ ...f, fraga: texter.get(f.transaktion_ids[0]) ?? f.fraga }));
+    .map((f) => ({ ...f, ...texter.get(f.transaktion_ids[0]) }));
   if (nya.length) await sparaFragor(supabase, userId, nya, 'betalning');
 }
 
@@ -184,10 +184,10 @@ export async function fragaIgen(supabase: SupabaseClient): Promise<{ kunder: num
   for (const userId of new Set((data ?? []).map((f) => f.user_id as string))) {
     try {
       const fragor = await lasFragor(supabase, userId);
-      const forra = new Map(fragor.filter((f) => f.kalla === 'betalning' && dagsIgen(f)).flatMap((f) => f.transaktion_ids.map((id) => [id, f.fraga] as const)));
+      const forra = new Map(fragor.filter((f) => f.kalla === 'betalning' && dagsIgen(f)).flatMap((f) => f.transaktion_ids.map((id) => [id, { fraga: f.fraga, forklaring: f.forklaring }] as const)));
       if (!forra.size) continue;
       const nya = (await betalfragor(supabase, userId, fragor))
-        .filter((f) => forra.has(f.transaktion_ids[0])).map((f) => ({ ...f, fraga: forra.get(f.transaktion_ids[0])! }));
+        .filter((f) => forra.has(f.transaktion_ids[0])).map((f) => ({ ...f, ...forra.get(f.transaktion_ids[0]) }));
       if (!nya.length) continue;
       await sparaFragor(supabase, userId, nya, 'betalning');
       res.kunder++;
