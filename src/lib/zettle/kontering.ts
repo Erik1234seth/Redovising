@@ -33,6 +33,7 @@ export interface ZettlePayment {
 export interface ZettlePurchase {
   amount: number;
   vatAmount: number;
+  /** Försäljningen INKLUSIVE moms per momssats, trots namnet. Köpets moms finns bara i vatAmount. */
   groupedVatAmounts?: Record<string, number>;
   products?: ZettleProduct[];
   payments?: ZettlePayment[];
@@ -108,15 +109,21 @@ function konteraKop(p: ZettlePurchase, s: Summor) {
     .reduce((sum, r) => sum + Math.round((r.unitPrice ?? 0) * Number(r.quantity ?? 1)) - (r.discountValue ?? 0), 0);
   s.add('2420', -presentkort);
 
-  // Intäkt och moms per momssats. Nettot räknas fram ur momsen — det är den
-  // Zettle redovisar per sats och den som ska stämma mot momsdeklarationen.
+  // Intäkt och moms per momssats. Zettle ger försäljningen inklusive moms per
+  // sats, så momsen räknas ur den. Summan ska bli köpets vatAmount: Zettle
+  // avrundar per vara, så öresskillnaden läggs på den största satsen.
+  const satser = Object.entries(p.groupedVatAmounts ?? {})
+    .map(([satsText, brutto]) => ({ sats: Number(satsText), brutto }))
+    .filter((r) => r.sats && r.brutto)
+    .map((r) => ({ ...r, moms: Math.round((r.brutto * r.sats) / (100 + r.sats)) }))
+    .sort((a, b) => Math.abs(b.brutto) - Math.abs(a.brutto));
+  if (satser.length) satser[0].moms += p.vatAmount - satser.reduce((sum, r) => sum + r.moms, 0);
+
   let nettoKvar = forsaljning - p.vatAmount - presentkort;
   let storstaIntakt: { konto: string; netto: number } | null = null;
-  for (const [satsText, moms] of Object.entries(p.groupedVatAmounts ?? {})) {
-    const sats = Number(satsText);
-    if (!sats || !moms) continue;
+  for (const { sats, brutto, moms } of satser) {
     const konton = MOMSKONTON[sats] ?? MOMSKONTON[25];
-    const netto = Math.round((moms * 100) / sats);
+    const netto = brutto - moms;
     s.add(konton.moms, -moms);
     s.add(konton.intakt, -netto);
     nettoKvar -= netto;

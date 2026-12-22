@@ -78,7 +78,8 @@ interface ApiTransaction {
   timestamp: string;
   amount: string | number;
   originatorTransactionType: string;
-  originatorTransactionUuid: string;
+  /** Zettles API-referens skriver originatorTransactionUuid, men svaret har det här namnet. */
+  originatingTransactionUuid: string;
 }
 
 async function hamtaHandelser(token: string, from: Date, to: Date): Promise<ApiTransaction[]> {
@@ -103,16 +104,13 @@ async function upsertChunks(supabase: SupabaseClient, table: string, rows: objec
   }
 }
 
-async function lasAlla<T>(supabase: SupabaseClient, table: string, columns: string, userId: string, fromDag: string): Promise<T[]> {
+/** Sorteras på hela nyckeln, annars kan rader hoppas över eller dubbleras mellan sidorna. */
+async function lasAlla<T>(supabase: SupabaseClient, table: string, columns: string, nyckel: string[], userId: string, fromDag: string): Promise<T[]> {
   const out: T[] = [];
   for (let from = 0; ; from += 1000) {
-    const { data, error } = await supabase
-      .from(table)
-      .select(columns)
-      .eq('user_id', userId)
-      .gte('datum', fromDag)
-      .order('datum')
-      .range(from, from + 999);
+    let fraga = supabase.from(table).select(columns).eq('user_id', userId).gte('datum', fromDag).order('datum');
+    for (const kolumn of nyckel) fraga = fraga.order(kolumn);
+    const { data, error } = await fraga.range(from, from + 999);
     if (error) throw new Error(`Kunde inte läsa ${table}: ${error.message}`);
     out.push(...((data ?? []) as T[]));
     if ((data ?? []).length < 1000) return out;
@@ -171,7 +169,7 @@ async function synka(supabase: SupabaseClient, userId: string, orgUuid: string, 
     return {
       user_id: userId,
       typ: h.originatorTransactionType,
-      originator_uuid: h.originatorTransactionUuid,
+      originator_uuid: h.originatingTransactionUuid,
       tidpunkt: tid.toISOString(),
       belopp: Number(h.amount),
       datum: svenskDag(tid),
@@ -187,8 +185,8 @@ async function synka(supabase: SupabaseClient, userId: string, orgUuid: string, 
 }
 
 async function byggDagskassor(supabase: SupabaseClient, userId: string, orgUuid: string, fromDag: string) {
-  const kop = await lasAlla<{ datum: string; valuta: string; data: ZettlePurchase }>(supabase, 'zettle_kop', 'datum, valuta, data', userId, fromDag);
-  const handelser = await lasAlla<{ datum: string; typ: string; belopp: number }>(supabase, 'zettle_kontohandelser', 'datum, typ, belopp', userId, fromDag);
+  const kop = await lasAlla<{ datum: string; valuta: string; data: ZettlePurchase }>(supabase, 'zettle_kop', 'datum, valuta, data', ['purchase_uuid'], userId, fromDag);
+  const handelser = await lasAlla<{ datum: string; typ: string; belopp: number }>(supabase, 'zettle_kontohandelser', 'datum, typ, belopp', ['tidpunkt', 'typ', 'originator_uuid', 'belopp'], userId, fromDag);
 
   const perDag = new Map<string, { kop: ZettlePurchase[]; handelser: Kontohandelse[]; valutor: Set<string> }>();
   const dag = (d: string) => {
