@@ -4,7 +4,7 @@ import { FLYTTAD_FOR_HAND } from '@/lib/underlag/sortering';
 import { reservtitel, underlagsnamn } from '@/lib/underlag/namn';
 import { FORETAGSKONTO, KREDITKORT, PRIVAT_UT } from '@regelverk/konton';
 import { kontonamn } from '@regelverk/las';
-import { sparaFragor } from '@/lib/kundfragor/skriv';
+import { sparaBetalfragor, sparaFragor } from '@/lib/kundfragor/skriv';
 import { valjKonto } from '../kontera';
 import { bokforForfallna } from '../preliminar';
 import { markeraDubbletter } from '@/lib/transaktioner/dubbletter';
@@ -171,6 +171,13 @@ export async function skrivResultat(supabase: SupabaseClient, userId: string, fi
         console.error('[flode] bokföringen efter betalningsmatchningen misslyckades:', err);
       }
     }
+    // Först nu är det klart vilka fakturor banken inte visar som betalda
+    const texter = new Map((resultat.betalfragor ?? []).map((b) => [b.kop, b.fraga]));
+    const ids = new Map(resultat.filer.filter((f) => skrivna.has(f.underlagId))
+      .flatMap((f) => f.transaktioner.filter((t) => t.transaktionId).map((t) => [t.transaktionId!, texter.get(`${f.fil}.${t.nr}`.toUpperCase()) ?? null] as const)));
+    await sparaBetalfragor(supabase, userId, ids).catch((err) => {
+      resultat.kontroller.push(`Frågorna om betaldagen kunde inte sparas: ${err instanceof Error ? err.message : String(err)}`);
+    });
   }
 }
 

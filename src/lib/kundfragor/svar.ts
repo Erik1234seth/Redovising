@@ -74,7 +74,7 @@ function filtyp(namn: string, mime: string | null): Fragefil['typ'] {
 }
 
 /** Filerna bakom frågorna med sina sidor, efter underlagets id. */
-async function lasFiler(supabase: SupabaseClient, userId: string, ids: string[]): Promise<Map<string, Fragefil[]>> {
+export async function lasFiler(supabase: SupabaseClient, userId: string, ids: string[]): Promise<Map<string, Fragefil[]>> {
   const ut = new Map<string, Fragefil[]>();
   for (const del of iDelar([...new Set(ids)], 100)) {
     const kolumner = 'id, file_name, file_path, original_path, mime_type, del_av, source';

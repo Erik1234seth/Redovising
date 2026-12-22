@@ -101,7 +101,7 @@ const TRANSAKTION = objekt({
 
 const KUNDFRAGA = objekt({
   kop: lista(text, 'Affärerna frågan gäller, t.ex. "F3.1" för den första affären i F3'),
-  typ: { type: 'string', enum: ['val', 'text', 'datum', 'fil'] },
+  typ: { type: 'string', enum: ['val', 'text', 'datum', 'fil', 'betaldatum'], description: 'betaldatum: när en faktura betalades (kontantmetoden)' },
   fraga: text,
   forklaring: text,
   alternativ: lista(objekt({ text, folj: text, folj_fil: { type: 'boolean' } })),

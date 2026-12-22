@@ -80,7 +80,7 @@ export async function GET(request: NextRequest) {
   const fragade = new Set((fragor ?? []).flatMap((f) => f.transaktion_ids as string[]));
   return NextResponse.json({
     verifikationer: ut,
-    vantarBetalning: vantar.map((t) => ({ transaktionId: t.id, forfallodatum: t.kf.forfallodatum, fragaFran: t.fragaFran, fragad: t.fragad || fragade.has(t.id) })),
+    vantarBetalning: vantar.map((t) => ({ transaktionId: t.id, forfallodatum: t.kf.forfallodatum, fragad: t.fragad || fragade.has(t.id) })),
   });
 }
 

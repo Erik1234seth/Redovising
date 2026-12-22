@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse, after } from 'next/server';
 import { createServerClient } from '@/lib/supabase-server';
 import { rensaAlternativ, rensaInaktuella } from '@/lib/kundfragor/skriv';
-import { behandlaSvar, lasKop, vackSvaren } from '@/lib/kundfragor/svar';
+import { behandlaSvar, lasFiler, lasKop, vackSvaren } from '@/lib/kundfragor/svar';
 import { skickaFragor } from '@/lib/kundfragor/utskick';
 import type { Fragetyp } from '@/lib/kundfragor/typer';
 
@@ -29,12 +29,13 @@ export async function GET(request: NextRequest) {
     const alla = await rensaInaktuella(supabase, userId);
     const manad = new Date(Date.now() - 30 * 86_400_000).toISOString();
     const fragor = alla.filter((f) => ['forslag', 'skickad', 'hoppad'].includes(f.status) || (f.status === 'besvarad' && (f.besvarad_at ?? '') > manad));
-    const [kop, { data: utskick, error }] = await Promise.all([
+    const [kop, filer, { data: utskick, error }] = await Promise.all([
       lasKop(supabase, userId, fragor.flatMap((f) => f.transaktion_ids)),
+      lasFiler(supabase, userId, fragor.flatMap((f) => f.underlag_ids)),
       supabase.from('kundfrage_utskick').select('skickad_at, till_email, paminnelser, paminnelse_at, fel').eq('user_id', userId).maybeSingle(),
     ]);
     if (error) throw new Error(error.message);
-    return NextResponse.json({ fragor, kop: Object.fromEntries(kop), utskick });
+    return NextResponse.json({ fragor, kop: Object.fromEntries(kop), filer: Object.fromEntries(filer), utskick });
   } catch (err) {
     return fel(err);
   }

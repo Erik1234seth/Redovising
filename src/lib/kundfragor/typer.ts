@@ -32,7 +32,7 @@ export interface Kundfraga {
   id: string;
   user_id: string;
   status: Fragestatus;
-  /** betalning: har fakturan betalats (kontantmetoden). Skrivs av koden, inte av AI:n. */
+  /** betalning: har fakturan betalats (kontantmetoden). Svaret tas emot av koden, inte av AI:n. */
   kalla: 'flode' | 'betalning';
   typ: Fragetyp;
   fraga: string;

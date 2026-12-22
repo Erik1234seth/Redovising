@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { svarText, type Fragetyp, type Kop, type Kundfraga } from '@/lib/kundfragor/typer';
+import { svarText, type Fragefil, type Fragetyp, type Kop, type Kundfraga } from '@/lib/kundfragor/typer';
 
 /**
  * Frågorna till kunden, överst i Granska (/api/admin/kundfragor). AI:n skriver
@@ -12,10 +12,15 @@ import { svarText, type Fragetyp, type Kop, type Kundfraga } from '@/lib/kundfra
 interface Data {
   fragor: Kundfraga[];
   kop: Record<string, Kop>;
+  /** Filerna efter underlagets id, med sidorna. */
+  filer: Record<string, Fragefil[]>;
   utskick: { skickad_at: string | null; till_email: string | null; paminnelser: number; paminnelse_at: string | null; forbereds_at: string | null; fel: string | null } | null;
 }
 
 const DAG = new Intl.DateTimeFormat('sv-SE', { day: 'numeric', month: 'short' });
+const DATUM = new Intl.DateTimeFormat('sv-SE', { day: 'numeric', month: 'short', year: 'numeric' });
+/** Så många underlag visas per fråga innan man fäller ut resten. */
+const VISAS = 4;
 const kr = new Intl.NumberFormat('sv-SE', { maximumFractionDigits: 2 });
 const TYP: Record<Fragetyp, string> = { val: 'Alternativ', text: 'Egen text', datum: 'Datum', fil: 'Foto eller fil' };
 const lugn = 'bg-white border border-slate-300 hover:border-slate-400 text-slate-800 text-xs font-medium px-3 py-1.5 rounded-lg disabled:opacity-40';
@@ -29,11 +34,42 @@ async function anrop(method: string, body?: unknown, query = '') {
   return d;
 }
 
-function Kopen({ f, kop }: { f: Kundfraga; kop: Record<string, Kop> }) {
-  const rader = f.transaktion_ids.map((id) => kop[id]).filter(Boolean);
+/** Underlagen frågan gäller: bild, vem, belopp och datum. Ett tryck öppnar filen. */
+function Kopen({ f, data }: { f: Kundfraga; data: Data }) {
+  const [alla, setAlla] = useState(false);
+  const rader = f.transaktion_ids.map((id) => data.kop[id]).filter(Boolean);
   if (!rader.length) return null;
-  const text = rader.slice(0, 4).map((k) => `${k.motpart || k.beskrivning || 'Okänt'} ${kr.format(k.belopp)} ${k.valuta === 'SEK' ? 'kr' : k.valuta}${k.datum ? `, ${DAG.format(new Date(k.datum))}` : ''}`).join(' · ');
-  return <p className="text-xs text-slate-500">{text}{rader.length > 4 ? ` · och ${rader.length - 4} till` : ''}</p>;
+  return (
+    <div className="space-y-1.5">
+      {(alla ? rader : rader.slice(0, VISAS)).map((k) => {
+        const filer = (k.underlagId && data.filer[k.underlagId]) || [];
+        const forsta = filer[0];
+        const innehall = (
+          <>
+            <span className="w-11 h-14 shrink-0 rounded border border-slate-200 bg-slate-100 overflow-hidden flex items-center justify-center text-[10px] font-semibold text-slate-500">
+              {forsta?.typ === 'bild' && forsta.mini
+                // eslint-disable-next-line @next/next/no-img-element
+                ? <img src={forsta.mini} alt="" loading="lazy" className="w-full h-full object-cover object-top" />
+                : forsta?.typ === 'pdf' ? 'PDF' : 'FIL'}
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="flex items-baseline gap-3">
+                <span className="min-w-0 truncate text-sm font-medium text-slate-900">{k.motpart || k.beskrivning || 'Okänt'}</span>
+                <span className="ml-auto shrink-0 text-sm font-medium text-slate-900 tabular-nums">{k.riktning === 'in' ? '+' : ''}{kr.format(k.belopp)} {k.valuta === 'SEK' ? 'kr' : k.valuta}</span>
+              </span>
+              <span className="block truncate text-xs text-slate-600">{[k.datum && DATUM.format(new Date(k.datum)), k.motpart && k.beskrivning].filter(Boolean).join(' · ')}</span>
+              {forsta && <span className="block truncate text-xs text-blue-700 group-hover:underline">{forsta.namn}{filer.length > 1 ? ` och ${filer.length - 1} ${filer.length === 2 ? 'sida' : 'sidor'} till` : ''}</span>}
+            </span>
+          </>
+        );
+        const ruta = 'flex items-center gap-3 rounded-lg border border-slate-200 bg-white p-2';
+        return k.underlagId
+          ? <a key={k.id} href={`/api/admin/underlag/${k.underlagId}/ladda-ner?visa`} target="_blank" rel="noreferrer" title="Öppna underlaget" className={`group ${ruta} hover:border-slate-400`}>{innehall}</a>
+          : <div key={k.id} className={ruta}>{innehall}</div>;
+      })}
+      {rader.length > VISAS && <button type="button" onClick={() => setAlla(!alla)} className={lank}>{alla ? 'Visa färre' : `Visa ${rader.length - VISAS} underlag till`}</button>}
+    </div>
+  );
 }
 
 function Andra({ f, onKlar }: { f: Kundfraga; onKlar: (sparad: boolean) => void }) {
@@ -164,16 +200,16 @@ export function Kundfragor({ userId, uppdaterad, onAndrad }: { userId: string; /
         <ul className="divide-y divide-slate-200 border-t border-slate-200">
           {forslag.map((f) => (
             <li key={f.id} className="py-3">
-              {andrar === f.id ? andra(f) : (
+              {andrar === f.id ? <div className="space-y-2.5"><Kopen f={f} data={data} />{andra(f)}</div> : (
                 <div className="flex items-start gap-3">
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <p className="text-sm text-slate-900">{f.fraga}</p>
+                  <div className="min-w-0 flex-1 space-y-1.5">
+                    <Kopen f={f} data={data} />
+                    <p className="text-sm font-medium text-slate-900">{f.fraga}</p>
                     {f.alternativ.length > 0 ? (
                       <p className="flex flex-wrap gap-1">
                         {f.alternativ.map((a) => <span key={a.text} title={a.folj ? `Följdfråga: ${a.folj}` : undefined} className="text-xs bg-white border border-slate-200 rounded-md px-2 py-0.5 text-slate-700">{a.text}{a.folj ? ' …' : ''}</span>)}
                       </p>
                     ) : <p className="text-xs text-slate-600">Svarar med {TYP[f.typ].toLowerCase()}</p>}
-                    <Kopen f={f} kop={data.kop} />
                     {f.bakgrund && <p className="text-xs text-slate-400">{f.bakgrund}{f.generell ? ' Svaret sparas på kunden.' : ''}</p>}
                   </div>
                   <span className="flex gap-3 shrink-0">
@@ -191,13 +227,14 @@ export function Kundfragor({ userId, uppdaterad, onAndrad }: { userId: string; /
         `Väntar på svar${data.utskick?.skickad_at ? `, skickat ${DAG.format(new Date(data.utskick.skickad_at))}` : ''}${paminnelser >= 2 && dagar >= 8 ? `. Inget svar på ${dagar} dagar trots två påminnelser` : paminnelser ? `, påmind ${paminnelser === 1 ? 'en gång' : 'två gånger'}` : ''}`,
         skickade.length, !forslag.length, skickade.map((f) => (
           <li key={f.id} className="py-2 flex items-start gap-3">
-            <div className="min-w-0 flex-1"><p className="text-sm text-slate-800">{f.fraga}</p><Kopen f={f} kop={data.kop} /></div>
+            <div className="min-w-0 flex-1 space-y-1.5"><Kopen f={f} data={data} /><p className="text-sm text-slate-800">{f.fraga}</p></div>
             <button onClick={() => taBort(f.id)} disabled={!!arbetar} className={lank}>Dra tillbaka</button>
           </li>
         )))}
 
       {svar.length > 0 && hopfalld('Svar från kunden', svar.length, true, svar.slice(0, 30).map((f) => (
         <li key={f.id} className="py-2">
+          <div className="mb-1.5"><Kopen f={f} data={data} /></div>
           <p className="text-xs text-slate-500">{f.fraga}</p>
           <p className="text-sm text-slate-900 break-words">{svarText(f.svar)}</p>
           <p className="text-xs text-slate-400">
@@ -212,7 +249,7 @@ export function Kundfragor({ userId, uppdaterad, onAndrad }: { userId: string; /
         <li key={f.id} className="py-2">
           {andrar === f.id ? andra(f) : (
             <div className="flex items-start gap-3">
-              <div className="min-w-0 flex-1"><p className="text-sm text-slate-700">{f.bakgrund}</p><Kopen f={f} kop={data.kop} /></div>
+              <div className="min-w-0 flex-1 space-y-1.5"><Kopen f={f} data={data} /><p className="text-sm text-slate-700">{f.bakgrund}</p></div>
               <button onClick={() => setAndrar(f.id)} disabled={!!arbetar} className={lank}>Fråga ändå</button>
             </div>
           )}

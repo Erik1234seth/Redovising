@@ -1,15 +1,14 @@
 import { NextResponse, after } from 'next/server';
 import { createServerClient } from '@/lib/supabase-server';
-import { fragaOmBetalningar } from '@/lib/kundfragor/skriv';
+import { fragaIgen } from '@/lib/kundfragor/skriv';
 
 /**
- * Dygnets frågor till kunderna om fakturor som passerat förfallodagen utan att
- * betalningen syns: förslag i Flöde som byrån granskar och skickar. De andra
- * frågorna skriver Flöde när underlagen läses (@/lib/kundfragor/skriv).
+ * Frågar igen om fakturor kunden för en månad sedan sa inte var betalda: förslag
+ * i Flöde som byrån granskar och skickar. Alla nya frågor skriver Flöde när
+ * underlagen läses (@/lib/kundfragor/skriv).
  *
  * Anropas kl 18 av Apps Script (fragemejl.gs) — Vercel-planens två cron-jobb
- * är tagna. Svarar direkt och skriver frågorna efteråt, eftersom Apps Script
- * inte väntar så länge som AI:n behöver.
+ * är tagna. Svarar direkt och skriver frågorna efteråt.
  */
 export const maxDuration = 800;
 
@@ -19,7 +18,7 @@ export async function POST(request: Request) {
   }
   after(async () => {
     try {
-      const res = await fragaOmBetalningar(createServerClient());
+      const res = await fragaIgen(createServerClient());
       console.log(`[fragemejl] ${res.fragor} nya frågor till ${res.kunder} kunder${res.fel.length ? `, fel: ${res.fel.join(' | ')}` : ''}`);
     } catch (e) {
       console.error('[fragemejl] körningen avbröts:', e instanceof Error ? e.message : e);

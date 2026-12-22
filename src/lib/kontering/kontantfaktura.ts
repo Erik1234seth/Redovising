@@ -10,8 +10,8 @@ import { svenskDag } from '@/lib/dagskassa';
  * kopplat till fakturan (`betalningskopplingar`, se kandaBetaldagar).
  * Finns ingen betaldag väntar fakturan: konteringen är klar men den blir ingen
  * verifikation (`planeradeVerifikationer` ger en verifikation med `vantar`).
- * Förfallodagen räknas aldrig som betaldag — har förfallodagen passerat utan
- * att betalningen syns frågas kunden i appen (@/lib/kundfragor).
+ * Förfallodagen räknas aldrig som betaldag — syns inte betalningen när Flöde
+ * läst fakturan frågas kunden i appen (@/lib/kundfragor).
  *
  * Är fakturan obetald vid räkenskapsårets slut (31 december) tas den upp i
  * bokslutet: en verifikation på årets sista dag mot 1500 Kundfordringar
@@ -68,15 +68,6 @@ export const underlagetsBetaldatum = (t: { uppgifter: Record<string, unknown> | 
 
 export const idag = () => svenskDag(new Date());
 
-/**
- * Dagen kunden frågas om betalningen: dagen efter förfallodagen. Utan
- * förfallodag 30 dagar efter fakturadatumet, som en vanlig betalningstid.
- */
-export function fragaFran(k: Kontantfaktura): string {
-  const bas = k.forfallodatum ?? new Date(Date.parse(`${k.fakturadatum}T00:00:00Z`) + 30 * 86_400_000).toISOString().slice(0, 10);
-  return new Date(Date.parse(`${bas}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
-}
-
 type Rad = { id: string; user_id: string; uppgifter: Record<string, unknown> | null };
 
 /** Utkast som inte gått iväg: frågan i dem är inte ställd. */
@@ -96,8 +87,6 @@ export interface ObetaldFaktura {
   fraga_utkast_id: string | null;
   uppgifter: Record<string, unknown> | null;
   kf: Kontantfaktura;
-  /** Dagen kunden frågas, om betalningen inte syns före dess. */
-  fragaFran: string;
   /** Underlagets betalfråga: utkastet den står i (`bokforing_underlag.betal_fraga_utkast_id`). */
   betalUtkastId: string | null;
   /** Frågan har gått ut i ett skickat mejl. */
@@ -129,7 +118,7 @@ export async function obetaldaFakturor(supabase: SupabaseClient, userId?: string
         const kf = kontantfaktura(t as never, 'kontantmetoden', (t.byrans_kontering as { motkonto?: string | null } | null)?.motkonto);
         if (!kf || !(Number(t.belopp) > 0)) continue;
         const { byrans_kontering: _b, ...rad } = t;
-        kandidater.push({ ...(rad as unknown as ObetaldFaktura), belopp: Number(t.belopp), kf, fragaFran: fragaFran(kf), betalUtkastId: null, fragad: false });
+        kandidater.push({ ...(rad as unknown as ObetaldFaktura), belopp: Number(t.belopp), kf, betalUtkastId: null, fragad: false });
       }
       if ((data ?? []).length < 1000) break;
     }

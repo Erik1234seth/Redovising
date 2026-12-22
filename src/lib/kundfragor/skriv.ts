@@ -1,18 +1,17 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { idag, obetaldaFakturor } from '@/lib/kontering/kontantfaktura';
+import { obetaldaFakturor } from '@/lib/kontering/kontantfaktura';
 import type { Alternativ, Fragetyp, Kundfraga } from './typer';
 
 /**
  * Frågorna till kunden. Flöde skriver dem i samma svar som bokföringen
  * (regelverk/prompt-flode.md), och de sparas som förslag när körningen skrivs
- * (sparaFragor). Fakturor som passerat förfallodagen utan att betalningen syns
- * får sin fråga av koden, kl 18.
+ * (sparaFragor). Där står också frågan om när en faktura betalades
+ * (sparaBetalfragor). Svarar kunden att den inte är betald än kommer samma
+ * fråga igen efter en månad (fragaIgen).
  *
  * Byrån granskar förslagen i Flöde. Inget går till kunden härifrån (./utskick).
  */
 
-/** Fakturor med förfallodag före det här frågas det inte om (Eriks beslut 2026-12-19). */
-const FRAN = '2026-12-19';
 /** En obetald faktura frågas om igen efter så många dagar. */
 const FRAGA_OM_BETALNING_IGEN = 30;
 
@@ -82,17 +81,16 @@ export async function rensaInaktuella(supabase: SupabaseClient, userId: string):
 export type NyFraga = Pick<Kundfraga, 'typ' | 'fraga' | 'forklaring' | 'alternativ' | 'generell' | 'bakgrund'>;
 type FragaOmKop = NyFraga & Pick<Kundfraga, 'transaktion_ids' | 'underlag_ids'>;
 
-/** Kontantmetodens fakturor som passerat förfallodagen utan att betalningen syns. Ingen AI behövs. */
+/** Kunden svarade att fakturan inte var betald, för så länge sedan att vi frågar igen. */
+const dagsIgen = (f: Kundfraga) => f.svar?.typ === 'ej_betald'
+  && (f.besvarad_at ?? '') < new Date(Date.now() - FRAGA_OM_BETALNING_IGEN * 86_400_000).toISOString();
+
+/** Kontantmetodens fakturor där betalningen inte syns och som ingen fråga är ute om, med kodens text. */
 async function betalfragor(supabase: SupabaseClient, userId: string, fragor: Kundfraga[]): Promise<FragaOmKop[]> {
-  const dag = idag();
-  const igen = new Date(Date.now() - FRAGA_OM_BETALNING_IGEN * 86_400_000).toISOString();
   const upptagna = new Set(fragor
-    .filter((f) => f.kalla === 'betalning' && f.status !== 'inaktuell'
-      // Svarade kunden att den inte var betald frågar vi igen senare
-      && !(f.svar?.typ === 'ej_betald' && (f.besvarad_at ?? '') < igen))
-    .flatMap((f) => f.transaktion_ids));
+    .filter((f) => f.kalla === 'betalning' && f.status !== 'inaktuell' && !dagsIgen(f)).flatMap((f) => f.transaktion_ids));
   return (await obetaldaFakturor(supabase, userId))
-    .filter((t) => t.underlag_id && !t.fragad && t.fragaFran >= FRAN && t.fragaFran <= dag && !upptagna.has(t.id))
+    .filter((t) => t.underlag_id && !t.fragad && !upptagna.has(t.id))
     .map((t) => {
       const vem = t.motpart?.trim();
       const nr = typeof t.uppgifter?.fakturanummer === 'string' && t.uppgifter.fakturanummer.trim() ? ` ${t.uppgifter.fakturanummer.trim()}` : '';
@@ -103,7 +101,7 @@ async function betalfragor(supabase: SupabaseClient, userId: string, fragor: Kun
           : `När betalade du fakturan${vem ? ` från ${vem}` : ''}?`,
         forklaring: null,
         transaktion_ids: [t.id], underlag_ids: [t.underlag_id!],
-        bakgrund: `Kontantmetoden: ${t.kf.forfallodatum ? `förfallodagen ${t.kf.forfallodatum}` : `fakturadatumet ${t.kf.fakturadatum}`} har passerat och betalningen syns inte.`,
+        bakgrund: `Kontantmetoden: betalningen syns inte. ${t.kf.forfallodatum ? `Förfallodag ${t.kf.forfallodatum}` : `Fakturadatum ${t.kf.fakturadatum}`}.`,
       };
     });
 }
@@ -145,6 +143,19 @@ export async function sparaFragor(supabase: SupabaseClient, userId: string, nya:
   if (error) throw new Error(`Kunde inte spara frågorna: ${error.message}`);
 }
 
+/**
+ * Frågorna om betaldagen för transaktionerna Flöde just skrev, med AI:ns text.
+ * Koden avgör vilka fakturor som väntar, så att banken räknas med. Missade
+ * AI:n en av dem används kodens text, annars skulle fakturan bli liggande.
+ */
+export async function sparaBetalfragor(supabase: SupabaseClient, userId: string, texter: Map<string, string | null>): Promise<void> {
+  if (!texter.size) return;
+  const nya = (await betalfragor(supabase, userId, await lasFragor(supabase, userId)))
+    .filter((f) => texter.has(f.transaktion_ids[0]))
+    .map((f) => ({ ...f, fraga: texter.get(f.transaktion_ids[0]) ?? f.fraga }));
+  if (nya.length) await sparaFragor(supabase, userId, nya, 'betalning');
+}
+
 /** Kundens rad i kundfrage_utskick. Skapas första gången. */
 export async function utskicksrad(supabase: SupabaseClient, userId: string): Promise<void> {
   const { error } = await supabase.from('kundfrage_utskick').upsert({ user_id: userId }, { onConflict: 'user_id', ignoreDuplicates: true });
@@ -165,13 +176,18 @@ export async function slappLas(supabase: SupabaseClient, userId: string, kolumn:
   if (error) console.error(`[kundfragor] låset för ${userId} släpptes inte:`, error.message);
 }
 
-/** Kl 18: frågor om fakturor som passerat förfallodagen, för alla kunder. */
-export async function fragaOmBetalningar(supabase: SupabaseClient): Promise<{ kunder: number; fragor: number; fel: string[] }> {
-  const obetalda = (await obetaldaFakturor(supabase)).filter((t) => t.fragaFran >= FRAN);
+/** Kl 18: fakturor kunden sa inte var betalda får samma fråga igen efter en månad. */
+export async function fragaIgen(supabase: SupabaseClient): Promise<{ kunder: number; fragor: number; fel: string[] }> {
+  const { data, error } = await supabase.from('kundfragor').select('user_id').eq('kalla', 'betalning').eq('status', 'besvarad').eq('svar->>typ', 'ej_betald').limit(1000);
+  if (error) throw new Error(`Kunde inte läsa frågorna: ${error.message}`);
   const res = { kunder: 0, fragor: 0, fel: [] as string[] };
-  for (const userId of new Set(obetalda.map((t) => t.user_id))) {
+  for (const userId of new Set((data ?? []).map((f) => f.user_id as string))) {
     try {
-      const nya = await betalfragor(supabase, userId, await lasFragor(supabase, userId));
+      const fragor = await lasFragor(supabase, userId);
+      const forra = new Map(fragor.filter((f) => f.kalla === 'betalning' && dagsIgen(f)).flatMap((f) => f.transaktion_ids.map((id) => [id, f.fraga] as const)));
+      if (!forra.size) continue;
+      const nya = (await betalfragor(supabase, userId, fragor))
+        .filter((f) => forra.has(f.transaktion_ids[0])).map((f) => ({ ...f, fraga: forra.get(f.transaktion_ids[0])! }));
       if (!nya.length) continue;
       await sparaFragor(supabase, userId, nya, 'betalning');
       res.kunder++;

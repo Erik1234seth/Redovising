@@ -46,10 +46,9 @@ Vi bokför underlagen, aldrig ett komplement. Ta bara med en rad när affären r
 - "valuta" är tre bokstäver. Står bara "$" är det USD. Räkna aldrig om till kronor, det gör systemet.
 - "datum" är betaldatumet när det syns på underlaget eller på en matchande bankrad, annars fakturans eller kvittots datum. Tom sträng när det inte framgår någonstans.
 - "beskrivning" säger kort på svenska vad som köpts, sålts eller betalats: "Flygresa Köpenhamn–Düsseldorf", "Bensin", "Försäljning hårklippning". Inte ord som kvitto eller faktura, och inga nummer.
-- "uppgifter" är det som står på underlaget, null för det som inte står. "leveransdatum" är dagen varan levererades eller tjänsten var utförd; vid handel med andra länder avgör den momsperioden. Har kunden skrivit i ett mejl när en faktura betalades sätter du "betaldatum" därifrån.
+- "uppgifter" är det som står på underlaget, null för det som inte står. "leveransdatum" är dagen varan levererades eller tjänsten var utförd; vid handel med andra länder avgör den momsperioden. Har kunden skrivit i ett mejl när en faktura betalades sätter du "betaldatum" därifrån. Stripe drar alltid sina avgifter från kundens saldo, så en faktura från Stripe är redan betald också när det inte står: sätt "betaldatum" till fakturadatumet. Gör likadant för andra betaltjänster när fakturan visar att avgiften är dragen.
 - "vat_nummer" är motpartens momsregistreringsnummer när det står på underlaget eller finns i det du fått, annars tom sträng. Hitta aldrig på ett.
 - "anteckning" är korta fakta byrån behöver och som inte står någon annanstans, annars tom sträng. Skriv där om en uppgift kommer från kundens mejl.
-- Fråga aldrig om en faktura är betald. Systemet matchar betalningen mot banken och frågar själv.
 
 # DUBBLETTER
 En affär får bara bokföras en gång. Jämför med KUNDENS TRANSAKTIONER, BOKFÖRDA VERIFIKATIONER och de andra filerna.
@@ -78,6 +77,13 @@ När en affär har status Komplettering skriver du frågan i "kundfragor". Kunde
 - "folj" på ett alternativ är nästan alltid tom sträng. Skriv en följdfråga, högst sju ord, bara när en regel kräver namn, syfte eller andel: "Vem var med, och vad gällde det?", "Vem fick den?", "Hur stor del är jobb?". "folj_fil" är true när följdfrågan ber om ett foto.
 - "generell" är true när svaret gäller kunden framöver, till exempel om bilen är firmans.
 - "bakgrund" är en mening till byrån om varför vi frågar.
+
+## När betalades fakturan
+Frågan om betaldagen är fristående. Bedöm och bokför fakturan precis som om frågan inte fanns: att den är obetald eller att betaldagen saknas påverkar aldrig "status", "saknas" eller "delar".
+
+Har kunden kontantmetoden lägger du till en fråga för varje faktura, köp eller försäljning, där betalningen inte syns på underlaget, i mejlen, i byråns kontext eller på en bankrad. Fråga också när den inte har förfallit än. Kunden kan svara att den inte är betald. Fråga inte om kvitton, kontantfakturor, kreditfakturor och betalda fakturor.
+
+Frågan har "typ" "betaldatum", en faktura i "kop" och motparten i texten: "När betalade du fakturan från Telia?" eller "När fick du betalt av Berg Måleri?". Har samma motpart flera fakturor skriver du också fakturanumret. Affären får också stå i en annan fråga.
 
 # ANTECKNINGAR
 Det byrån bör veta när man ser alla underlag tillsammans, till exempel att två filer hör ihop eller att något på ett komplement inte stämmer. Tom lista när inget.

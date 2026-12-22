@@ -303,8 +303,6 @@ interface Verif {
 interface VantarBetalning {
   transaktionId: string;
   forfallodatum: string | null;
-  /** Dagen kunden frågas om betalningen inte syns före dess. */
-  fragaFran: string;
   /** Kunden har fått frågan. */
   fragad: boolean;
 }
@@ -860,27 +858,29 @@ export function Flode({ userId, personKey }: { userId: string; /** Personkortets
                     rader: [{ konto: '', kontonamn: '', belopp: 0, text: '' }, { konto: '', kontonamn: '', belopp: 0, text: '' }] }} />
               </div>
             )}
-            {verifs === null
-              ? <p className="text-slate-500 text-sm">Hämtar verifikationerna…</p>
-              : <VerLista verifs={verifs.filter(passarVer)} postPerTx={postPerTx} onAndrad={ladda}
-                  tom={verifs.length ? 'Inget matchar sökningen.' : 'Inga verifikationer än.'} />}
-            {(utanVer.length > 0 || gamlaUtanVer.length > 0) && (
-              <div className="mt-6">
+            {/* Det som inte är bokfört står överst. Innan verifikationerna hämtats går det inte att veta vad det är. */}
+            {verifs !== null && (utanVer.length > 0 || gamlaUtanVer.length > 0) && (
+              <div className="mb-6">
                 <h3 className="text-sm font-medium text-slate-700 mb-2">Inte bokförda än <span className="text-xs font-normal text-slate-400">— klara i Flöde men utan verifikation</span></h3>
                 <Lista rader={utanVer.filter(passar)} gamla={gamlaUtanVer.filter(passarGammal)} tom="Inget matchar sökningen." />
               </div>
             )}
-            {vantarRader.length > 0 && (
-              <div className="mt-6">
+            {verifs !== null && vantarRader.length > 0 && (
+              <div className="mb-6">
                 <h3 className="text-sm font-medium text-slate-700 mb-1">Väntar på betalning <span className="text-xs font-normal text-slate-400">— kontantmetoden: fakturan bokförs den dag den betalas</span></h3>
                 <p className="text-xs text-slate-500 mb-2">
-                  Bokförs när betalningen syns i banken eller kunden svarar. Frågan till kunden läggs under Granska när förfallodagen passerat
+                  Bokförs när betalningen syns i banken eller kunden svarar. Frågan till kunden ligger under Granska
                   {vantarInfo.some((v) => v.fragad) ? ` — ${vantarInfo.filter((v) => v.fragad).length} av ${vantarInfo.length} har kunden fått frågan om` : ''}.
                   {' '}Är fakturan obetald vid årsskiftet tas den upp på 1500/2440 den 31 december.
                 </p>
                 <Lista rader={vantarRader.filter(passar)} tom="Inget matchar sökningen." />
               </div>
             )}
+            {verifs !== null && utanVer.length + gamlaUtanVer.length + vantarRader.length > 0 && <h3 className="text-sm font-medium text-slate-700 mb-2">Bokförda</h3>}
+            {verifs === null
+              ? <p className="text-slate-500 text-sm">Hämtar verifikationerna…</p>
+              : <VerLista verifs={verifs.filter(passarVer)} postPerTx={postPerTx} onAndrad={ladda}
+                  tom={verifs.length ? 'Inget matchar sökningen.' : 'Inga verifikationer än.'} />}
           </>
         )}
 

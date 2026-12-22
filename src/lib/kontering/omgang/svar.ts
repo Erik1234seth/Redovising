@@ -4,7 +4,7 @@ import { kontonamn } from '@regelverk/las';
 import { rensaFraga, type NyFraga } from '@/lib/kundfragor/skriv';
 import { omdomeAv, planeradeVerifikationer, provaSvaret, type Kontering, type Transaktion } from '../kontera';
 import type { Kronor } from '../kronor';
-import type { Svar, SvarTransaktion } from './anrop';
+import type { Svar, SvarFraga, SvarTransaktion } from './anrop';
 import type { Filpost, Hoppad, Kontext } from './forbered';
 
 /**
@@ -108,6 +108,8 @@ export interface Resultat {
   anteckningar: string[];
   /** Frågorna till kunden. `kop` pekar ut affärerna: "F3.1". Sparas som förslag när körningen skrivs (./skriv). */
   kundfragor?: (NyFraga & { kop: string[] })[];
+  /** Frågorna om när en faktura betalades, en per faktura. */
+  betalfragor?: { kop: string; fraga: string }[];
   /** Det som inte stämde med svaret som helhet. */
   kontroller: string[];
   hoppade: Hoppad[];
@@ -357,12 +359,21 @@ export async function provaSvar(
   }
 
   // Frågorna till kunden: varje affär står i högst en, och bara affärer som finns och inte är dubbletter
-  const kvar = new Set(resultat.flatMap((f) => f.transaktioner.filter((t) => t.dublett.status !== 'dublett').map((t) => `${f.fil}.${t.nr}`)));
-  const kundfragor = (svar.kundfragor ?? []).flatMap((f) => {
-    const kop = [...new Set((f.kop ?? []).map((k) => String(k).trim().toUpperCase()))].map((k) => (k.includes('.') ? k : `${k}.1`)).filter((k) => kvar.delete(k));
+  const affarer = resultat.flatMap((f) => f.transaktioner.filter((t) => t.dublett.status !== 'dublett').map((t) => `${f.fil}.${t.nr}`));
+  const kvar = new Set(affarer);
+  const kopen = (f: SvarFraga) => [...new Set((f.kop ?? []).map((k) => String(k).trim().toUpperCase()).map((k) => (k.includes('.') ? k : `${k}.1`)))];
+  // Frågan om betaldagen gäller en faktura och står för sig: affären kan ha en annan fråga också
+  const obetalda = new Set(affarer);
+  const betalfragor = (svar.kundfragor ?? []).filter((f) => f.typ === 'betaldatum').flatMap((f) => {
+    const [kop, ...fler] = kopen(f);
+    const fraga = rensaFraga(f)?.fraga;
+    return kop && !fler.length && fraga && obetalda.delete(kop) ? [{ kop, fraga }] : [];
+  });
+  const kundfragor = (svar.kundfragor ?? []).filter((f) => f.typ !== 'betaldatum').flatMap((f) => {
+    const kop = kopen(f).filter((k) => kvar.delete(k));
     const fraga = rensaFraga(f);
     return kop.length && fraga ? [{ ...fraga, kop }] : [];
   });
 
-  return { filer: resultat, kundfragor, anteckningar: (svar.anteckningar ?? []).filter((a) => String(a).trim()), kontroller, hoppade };
+  return { filer: resultat, kundfragor, betalfragor, anteckningar: (svar.anteckningar ?? []).filter((a) => String(a).trim()), kontroller, hoppade };
 }
