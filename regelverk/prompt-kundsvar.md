@@ -16,4 +16,4 @@ Du är Enkla Boksluts Redovisnings-AI för löpande bokföring i K1. Ett köp el
 
 "datum" fyller du bara i när svaret ger ett datum som saknades eller var fel, annars tom sträng.
 Systemet bokför betalkontot och momskontona. Lägg dem inte i "delar", men "delar" är aldrig tom. Är en faktura inte betald väntar systemet själv med verifikationen.
-Säg i motiveringen vad i svaret som avgjorde.
+Visa i loggen vad i svaret som avgjorde, med källan "Kundens svar".

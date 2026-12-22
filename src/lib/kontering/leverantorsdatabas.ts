@@ -42,7 +42,7 @@ export const leverantorstext = (l: Leverantorspost) => [
 // ---------- verktyget ----------
 
 /** Hur AI:n använder träffen. */
-const FOLJ = 'Instruktionerna är byråns egna: följ dem, då är bedömningen klar för det de täcker. Kontrollera att det är samma bolag, ett annat VAT-nummer eller land kan ge en annan moms. Det instruktionen inte nämner prövar du mot reglerna. Säg i motiveringen att du följt leverantörsdatabasen.';
+const FOLJ = 'Instruktionerna är byråns egna: följ dem, då är bedömningen klar för det de täcker. Kontrollera att det är samma bolag, ett annat VAT-nummer eller land kan ge en annan moms. Det instruktionen inte nämner prövar du mot reglerna. I loggen är uppgiften fortfarande raden på underlaget, och "Leverantörsdatabasen" står bland reglerna för de beslut som bygger på instruktionen.';
 
 export const SOKVERKTYG = 'sok_leverantor';
 

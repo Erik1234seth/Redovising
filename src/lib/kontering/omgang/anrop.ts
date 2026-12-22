@@ -27,6 +27,22 @@ const talEllerNull = { type: ['number', 'null'] };
 const objekt = (properties: Record<string, object>) => ({ type: 'object', additionalProperties: false, required: Object.keys(properties), properties });
 const lista = (items: object, description?: string) => ({ type: 'array', ...(description ? { description } : {}), items });
 
+/** Vad ett steg i beslutsloggen gäller, och var uppgiften som avgjorde står. */
+export const LOGGSTEG = ['Konto', 'Moms', 'Avdrag', 'Tidpunkt', 'Betalning', 'Övrigt'] as const;
+export const LOGGKALLOR = ['Underlaget', 'Kundens uppgifter', 'Kundens svar', 'Banken', 'Tidigare bokföring'] as const;
+/** Står bland reglerna i ett steg som bygger på byråns instruktion för leverantören. */
+export const LEVERANTORSSTOD = 'Leverantörsdatabasen';
+
+/** Ett beslut: uppgiften som avgjorde, vad den ledde till, och kontot och reglerna det bygger på. */
+export interface Loggsteg {
+  steg: (typeof LOGGSTEG)[number];
+  kalla: (typeof LOGGKALLOR)[number];
+  uppgift: string;
+  beslut: string;
+  konto: string;
+  regler: string[];
+}
+
 export type Status = 'Godkänd' | 'Granskning' | 'Komplettering' | 'Utanför';
 
 /** Bokföringen av en affär. Samma i Flöde och i Kundsvar (../kundsvar). */
@@ -53,8 +69,15 @@ export const KONTERING = objekt({
     type: 'string', enum: ['inte', 'eu-vara', 'eu-tjanst', 'utanfor-eu-tjanst', 'sverige-tjanst', 'sverige-vara'],
     description: 'Bara när köpet läggs på ett tillgångskonto och har omvänd moms eller är ett EU-förvärv: vad som köpts och varifrån. Annars "inte" — för andra konton följer det av kontot',
   },
-  regler: lista(text, 'Regel-ID för reglerna som avgjorde, t.ex. LÖP-034'),
-  motivering: { type: 'string', description: 'En eller två meningar på svenska till byrån: vad affären är och varför kontot och momsen är rätt' },
+  motivering: { type: 'string', description: 'En mening på svenska till byrån: vad affären är och hur den bokförs' },
+  logg: { minItems: 1, ...lista(objekt({
+    steg: { type: 'string', enum: [...LOGGSTEG], description: 'Vad beslutet gäller' },
+    kalla: { type: 'string', enum: [...LOGGKALLOR], description: 'Var uppgiften i "uppgift" står' },
+    uppgift: { type: 'string', description: 'Uppgiften som avgjorde, högst 15 ord: så som den står i källan, med belopp när det finns, t.ex. "Klarna - transaction fee 62,90 kr" eller "Moms 25 %: 49,75 kr". Saknas uppgiften skriver du att den saknas' },
+    beslut: { type: 'string', description: 'Vad det betyder för bokföringen, i en kort mening. Räkna inte upp regel-ID eller kontonummer här' },
+    konto: { type: 'string', description: 'Kontot i "delar" som beslutet ledde till, annars tom sträng' },
+    regler: lista(text, 'Regel-ID för reglerna beslutet bygger på, t.ex. LÖP-034. Bara de som avgjorde just det här. Byråns instruktion för leverantören anges som "Leverantörsdatabasen"'),
+  }), 'Beslutsloggen till byrån, i den ordning besluten togs: ett steg per beslut, oftast två till fem. Varje konto i "delar" har ett steg, och momsen har ett. Ta inte med självklarheter som inte påverkade bokföringen') },
   att_avgora: { type: 'string', description: 'Vid Granskning: exakt vad byrån behöver avgöra, i en mening. Annars tom sträng' },
 });
 
@@ -134,8 +157,8 @@ export interface Konteringssvar {
   moms_ej_bokford: number;
   betalkonto: string;
   kopt_som: string;
-  regler: string[];
   motivering: string;
+  logg: Loggsteg[];
   att_avgora: string;
 }
 

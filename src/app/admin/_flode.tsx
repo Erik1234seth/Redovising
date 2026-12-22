@@ -53,6 +53,9 @@ const nyttFranKunden = (u: Underlag) => !!u.kund_svar_at && (!u.flode_at || u.ku
 
 interface Flagga { typ: string; allvar: 'stopp' | 'granskning'; text: string }
 
+/** Ett beslut i AI:ns logg: uppgiften som avgjorde, vad den ledde till, och kontot och reglerna det bygger på. */
+interface Loggsteg { steg: string; kalla: string; uppgift: string; beslut: string; konto: string; regler: string[] }
+
 interface Tx {
   nr: number;
   datum: string | null;
@@ -87,6 +90,8 @@ interface Tx {
     momsdelar: Momsdel[] | null;
     omvand: Omvand | null;
     motivering: string;
+    /** Saknas i körningar från före 2026-12-23. */
+    logg?: Loggsteg[];
     regler: string[];
     flaggor: Flagga[];
     omdome: 'gron' | 'gul' | 'rod';
@@ -325,6 +330,8 @@ const Egna = createContext<Record<string, string>>({});
 
 /** Kontona att välja bland, konto → namn. */
 const Kontoplan = createContext<Record<string, string>>({});
+/** Reglerna i regelverk/, efter regel-ID, och leverantörsdatabasens instruktioner efter VAT-nummer. */
+const Regler = createContext<Record<string, { villkor: string; regel: string }>>({});
 
 const Atgarder = createContext<{
   sparaAnteckning: (transaktionId: string, text: string) => Promise<void>;
@@ -345,6 +352,7 @@ export function Flode({ userId, personKey }: { userId: string; /** Personkortets
   const [gamla, setGamla] = useState<GammalFlodesTx[]>([]);
   const [egnaAnteckningar, setAnteckningar] = useState<Record<string, string>>({});
   const [kontoplan, setKontoplan] = useState<Record<string, string>>({});
+  const [regler, setRegler] = useState<Record<string, { villkor: string; regel: string }>>({});
   const [granskaVy, setGranskaVy] = useState<GranskaVy>('alla');
   const [laddfel, setLaddfel] = useState('');
   const [flik, setFlik] = useState<Flik | null>(null);
@@ -392,6 +400,10 @@ export function Flode({ userId, personKey }: { userId: string; /** Personkortets
       setGamla(data.gamla ?? []);
       setAnteckningar(data.anteckningar ?? {});
       setKontoplan(Object.fromEntries(((data.kontoplan ?? []) as { konto: string; namn: string }[]).map((k) => [k.konto, k.namn])));
+      setRegler(Object.fromEntries([
+        ...((data.regler ?? []) as { id: string; villkor: string; regel: string }[]).map((r) => [r.id, r]),
+        ...((data.leverantorer ?? []) as { namn: string; nummer: string; instruktion: string }[]).map((l) => [l.nummer.replace(/\s/g, ''), { villkor: l.namn, regel: l.instruktion }]),
+      ]));
       setOlasbara(data.olasbara ?? []);
       setLaddfel('');
     } catch (err) {
@@ -824,6 +836,7 @@ export function Flode({ userId, personKey }: { userId: string; /** Personkortets
     <Atgarder.Provider value={atgarder}>
      <Egna.Provider value={egnaAnteckningar}>
      <Kontoplan.Provider value={kontoplan}>
+     <Regler.Provider value={regler}>
      <Pending.Provider value={pending}>
       <div>
         {/* Rullar i sidled när flikarna inte får plats; linjen under ritas som skugga så att den inte klipps */}
@@ -1056,6 +1069,7 @@ export function Flode({ userId, personKey }: { userId: string; /** Personkortets
         {vald === 'bank' && bank?.kopplad && <BankFlik bank={bank} />}
       </div>
      </Pending.Provider>
+     </Regler.Provider>
      </Kontoplan.Provider>
      </Egna.Provider>
     </Atgarder.Provider>
@@ -1172,9 +1186,8 @@ function VerKort({ v, post, oppen, onKlick, onAndrad }: { v: Verif; post?: Post;
               <section className="text-slate-600 space-y-1">
                 {k && (
                   <>
-                    <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1">AI:ns resonemang</h4>
+                    <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1">Vad det gäller</h4>
                     <p className="text-slate-700 leading-relaxed">{k.motivering}</p>
-                    {t?.antaganden && <p className="text-slate-500">Antaganden: {t.antaganden}</p>}
                   </>
                 )}
                 {filer.length > 0 && (
@@ -1188,6 +1201,7 @@ function VerKort({ v, post, oppen, onKlick, onAndrad }: { v: Verif; post?: Post;
               </section>
             </div>
           )}
+          {t && k && lage !== 'andra' && <Beslutslogg t={t} fil={filer[0]} />}
 
           {lage === 'anteckna' && post && <Anteckna post={post} onStang={() => setLage('')} />}
           {fel && <p className="text-xs text-red-600">{fel}</p>}
@@ -1208,6 +1222,77 @@ function VerKort({ v, post, oppen, onKlick, onAndrad }: { v: Verif; post?: Post;
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+/**
+ * AI:ns beslut ett för ett: det som stod på underlaget, vad det ledde till, och
+ * kontot och reglerna det bygger på. Regeln fälls ut när man klickar på den.
+ * Körningar från före loggen har bara reglerna.
+ */
+function Beslutslogg({ t, fil }: { t: Tx; fil?: { id: string; namn: string } }) {
+  const kontoplan = useContext(Kontoplan);
+  const regler = useContext(Regler);
+  /** Regeln som är utfälld, som "steg:regel". */
+  const [oppen, setOppen] = useState('');
+  const k = t.kontering!;
+  const logg = k.logg ?? [];
+  if (!logg.length && !k.regler.length && !t.antaganden) return null;
+
+  const knappar = (i: number, ids: string[]) => ids.map((id) => {
+    const nyckel = `${i}:${id}`;
+    return (
+      <button key={id} type="button" onClick={() => setOppen(oppen === nyckel ? '' : nyckel)} aria-expanded={oppen === nyckel}
+        className={`text-xs rounded-full px-2 py-0.5 border whitespace-nowrap ${oppen === nyckel ? 'bg-blue-600 border-blue-600 text-white' : 'bg-white border-slate-300 text-slate-600 hover:border-blue-400 hover:text-blue-700'}`}>
+        {id}
+      </button>
+    );
+  });
+  const regeltext = (i: number, ids: string[]) => ids.filter((id) => oppen === `${i}:${id}`).map((id) => {
+    const r = regler[id === 'Leverantörsdatabasen' ? t.vat_nummer.replace(/\s/g, '') : id];
+    return (
+      <div key={id} className="mt-2 rounded-lg bg-blue-50 px-3 py-2 text-xs text-slate-700 leading-relaxed">
+        <p className="font-medium text-slate-800">{id}{r?.villkor && `: ${r.villkor}`}</p>
+        <p className="mt-0.5 whitespace-pre-line">{r?.regel ?? 'Texten finns inte längre i regelverket.'}</p>
+      </div>
+    );
+  });
+
+  return (
+    <div>
+      <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1">
+        {logg.length ? 'AI:ns beslutslogg' : 'AI:ns regler'}{t.andrad && <span className="font-normal normal-case tracking-normal"> — så tänkte AI:n innan ni ändrade</span>}
+      </h4>
+      {logg.length > 0 ? (
+        <ol className="border border-slate-200 rounded-lg divide-y divide-slate-200">
+          {logg.map((l, i) => (
+            <li key={i} className="px-3 py-2.5">
+              <div className="grid gap-x-4 gap-y-1.5 md:grid-cols-[5rem_minmax(0,1fr)_minmax(0,1fr)_12.5rem]">
+                <p className="text-xs font-medium text-slate-500 md:pt-0.5">{i + 1}. {l.steg}</p>
+                <div>
+                  <p className="text-slate-800">{l.uppgift}</p>
+                  {l.kalla === 'Underlaget' && fil
+                    ? <a href={filLank(fil.id)} target="_blank" rel="noreferrer" className="text-xs text-blue-700 hover:underline">Underlaget</a>
+                    : <p className="text-xs text-slate-500">{l.kalla}</p>}
+                </div>
+                <p className="text-slate-700">{l.beslut}</p>
+                <div className="flex flex-wrap items-start content-start gap-1">
+                  {l.konto && <span className="text-xs rounded-lg bg-slate-100 text-slate-800 px-2 py-0.5">{l.konto} {kontoplan[l.konto]}</span>}
+                  {knappar(i, l.regler)}
+                </div>
+              </div>
+              {regeltext(i, l.regler)}
+            </li>
+          ))}
+        </ol>
+      ) : k.regler.length > 0 && (
+        <>
+          <div className="flex flex-wrap items-center gap-1">{knappar(0, k.regler)}</div>
+          {regeltext(0, k.regler)}
+        </>
+      )}
+      {t.antaganden && <p className="text-slate-500 mt-1.5">Antaganden: {t.antaganden}</p>}
     </div>
   );
 }
@@ -1553,10 +1638,8 @@ function TxDetaljer({ post: p, onAngra, onGodkann, sparar }: { post: Post; onAng
 
       {k && (
         <section>
-          <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1">AI:ns resonemang</h4>
-          <p className="text-slate-700 leading-relaxed">{k.motivering}</p>
-          {t.antaganden && <p className="text-slate-500 mt-1.5">Antaganden: {t.antaganden}</p>}
-          {k.regler.length > 0 && <p className="text-slate-500 mt-1">Regler: {k.regler.join(', ')}</p>}
+          {k.motivering && <p className="text-slate-800 leading-relaxed mb-3">{k.motivering}</p>}
+          <Beslutslogg t={t} fil={p.filer[0]} />
           {t.omkord && (
             <p className="text-slate-500 mt-1">
               Bokförd igen med kundens svar {DAGEN.format(new Date(t.omkord.at))}{t.omkord.lost ? ' — det räckte, och den bokfördes.' : ' — det räckte inte än.'}

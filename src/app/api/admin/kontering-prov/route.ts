@@ -6,7 +6,7 @@ import { utanOmkorda } from '@/lib/kontering/omgang/korningar';
 import { olasbar } from '@/lib/kontering/omgang/filer';
 import { pendingInfo } from '@/lib/kontering/kundsvar';
 import { BETAL_OCH_MOMS } from '@regelverk/konton';
-import { kontoplan } from '@regelverk/las';
+import { kontoplan, leverantorer, regler } from '@regelverk/las';
 
 /**
  * Flöde i personkortet — konteringen (@/lib/kontering/omgang). Körningarna
@@ -182,6 +182,8 @@ export async function GET(request: NextRequest) {
       pending,
       // Kontona att välja bland i Redigera
       kontoplan: kontoplan().map(({ konto, namn }) => ({ konto, namn })),
+      regler: regler().map(({ id, villkor, regel }) => ({ id, villkor, regel })),
+      leverantorer: leverantorer().map(({ namn, nummer, instruktion }) => ({ namn, nummer, instruktion })),
       gamla,
       anteckningar: Object.fromEntries((egna ?? []).filter((t) => t.byrans_anteckning?.trim()).map((t) => [t.id, t.byrans_anteckning])),
       // Underlag AI:n inte kan läsa: de körs aldrig, så de visas i Granska i stället för att gömmas

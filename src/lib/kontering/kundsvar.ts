@@ -248,11 +248,11 @@ async function visaIFlode(supabase: SupabaseClient, userId: string, andrade: Map
           if (plan[1]) faktura = { datum: plan[0].datum, betalning: { datum: plan[1].datum, rader: visa(plan[1].rader) } };
         } catch { /* Verifikationen visas inte — konteringen syns ändå */ }
       }
-      const { flaggor, omdome, status, konto, motkonto, momssats, momsdelar, omvand, motivering, regler } = k;
+      const { flaggor, omdome, status, konto, motkonto, momssats, momsdelar, omvand, motivering, logg, regler } = k;
       const nytt: Partial<ResultatTransaktion> = {
         datum: t.datum, kronor: t.kronor, saknas: t.tillrackligt.saknas, preliminara: [], fel: null, verifikation, faktura,
         omkord: { at: nu, antal: t.tillrackligt.omkorningar ?? 1, lost: omdome === 'gron' },
-        kontering: { status, konto, kontonamn: konto ? kontonamn(konto) : '', motkonto, momssats, momsdelar, omvand, motivering, regler, flaggor, omdome },
+        kontering: { status, konto, kontonamn: konto ? kontonamn(konto) : '', motkonto, momssats, momsdelar, omvand, motivering, logg, regler, flaggor, omdome },
       };
       Object.assign(x, nytt);
       gjorda.add(x.transaktionId!);

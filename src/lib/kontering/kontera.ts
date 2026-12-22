@@ -5,7 +5,7 @@ import {
 } from '@regelverk/konton';
 import { arRegel, kontonamn, slaUppKonto } from '@regelverk/las';
 import { svenskDag } from '@/lib/dagskassa';
-import type { Konteringssvar, Status } from './omgang/anrop';
+import { LEVERANTORSSTOD, type Konteringssvar, type Loggsteg, type Status } from './omgang/anrop';
 import { tolkaBetalsatt, type Betalsatt } from './betalsatt';
 import { momsI, momsText, rensaMomsdelar, slaIhopDelar, tolkaOmvand, type Momsdel } from './momsdelar';
 import { arUtlandsk, iKronor, raknaOmTillKronor, type Kronor } from './kronor';
@@ -66,7 +66,9 @@ export interface Kontering {
   /** Betalkontot när affären betalats en annan väg än kunden brukar. */
   motkonto: string | null;
   motivering: string;
-  /** Regel-ID ur regelverk/regler-lopande.xlsx. */
+  /** Besluten ett för ett: uppgiften, beslutet, kontot och reglerna. */
+  logg: Loggsteg[];
+  /** Regel-ID ur regelverk/regler-lopande.xlsx, alla i loggen. */
   regler: string[];
   flaggor: Flagga[];
   omdome: Omdome;
@@ -246,6 +248,15 @@ export function prova(t: Transaktion, betalsatt: Betalsatt, s: Konteringssvar): 
   }
   if (arUtlandsk(t)) flagga('valuta', `Beloppet är i ${t.valuta}${t.datum ? ` och det finns ingen kurs för ${t.datum}` : ' och datum saknas'} — räkna om till kronor.`);
 
+  // Loggen visar bara konton och regler som finns
+  const logg = (s.logg ?? []).map((l) => ({
+    ...l,
+    uppgift: String(l.uppgift ?? '').trim(),
+    beslut: String(l.beslut ?? '').trim(),
+    konto: slaUppKonto(l.konto) ? l.konto.trim() : '',
+    regler: [...new Set((l.regler ?? []).map((id) => String(id).trim()))].filter((id) => arRegel(id) || id === LEVERANTORSSTOD),
+  })).filter((l) => l.uppgift || l.beslut);
+
   return {
     status: s.status,
     konto: huvudkonto || null,
@@ -255,7 +266,8 @@ export function prova(t: Transaktion, betalsatt: Betalsatt, s: Konteringssvar): 
     omvand: omvandFor(huvudkonto, valdOmvand),
     motkonto,
     motivering: String(s.motivering ?? ''),
-    regler: [...new Set((s.regler ?? []).map((id) => String(id).trim()))].filter(arRegel),
+    logg,
+    regler: [...new Set(logg.flatMap((l) => l.regler))].filter(arRegel),
     flaggor,
     omdome: omdomeAv(flaggor),
   };

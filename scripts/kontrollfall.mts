@@ -106,7 +106,7 @@ async function kor([id, , underlag, beslut, utfall, debet, kredit]: string[]) {
       `${id}  ${underlag.replace(/\s+/g, ' ')}`,
       `   facit: ${beslut} | ${somText(facit)} | ${utfall.replace(/\s+/g, ' ')}`,
       `   AI:    ${statusar.join('+') || 'ingen affär'} | ${somText(rader)}`,
-      ...tx.map((t) => `          ${t.kontering.regler.join(' ')} — ${t.kontering.motivering} ${t.kontering.att_avgora}${t.saknas.length ? ` Saknas: ${t.saknas.map((x) => x.vad).join(', ')}` : ''}`),
+      ...tx.map((t) => `          ${[...new Set(t.kontering.logg.flatMap((l) => l.regler))].join(' ')} — ${t.kontering.motivering} ${t.kontering.att_avgora}${t.saknas.length ? ` Saknas: ${t.saknas.map((x) => x.vad).join(', ')}` : ''}`),
       ...(anteckning ? [`          anteckning: ${anteckning}`] : []),
       ...flaggor.map((f) => `          kontroll: ${f}`),
     ].join('\n'));

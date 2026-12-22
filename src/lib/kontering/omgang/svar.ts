@@ -56,6 +56,8 @@ export interface ResultatTransaktion {
     motkonto?: string | null;
     /** Saknas i körningar från före 2026-12-21. */
     status?: Kontering['status'];
+    /** Beslutsloggen. Saknas i körningar från före 2026-12-23. */
+    logg?: Kontering['logg'];
   }) | null;
   verifikation: { konto: string; kontonamn: string; belopp: number }[] | null;
   /**
@@ -263,6 +265,7 @@ async function provaTransaktion(
         momsdelar: k.momsdelar,
         omvand: k.omvand,
         motivering: k.motivering,
+        logg: k.logg,
         regler: k.regler,
         flaggor,
         omdome: omdomeAv(flaggor),
