@@ -1,3 +1,4 @@
+-- Körd mot databasen 2026-12-22.
 -- Stänger tabeller som gick att nå för vem som helst med den publika nyckeln
 -- (den ligger öppet i hemsidans kod). Reglerna hette "Service role ..." men
 -- gällde rollen public, alltså alla: leads och abonnemang gick att läsa,

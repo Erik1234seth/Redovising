@@ -1,3 +1,4 @@
+-- Körd mot databasen 2026-12-22.
 -- Kunden får bara ändra sina egna uppgifter i profiles, inte det som avgör
 -- betalning, pris eller vems profilen är. Regeln "Users can update own profile"
 -- begränsar raden men inte fälten, så kunden kunde sätta subscription_status
