@@ -4,7 +4,8 @@ import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import { createClient } from '@/lib/supabase';
-import { husavdragEtikett, type Husavdrag } from '@/lib/husavdrag';
+import type { Husavdrag } from '@/lib/husavdrag';
+import { fakturaTexter, type Fakturasprak } from '@/lib/fakturasprak';
 import { formatBelopp } from '@/lib/valuta';
 
 const NAV_BG = '#173b57';
@@ -41,6 +42,7 @@ interface Faktura {
   husavdrag: Husavdrag | null;
   dokumenttyp: 'faktura' | 'offert';
   valuta: string | null;
+  sprak: Fakturasprak;
 }
 
 function fmtDatum(s: string) {
@@ -100,6 +102,8 @@ export default function FakturaVyPage() {
 
   const arOffert = faktura.dokumenttyp === 'offert';
   const dokNamn = arOffert ? 'Offert' : 'Faktura';
+  // Det kunden ser i filnamn och ämnesrad
+  const kundensDokNamn = fakturaTexter(faktura.sprak, faktura.dokumenttyp).dok.namn;
 
   const betalningsDagar = Math.round(
     (new Date(faktura.forfallo_datum).getTime() - new Date(faktura.faktura_datum).getTime()) / 86400000
@@ -140,6 +144,7 @@ export default function FakturaVyPage() {
         husavdrag: faktura!.husavdrag,
         dokumenttyp: faktura!.dokumenttyp,
         valuta: faktura!.valuta,
+        sprak: faktura!.sprak,
       },
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     }) as any);
@@ -167,7 +172,7 @@ export default function FakturaVyPage() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `${dokNamn}-${faktura!.faktura_nr}-${faktura!.kund_namn}.pdf`;
+    a.download = `${kundensDokNamn}-${faktura!.faktura_nr}-${faktura!.kund_namn}.pdf`;
     a.click();
     URL.revokeObjectURL(url);
   }
@@ -187,7 +192,7 @@ export default function FakturaVyPage() {
         body: JSON.stringify({
           to: sendEmail.trim(),
           pdfBase64: base64,
-          fakturaName: `${dokNamn}-${faktura!.faktura_nr}`,
+          fakturaName: `${kundensDokNamn}-${faktura!.faktura_nr}`,
           fakturaId: faktura!.id,
           fakturaInfo: {
             faktura_nr: faktura!.faktura_nr,
@@ -222,6 +227,7 @@ export default function FakturaVyPage() {
           husavdrag: faktura!.husavdrag,
           dokumenttyp: faktura!.dokumenttyp,
           valuta: faktura!.valuta,
+          sprak: faktura!.sprak,
         }),
       });
       const data = await res.json();
@@ -344,21 +350,22 @@ function FakturaInnehall({
   betalningsDagar: number;
   profile: { full_name: string | null; company_name: string | null; org_nr: string | null; phone: string | null; email: string; adress: string | null; postnummer: string | null; ort: string | null; momsnr: string | null } | null;
 }) {
-  const offert = faktura.dokumenttyp === 'offert';
-  const fmt = (n: number) => formatBelopp(n, faktura.valuta);
+  const t = fakturaTexter(faktura.sprak, faktura.dokumenttyp);
+  const betalningsinfo = faktura.betalningsinfo && t.betalning(faktura.betalningsinfo);
+  const fmt = (n: number) => formatBelopp(n, faktura.valuta, faktura.sprak);
   return (
     <div style={{ fontFamily: 'system-ui, sans-serif', color: '#1e293b' }}>
 
       {/* Header */}
       <div style={{ marginBottom: 40 }}>
-        <div style={{ fontSize: 28, fontWeight: 800, color: NAV_BG, letterSpacing: '-0.5px' }}>{offert ? 'OFFERT' : 'FAKTURA'}</div>
-        <div style={{ fontSize: 13, color: '#64748b', marginTop: 2 }}>Nr {faktura.faktura_nr}</div>
+        <div style={{ fontSize: 28, fontWeight: 800, color: NAV_BG, letterSpacing: '-0.5px' }}>{t.dok.namn.toUpperCase()}</div>
+        <div style={{ fontSize: 13, color: '#64748b', marginTop: 2 }}>{t.nr} {faktura.faktura_nr}</div>
       </div>
 
       {/* Parter */}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16, marginBottom: 32 }}>
         <div style={{ backgroundColor: '#F8FAFC', borderRadius: 10, padding: 16 }}>
-          <div style={{ fontSize: 10, fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: 1, marginBottom: 8 }}>Från</div>
+          <div style={{ fontSize: 10, fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: 1, marginBottom: 8 }}>{t.fran}</div>
           <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 2 }}>{profile?.company_name ?? profile?.full_name ?? ''}</div>
           {profile?.company_name && <div style={{ fontSize: 12, color: '#64748b', marginBottom: 8 }}>{profile.full_name}</div>}
 
@@ -374,17 +381,17 @@ function FakturaInnehall({
           )}
 
           <div style={{ borderTop: '1px solid #E2E8F0', paddingTop: 8 }}>
-            {profile?.org_nr && <div style={{ fontSize: 12, color: '#64748b', marginBottom: 2 }}>Org-nr: {profile.org_nr}</div>}
-            {profile?.momsnr && <div style={{ fontSize: 12, color: '#64748b', marginBottom: 2 }}>Moms-nr: {profile.momsnr}</div>}
+            {profile?.org_nr && <div style={{ fontSize: 12, color: '#64748b', marginBottom: 2 }}>{t.orgNr}: {profile.org_nr}</div>}
+            {profile?.momsnr && <div style={{ fontSize: 12, color: '#64748b', marginBottom: 2 }}>{t.momsNr}: {profile.momsnr}</div>}
             {profile?.email && <div style={{ fontSize: 12, color: '#64748b', marginBottom: 2 }}>{profile.email}</div>}
             {profile?.phone && <div style={{ fontSize: 12, color: '#64748b' }}>{profile.phone}</div>}
           </div>
         </div>
         <div style={{ backgroundColor: '#F8FAFC', borderRadius: 10, padding: 16 }}>
-          <div style={{ fontSize: 10, fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: 1, marginBottom: 8 }}>Till</div>
+          <div style={{ fontSize: 10, fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: 1, marginBottom: 8 }}>{t.till}</div>
           <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 4 }}>{faktura.kund_namn}</div>
-          {faktura.kund_org_nr && <div style={{ fontSize: 12, color: '#64748b', marginBottom: 2 }}>Org-nr: {faktura.kund_org_nr}</div>}
-          {faktura.kund_vat_nr && <div style={{ fontSize: 12, color: '#64748b', marginBottom: 2 }}>VAT-nr: {faktura.kund_vat_nr}</div>}
+          {faktura.kund_org_nr && <div style={{ fontSize: 12, color: '#64748b', marginBottom: 2 }}>{t.orgNr}: {faktura.kund_org_nr}</div>}
+          {faktura.kund_vat_nr && <div style={{ fontSize: 12, color: '#64748b', marginBottom: 2 }}>{t.vatNr}: {faktura.kund_vat_nr}</div>}
           {faktura.kund_adress && <div style={{ fontSize: 12, color: '#64748b', marginBottom: 2 }}>{faktura.kund_adress}</div>}
           {(faktura.kund_postnummer || faktura.kund_ort) && (
             <div style={{ fontSize: 12, color: '#64748b', marginBottom: 2 }}>
@@ -398,10 +405,10 @@ function FakturaInnehall({
       {/* Datumrad */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 0, marginBottom: 28, borderTop: `2px solid ${NAV_BG}`, paddingTop: 12 }}>
         {([
-          [offert ? 'Offertdatum' : 'Fakturadatum', fmtDatum(faktura.faktura_datum)],
-          [offert ? 'Giltig till' : 'Förfallodatum', fmtDatum(faktura.forfallo_datum)],
-          [offert ? 'Offertnummer' : 'Fakturanummer', faktura.faktura_nr],
-          [offert ? 'Giltighetstid' : 'Betalningsvillkor', `${betalningsDagar} dagar`],
+          [t.dok.datum, fmtDatum(faktura.faktura_datum)],
+          [t.dok.forfaller, fmtDatum(faktura.forfallo_datum)],
+          [t.dok.nummer, faktura.faktura_nr],
+          [t.dok.villkor, `${betalningsDagar} ${t.dagar}`],
         ] as [string, string][]).map(([label, val]) => (
           <div key={label}>
             <div style={{ fontSize: 10, fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 4 }}>{label}</div>
@@ -414,7 +421,7 @@ function FakturaInnehall({
       <table style={{ width: '100%', borderCollapse: 'collapse', marginBottom: 24 }}>
         <thead>
           <tr style={{ backgroundColor: NAV_BG }}>
-            {['Beskrivning', 'Antal', 'Enhet', 'À-pris', 'Moms', 'Summa exkl. moms'].map((h, i) => (
+            {[t.beskrivning, t.antal, t.enhet, t.apris, t.moms, t.summaExkl].map((h, i) => (
               <th key={h} style={{
                 padding: '8px 10px', fontSize: 10, fontWeight: 700, color: 'white',
                 textAlign: i > 1 ? 'right' : 'left', textTransform: 'uppercase', letterSpacing: 0.5,
@@ -427,7 +434,7 @@ function FakturaInnehall({
             <tr key={i} style={{ backgroundColor: i % 2 === 1 ? '#F8FAFC' : 'white' }}>
               <td style={{ padding: '8px 10px', fontSize: 12 }}>{r.beskrivning}</td>
               <td style={{ padding: '8px 10px', fontSize: 12, textAlign: 'right' }}>{r.antal}</td>
-              <td style={{ padding: '8px 10px', fontSize: 12, textAlign: 'right' }}>{r.enhet}</td>
+              <td style={{ padding: '8px 10px', fontSize: 12, textAlign: 'right' }}>{t.enhetsnamn(r.enhet)}</td>
               <td style={{ padding: '8px 10px', fontSize: 12, textAlign: 'right', whiteSpace: 'nowrap' }}>{fmt(r.apris)}</td>
               <td style={{ padding: '8px 10px', fontSize: 12, textAlign: 'right', whiteSpace: 'nowrap' }}>{r.momssats}%</td>
               <td style={{ padding: '8px 10px', fontSize: 12, fontWeight: 700, textAlign: 'right', whiteSpace: 'nowrap' }}>{fmt(r.antal * r.apris)}</td>
@@ -439,31 +446,31 @@ function FakturaInnehall({
       {/* Summering */}
       <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 32 }}>
         <div style={{ width: 280 }}>
-          <div style={{ fontSize: 10, fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 8 }}>Summering</div>
+          <div style={{ fontSize: 10, fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 8 }}>{t.summering}</div>
           {momsByRate.map(m => (
             <div key={m.sats} style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0', fontSize: 12, color: '#64748b' }}>
-              <span>Moms</span><span style={{ fontWeight: 600, color: '#1e293b' }}>{fmt(m.belopp)}</span>
+              <span>{t.moms}</span><span style={{ fontWeight: 600, color: '#1e293b' }}>{fmt(m.belopp)}</span>
             </div>
           ))}
           <div style={{ display: 'flex', justifyContent: 'space-between', padding: '5px 0', fontSize: 12, color: '#64748b', borderTop: '1px solid #E2E8F0', marginTop: 4, paddingTop: 6 }}>
-            <span>Totalt exkl. moms</span><span style={{ fontWeight: 600, color: '#1e293b' }}>{fmt(totalExkl)}</span>
+            <span>{t.totaltExkl}</span><span style={{ fontWeight: 600, color: '#1e293b' }}>{fmt(totalExkl)}</span>
           </div>
           {faktura.husavdrag ? (
             <>
               <div style={{ display: 'flex', justifyContent: 'space-between', padding: '5px 0', fontSize: 12, color: '#64748b' }}>
-                <span>Totalt inkl. moms</span><span style={{ fontWeight: 600, color: '#1e293b' }}>{fmt(totalInkl)}</span>
+                <span>{t.totaltInkl}</span><span style={{ fontWeight: 600, color: '#1e293b' }}>{fmt(totalInkl)}</span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0', fontSize: 12, color: '#059669' }}>
-                <span>{husavdragEtikett(faktura.husavdrag.typ)} {faktura.husavdrag.procent}%</span><span style={{ fontWeight: 700 }}>−{fmt(faktura.husavdrag.avdrag)}</span>
+                <span>{t.husavdrag(faktura.husavdrag.typ)} {faktura.husavdrag.procent}%</span><span style={{ fontWeight: 700 }}>−{fmt(faktura.husavdrag.avdrag)}</span>
               </div>
               <div style={{ borderTop: `2px solid ${NAV_BG}`, marginTop: 6, paddingTop: 8, display: 'flex', justifyContent: 'space-between' }}>
-                <span style={{ fontSize: 14, fontWeight: 800, color: NAV_BG }}>Att betala</span>
+                <span style={{ fontSize: 14, fontWeight: 800, color: NAV_BG }}>{t.attBetala}</span>
                 <span style={{ fontSize: 14, fontWeight: 800, color: NAV_BG }}>{fmt(faktura.husavdrag.att_betala)}</span>
               </div>
             </>
           ) : (
             <div style={{ borderTop: `2px solid ${NAV_BG}`, marginTop: 6, paddingTop: 8, display: 'flex', justifyContent: 'space-between' }}>
-              <span style={{ fontSize: 14, fontWeight: 800, color: NAV_BG }}>{offert ? 'Totalt' : 'Totalt att betala'}</span>
+              <span style={{ fontSize: 14, fontWeight: 800, color: NAV_BG }}>{t.dok.totalt}</span>
               <span style={{ fontSize: 14, fontWeight: 800, color: NAV_BG }}>{fmt(totalInkl)}</span>
             </div>
           )}
@@ -474,10 +481,10 @@ function FakturaInnehall({
       {faktura.husavdrag && (
         <div style={{ backgroundColor: '#ECFDF5', borderRadius: 10, padding: 16, marginBottom: 24, fontSize: 12, color: '#065F46', lineHeight: 1.6 }}>
           <div style={{ fontSize: 10, fontWeight: 700, color: '#059669', textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 6 }}>
-            {husavdragEtikett(faktura.husavdrag.typ)}
+            {t.husavdrag(faktura.husavdrag.typ)}
           </div>
-          <div>Personnummer: {faktura.husavdrag.personnummer}</div>
-          {faktura.husavdrag.fastighet && <div>Fastighet: {faktura.husavdrag.fastighet}</div>}
+          <div>{t.personnummer}: {faktura.husavdrag.personnummer}</div>
+          {faktura.husavdrag.fastighet && <div>{t.fastighet}: {faktura.husavdrag.fastighet}</div>}
           {faktura.husavdrag.info && <div style={{ whiteSpace: 'pre-line', marginTop: 4 }}>{faktura.husavdrag.info}</div>}
         </div>
       )}
@@ -487,28 +494,28 @@ function FakturaInnehall({
         <div style={{ display: 'grid', gridTemplateColumns: (faktura.betalningsinfo || faktura.dokumenttyp !== 'offert') && faktura.meddelande ? '1fr 1fr' : '1fr', gap: 16, borderTop: '1px solid #E2E8F0', paddingTop: 16 }}>
           {(faktura.betalningsinfo || faktura.dokumenttyp !== 'offert') && (
             <div>
-              <div style={{ fontSize: 10, fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 6 }}>Betalningsinfo</div>
-              {faktura.betalningsinfo && (() => {
-                const m = faktura.betalningsinfo?.match(/^([^:\n]+):\s*([\s\S]*)$/);
+              <div style={{ fontSize: 10, fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 6 }}>{t.betalningsinfo}</div>
+              {betalningsinfo && (() => {
+                const m = betalningsinfo.match(/^([^:\n]+):\s*([\s\S]*)$/);
                 return m ? (
                   <div style={{ fontSize: 12, color: '#475569', lineHeight: 1.6 }}>
                     <span style={{ fontWeight: 700, color: '#1e293b' }}>{m[1]}:</span>{' '}{m[2]}
                   </div>
                 ) : (
-                  <div style={{ fontSize: 12, color: '#475569', lineHeight: 1.6, whiteSpace: 'pre-line' }}>{faktura.betalningsinfo}</div>
+                  <div style={{ fontSize: 12, color: '#475569', lineHeight: 1.6, whiteSpace: 'pre-line' }}>{betalningsinfo}</div>
                 );
               })()}
               {faktura.dokumenttyp !== 'offert' && (
                 // Så att betalningen går att koppla till fakturan på kontoutdraget
                 <div style={{ fontSize: 12, color: '#475569', lineHeight: 1.6, marginTop: 4 }}>
-                  Ange fakturanummer <span style={{ fontWeight: 700, color: '#1e293b' }}>{faktura.faktura_nr}</span> som meddelande vid betalning.
+                  {t.angeNrFore} <span style={{ fontWeight: 700, color: '#1e293b' }}>{faktura.faktura_nr}</span> {t.angeNrEfter}
                 </div>
               )}
             </div>
           )}
           {faktura.meddelande && (
             <div>
-              <div style={{ fontSize: 10, fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 6 }}>Meddelande</div>
+              <div style={{ fontSize: 10, fontWeight: 700, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 6 }}>{t.meddelande}</div>
               <div style={{ fontSize: 12, color: '#475569', lineHeight: 1.6 }}>{faktura.meddelande}</div>
             </div>
           )}
@@ -518,10 +525,10 @@ function FakturaInnehall({
       {/* Sidfot */}
       <div style={{ marginTop: 48, paddingTop: 16, borderTop: '1px solid #F1F5F9', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         {profile?.email
-          ? <span style={{ fontSize: 12, color: '#64748b' }}>Frågor om fakturan? Maila till {profile.email}</span>
+          ? <span style={{ fontSize: 12, color: '#64748b' }}>{t.dok.fragor} {profile.email}</span>
           : <span />
         }
-        <span style={{ fontSize: 10, color: '#CBD5E1' }}>{offert ? 'Offert' : 'Faktura'} {faktura.faktura_nr}</span>
+        <span style={{ fontSize: 10, color: '#CBD5E1' }}>{t.dok.namn} {faktura.faktura_nr}</span>
       </div>
     </div>
   );

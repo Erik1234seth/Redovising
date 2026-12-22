@@ -15,14 +15,15 @@ export type Valuta = typeof VALUTOR[number]['kod'];
 
 export const STANDARD_VALUTA: Valuta = 'SEK';
 
-export function valutaEtikett(valuta: string | null | undefined) {
-  return !valuta || valuta === 'SEK' ? 'kr' : valuta;
+export function valutaEtikett(valuta: string | null | undefined, sprak?: string | null) {
+  return !valuta || valuta === 'SEK' ? (sprak === 'en' ? 'SEK' : 'kr') : valuta;
 }
 
 // Yen skrivs utan decimaler
 const UTAN_DECIMALER = ['JPY'];
 
-export function formatBelopp(n: number, valuta?: string | null, decimaler = 2) {
+export function formatBelopp(n: number, valuta?: string | null, sprak?: string | null) {
+  let decimaler = 2;
   if (valuta && UTAN_DECIMALER.includes(valuta)) decimaler = 0;
-  return n.toLocaleString('sv-SE', { minimumFractionDigits: decimaler, maximumFractionDigits: decimaler }) + ' ' + valutaEtikett(valuta);
+  return n.toLocaleString(sprak === 'en' ? 'en-GB' : 'sv-SE', { minimumFractionDigits: decimaler, maximumFractionDigits: decimaler }) + ' ' + valutaEtikett(valuta, sprak);
 }

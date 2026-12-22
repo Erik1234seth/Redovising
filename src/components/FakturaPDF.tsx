@@ -1,5 +1,6 @@
 import { Document, Page, Text, View, StyleSheet, Svg, Path } from '@react-pdf/renderer';
-import { husavdragEtikett, type Husavdrag } from '@/lib/husavdrag';
+import type { Husavdrag } from '@/lib/husavdrag';
+import { fakturaTexter, type Fakturasprak } from '@/lib/fakturasprak';
 import { formatBelopp } from '@/lib/valuta';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -44,6 +45,7 @@ export interface FakturaPDFData {
   husavdrag?: Husavdrag | null;
   dokumenttyp?: 'faktura' | 'offert';
   valuta?: string | null;
+  sprak?: Fakturasprak;
 }
 
 // ─── Styles ───────────────────────────────────────────────────────────────────
@@ -126,7 +128,8 @@ function fmtDatum(s: string) {
 
 export function FakturaPDF({ data }: { data: FakturaPDFData }) {
   const offert = data.dokumenttyp === 'offert';
-  const fmt = (n: number) => formatBelopp(n, data.valuta);
+  const t = fakturaTexter(data.sprak, data.dokumenttyp);
+  const fmt = (n: number) => formatBelopp(n, data.valuta, data.sprak);
   const radSummor = data.rader.map(r => {
     const exkl = r.antal * r.apris;
     const moms = exkl * (r.momssats / 100);
@@ -158,15 +161,15 @@ export function FakturaPDF({ data }: { data: FakturaPDFData }) {
             </Text>
           </View>
           <View style={s.headerRight}>
-            <Text style={s.fakturaNr}>{offert ? 'OFFERT' : 'FAKTURA'}</Text>
-            <Text style={{ fontSize: 9, color: '#64748b', marginBottom: 6 }}>Nr {data.faktura_nr}</Text>
+            <Text style={s.fakturaNr}>{t.dok.namn.toUpperCase()}</Text>
+            <Text style={{ fontSize: 9, color: '#64748b', marginBottom: 6 }}>{t.nr} {data.faktura_nr}</Text>
           </View>
         </View>
 
         {/* Parter */}
         <View style={s.parterRow}>
           <View style={s.partBox}>
-            <Text style={s.partLabel}>Från</Text>
+            <Text style={s.partLabel}>{t.fran}</Text>
             <Text style={s.partNamn}>{data.säljar_foretag ?? data.säljar_namn}</Text>
             {data.säljar_foretag && <Text style={s.partRad}>{data.säljar_namn}</Text>}
 
@@ -180,22 +183,22 @@ export function FakturaPDF({ data }: { data: FakturaPDFData }) {
             )}
 
             <View style={{ borderTopWidth: 0.5, borderTopColor: '#CBD5E1', paddingTop: 5 }}>
-              {data.säljar_org_nr && <Text style={s.partRad}>Org-nr: {data.säljar_org_nr}</Text>}
-              {data.säljar_momsnr && <Text style={s.partRad}>Moms-nr: {data.säljar_momsnr}</Text>}
+              {data.säljar_org_nr && <Text style={s.partRad}>{t.orgNr}: {data.säljar_org_nr}</Text>}
+              {data.säljar_momsnr && <Text style={s.partRad}>{t.momsNr}: {data.säljar_momsnr}</Text>}
               {data.säljar_email && <Text style={s.partRad}>{data.säljar_email}</Text>}
               {data.säljar_telefon && <Text style={s.partRad}>{data.säljar_telefon}</Text>}
             </View>
           </View>
           <View style={s.partBox}>
-            <Text style={s.partLabel}>Till</Text>
+            <Text style={s.partLabel}>{t.till}</Text>
             <Text style={s.partNamn}>{data.kund_namn}</Text>
-            {data.kund_org_nr && <Text style={s.partRad}>Org-nr: {data.kund_org_nr}</Text>}
-            {data.kund_vat_nr && <Text style={s.partRad}>VAT-nr: {data.kund_vat_nr}</Text>}
+            {data.kund_org_nr && <Text style={s.partRad}>{t.orgNr}: {data.kund_org_nr}</Text>}
+            {data.kund_vat_nr && <Text style={s.partRad}>{t.vatNr}: {data.kund_vat_nr}</Text>}
             {data.kund_adress && <Text style={s.partRad}>{data.kund_adress}</Text>}
             {(data.kund_postnummer || data.kund_ort) && (
               <Text style={s.partRad}>{[data.kund_postnummer, data.kund_ort].filter(Boolean).join(' ')}</Text>
             )}
-            {data.kund_land && data.kund_land !== 'Sverige' && <Text style={s.partRad}>{data.kund_land}</Text>}
+            {data.kund_land && data.kund_land !== 'Sverige' && <Text style={s.partRad}>{t.landsnamn(data.kund_land)}</Text>}
             {data.kund_email && <Text style={s.partRad}>{data.kund_email}</Text>}
           </View>
         </View>
@@ -203,39 +206,39 @@ export function FakturaPDF({ data }: { data: FakturaPDFData }) {
         {/* Datum */}
         <View style={s.datumRow}>
           <View style={s.datumBox}>
-            <Text style={s.datumLabel}>{offert ? 'Offertdatum' : 'Fakturadatum'}</Text>
+            <Text style={s.datumLabel}>{t.dok.datum}</Text>
             <Text style={s.datumVärde}>{fmtDatum(data.faktura_datum)}</Text>
           </View>
           {data.leverans_datum && (
             <View style={s.datumBox}>
-              <Text style={s.datumLabel}>Leveransdatum</Text>
+              <Text style={s.datumLabel}>{t.leveransdatum}</Text>
               <Text style={s.datumVärde}>{fmtDatum(data.leverans_datum)}</Text>
             </View>
           )}
           <View style={s.datumBox}>
-            <Text style={s.datumLabel}>{offert ? 'Giltig till' : 'Förfallodatum'}</Text>
+            <Text style={s.datumLabel}>{t.dok.forfaller}</Text>
             <Text style={s.datumVärde}>{fmtDatum(data.forfallo_datum)}</Text>
           </View>
           <View style={s.datumBox}>
-            <Text style={s.datumLabel}>{offert ? 'Offertnummer' : 'Fakturanummer'}</Text>
+            <Text style={s.datumLabel}>{t.dok.nummer}</Text>
             <Text style={s.datumVärde}>{data.faktura_nr}</Text>
           </View>
           <View style={s.datumBox}>
-            <Text style={s.datumLabel}>{offert ? 'Giltighetstid' : 'Betalningsvillkor'}</Text>
+            <Text style={s.datumLabel}>{t.dok.villkor}</Text>
             <Text style={s.datumVärde}>
-              {Math.round((new Date(data.forfallo_datum).getTime() - new Date(data.faktura_datum).getTime()) / 86400000)} dagar
+              {Math.round((new Date(data.forfallo_datum).getTime() - new Date(data.faktura_datum).getTime()) / 86400000)} {t.dagar}
             </Text>
           </View>
         </View>
 
         {/* Artiklar – header */}
         <View style={s.tableHeader}>
-          <Text style={[s.tableHeaderText, s.colBeskr]}>Beskrivning</Text>
-          <Text style={[s.tableHeaderText, s.colAntal, { textAlign: 'center' }]}>Antal</Text>
-          <Text style={[s.tableHeaderText, s.colEnhet, { textAlign: 'center' }]}>Enhet</Text>
-          <Text style={[s.tableHeaderText, s.colApris, { textAlign: 'right' }]}>À-pris</Text>
-          <Text style={[s.tableHeaderText, s.colMoms, { textAlign: 'center' }]}>Moms</Text>
-          <Text style={[s.tableHeaderText, s.colSumma, { textAlign: 'right' }]}>Summa</Text>
+          <Text style={[s.tableHeaderText, s.colBeskr]}>{t.beskrivning}</Text>
+          <Text style={[s.tableHeaderText, s.colAntal, { textAlign: 'center' }]}>{t.antal}</Text>
+          <Text style={[s.tableHeaderText, s.colEnhet, { textAlign: 'center' }]}>{t.enhet}</Text>
+          <Text style={[s.tableHeaderText, s.colApris, { textAlign: 'right' }]}>{t.apris}</Text>
+          <Text style={[s.tableHeaderText, s.colMoms, { textAlign: 'center' }]}>{t.moms}</Text>
+          <Text style={[s.tableHeaderText, s.colSumma, { textAlign: 'right' }]}>{t.summa}</Text>
         </View>
 
         {/* Artiklar – rader */}
@@ -245,7 +248,7 @@ export function FakturaPDF({ data }: { data: FakturaPDFData }) {
             <View key={i} style={[s.tableRow, i % 2 === 1 ? s.tableRowAlt : {}]}>
               <Text style={[s.tableText, s.colBeskr]}>{rad.beskrivning}</Text>
               <Text style={[s.tableText, s.colAntal, { textAlign: 'center' }]}>{rad.antal}</Text>
-              <Text style={[s.tableText, s.colEnhet, { textAlign: 'center' }]}>{rad.enhet}</Text>
+              <Text style={[s.tableText, s.colEnhet, { textAlign: 'center' }]}>{t.enhetsnamn(rad.enhet)}</Text>
               <Text style={[s.tableText, s.colApris, { textAlign: 'right' }]}>{fmt(rad.apris)}</Text>
               <Text style={[s.tableText, s.colMoms, { textAlign: 'center' }]}>{rad.momssats}%</Text>
               <Text style={[s.tableTextBold, s.colSumma]}>{fmt(exkl)}</Text>
@@ -256,30 +259,30 @@ export function FakturaPDF({ data }: { data: FakturaPDFData }) {
         {/* Summering */}
         <View style={s.sumRow}>
           <View style={s.sumBox}>
-            <Text style={{ fontSize: 7, fontFamily: 'Helvetica-Bold', color: '#94a3b8', textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 6 }}>Summering</Text>
+            <Text style={{ fontSize: 7, fontFamily: 'Helvetica-Bold', color: '#94a3b8', textTransform: 'uppercase', letterSpacing: 0.8, marginBottom: 6 }}>{t.summering}</Text>
             {momsByRate.map(m => (
               <View key={m.sats} style={s.sumLine}>
-                <Text style={s.sumLabel}>Moms</Text>
+                <Text style={s.sumLabel}>{t.moms}</Text>
                 <Text style={s.sumVal}>{fmt(m.belopp)}</Text>
               </View>
             ))}
             <View style={[s.sumLine, { borderTopWidth: 1, borderTopColor: '#E2E8F0', marginTop: 3, paddingTop: 5 }]}>
-              <Text style={s.sumLabel}>Totalt exkl. moms</Text>
+              <Text style={s.sumLabel}>{t.totaltExkl}</Text>
               <Text style={s.sumVal}>{fmt(totalExkl)}</Text>
             </View>
             {data.husavdrag ? (
               <>
                 <View style={s.sumLine}>
-                  <Text style={s.sumLabel}>Totalt inkl. moms</Text>
+                  <Text style={s.sumLabel}>{t.totaltInkl}</Text>
                   <Text style={s.sumVal}>{fmt(totalInkl)}</Text>
                 </View>
                 <View style={s.sumLine}>
-                  <Text style={[s.sumLabel, { color: '#059669' }]}>{husavdragEtikett(data.husavdrag.typ)} {data.husavdrag.procent}%</Text>
+                  <Text style={[s.sumLabel, { color: '#059669' }]}>{t.husavdrag(data.husavdrag.typ)} {data.husavdrag.procent}%</Text>
                   <Text style={[s.sumVal, { color: '#059669' }]}>−{fmt(data.husavdrag.avdrag)}</Text>
                 </View>
                 <View style={s.sumDivider} />
                 <View style={s.sumLine}>
-                  <Text style={s.sumTotalLabel}>Att betala</Text>
+                  <Text style={s.sumTotalLabel}>{t.attBetala}</Text>
                   <Text style={s.sumTotalVal}>{fmt(data.husavdrag.att_betala)}</Text>
                 </View>
               </>
@@ -287,7 +290,7 @@ export function FakturaPDF({ data }: { data: FakturaPDFData }) {
               <>
                 <View style={s.sumDivider} />
                 <View style={s.sumLine}>
-                  <Text style={s.sumTotalLabel}>{offert ? 'Totalt' : 'Totalt att betala'}</Text>
+                  <Text style={s.sumTotalLabel}>{t.dok.totalt}</Text>
                   <Text style={s.sumTotalVal}>{fmt(totalInkl)}</Text>
                 </View>
               </>
@@ -299,11 +302,11 @@ export function FakturaPDF({ data }: { data: FakturaPDFData }) {
         {data.husavdrag && (
           <View style={{ marginTop: 20, backgroundColor: '#ECFDF5', borderRadius: 6, padding: 10 }}>
             <Text style={[s.footerLabel, { color: '#059669' }]}>
-              {husavdragEtikett(data.husavdrag.typ)}
+              {t.husavdrag(data.husavdrag.typ)}
             </Text>
-            <Text style={[s.footerText, { color: '#065F46' }]}>Personnummer: {data.husavdrag.personnummer}</Text>
+            <Text style={[s.footerText, { color: '#065F46' }]}>{t.personnummer}: {data.husavdrag.personnummer}</Text>
             {data.husavdrag.fastighet && (
-              <Text style={[s.footerText, { color: '#065F46' }]}>Fastighet: {data.husavdrag.fastighet}</Text>
+              <Text style={[s.footerText, { color: '#065F46' }]}>{t.fastighet}: {data.husavdrag.fastighet}</Text>
             )}
             {data.husavdrag.info && (
               <Text style={[s.footerText, { color: '#065F46', marginTop: 3 }]}>{data.husavdrag.info}</Text>
@@ -315,19 +318,19 @@ export function FakturaPDF({ data }: { data: FakturaPDFData }) {
         <View style={s.footer}>
           {(data.betalningsinfo || !offert) && (
             <View style={s.footerBox}>
-              <Text style={s.footerLabel}>Betalningsinfo</Text>
-              {data.betalningsinfo && <Text style={s.footerText}>{data.betalningsinfo}</Text>}
+              <Text style={s.footerLabel}>{t.betalningsinfo}</Text>
+              {data.betalningsinfo && <Text style={s.footerText}>{t.betalning(data.betalningsinfo)}</Text>}
               {/* Så att betalningen går att koppla till fakturan på kontoutdraget */}
               {!offert && (
                 <Text style={[s.footerText, data.betalningsinfo ? { marginTop: 3 } : {}]}>
-                  Ange fakturanummer <Text style={{ fontFamily: 'Helvetica-Bold' }}>{data.faktura_nr}</Text> som meddelande vid betalning.
+                  {t.angeNrFore} <Text style={{ fontFamily: 'Helvetica-Bold' }}>{data.faktura_nr}</Text> {t.angeNrEfter}
                 </Text>
               )}
             </View>
           )}
           {data.meddelande && (
             <View style={s.footerBox}>
-              <Text style={s.footerLabel}>Meddelande</Text>
+              <Text style={s.footerLabel}>{t.meddelande}</Text>
               <Text style={s.footerText}>{data.meddelande}</Text>
             </View>
           )}
@@ -336,10 +339,10 @@ export function FakturaPDF({ data }: { data: FakturaPDFData }) {
         {/* Sidfot */}
         <View style={s.pageFooter} fixed>
           {data.säljar_email
-            ? <Text style={s.pageFooterContact}>Frågor om fakturan? Maila till {data.säljar_email}</Text>
+            ? <Text style={s.pageFooterContact}>{t.dok.fragor} {data.säljar_email}</Text>
             : <Text style={s.pageFooterText}>Enkla Bokslut · enklabokslut.se</Text>
           }
-          <Text style={s.pageFooterText} render={({ pageNumber, totalPages }) => `Sida ${pageNumber} av ${totalPages}`} />
+          <Text style={s.pageFooterText} render={({ pageNumber, totalPages }) => t.sida(pageNumber, totalPages)} />
         </View>
 
       </Page>

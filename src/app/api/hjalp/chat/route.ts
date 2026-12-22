@@ -122,7 +122,7 @@ Flik **Kunder**:
 #### Ny faktura (/fakturor/ny)
 Formulär uppdelat i sektioner:
 1. **Kund** – välj sparad kund från dropdown eller fyll i manuellt (Namn, E-post, Org-nr, Adress, Postnummer, Ort)
-2. **Fakturadetaljer** – Fakturanummer (auto-genererat YYYY-###), Fakturadatum, Betalningsvillkor (10/15/30 dagar eller eget), Förfallodatum (auto eller manuellt)
+2. **Fakturadetaljer** – Fakturanummer (auto-genererat YYYY-###), Fakturadatum, Betalningsvillkor (10/15/30 dagar eller eget), Förfallodatum (auto eller manuellt), Valuta, Språk (svenska eller engelska – gäller fakturan, PDF:en och mejlet till kunden)
 3. **Artiklar och tjänster** – tabell med rader: Beskrivning, Antal, Enhet (st/tim/dag/m²/m/kg/paket/mån), À-pris, Moms %, Summa. Knapp "Lägg till rad".
 4. **Summering** – Belopp exkl. moms, Moms per sats, Totalt inkl. moms
 5. **Betalningsinfo** – textarea för bankgiro/plusgiro/IBAN

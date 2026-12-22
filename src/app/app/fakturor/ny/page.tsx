@@ -8,6 +8,7 @@ import {
   HUSAVDRAG_PROCENT, beraknaAvdrag, husavdragEtikett, type Husavdrag, type HusavdragTyp,
 } from '@/lib/husavdrag';
 import { VALUTOR, STANDARD_VALUTA, formatBelopp, type Valuta } from '@/lib/valuta';
+import { FAKTURASPRAK, type Fakturasprak } from '@/lib/fakturasprak';
 import { normaliseraVat } from '@/lib/moms/periodisk';
 
 const NAV_BG = '#173b57';
@@ -37,6 +38,7 @@ interface Rad {
   id: string;
   produktId: string | null;
   beskrivning: string;
+  engelskText: string; // står på fakturan i stället för produktnamnet när språket är engelska
   antal: string;
   enhet: string;
   apris: string;
@@ -91,7 +93,7 @@ function datePlus(days: number) {
 
 let _radCounter = 0;
 function nyRad(): Rad {
-  return { id: String(Date.now()) + String(++_radCounter), produktId: null, beskrivning: '', antal: '1', enhet: 'st', apris: '', momssats: 25 };
+  return { id: String(Date.now()) + String(++_radCounter), produktId: null, beskrivning: '', engelskText: '', antal: '1', enhet: 'st', apris: '', momssats: 25 };
 }
 
 export default function NyFakturaPage() {
@@ -114,6 +116,8 @@ export default function NyFakturaPage() {
 
   const [valuta, setValuta] = useState<Valuta>(STANDARD_VALUTA);
   const utlandskValuta = valuta !== 'SEK';
+  const [sprak, setSprak] = useState<Fakturasprak>('sv');
+  const engelska = sprak === 'en';
   const [rader, setRader] = useState<Rad[]>([nyRad()]);
   const [betalsatt, setBetalsatt] = useState<'bankgiro' | 'kontonummer' | 'swish' | 'anpassat'>('bankgiro');
   const [bankgiro, setBankgiro] = useState('');
@@ -250,6 +254,7 @@ export default function NyFakturaPage() {
       ...r,
       produktId: produkt.id,
       beskrivning: produkt.namn + (produkt.beskrivning ? ` – ${produkt.beskrivning}` : ''),
+      engelskText: '',
       // Produktpriserna är i SEK, så i annan valuta får man skriva in priset själv
       apris: utlandskValuta ? '' : String(produkt.pris_exkl_moms),
       momssats: produkt.momssats,
@@ -335,7 +340,7 @@ export default function NyFakturaPage() {
         faktura_datum: fakturaDatum,
         leverans_datum: leveransDatum || null,
         forfallo_datum: forfalloDatum,
-        rader: rader.map(r => ({ beskrivning: r.beskrivning, antal: parseFloat(r.antal) || 0, enhet: r.enhet, apris: parseFloat(r.apris) || 0, momssats: r.momssats })),
+        rader: rader.map(r => ({ beskrivning: (engelska && r.engelskText.trim()) || r.beskrivning, antal: parseFloat(r.antal) || 0, enhet: r.enhet, apris: parseFloat(r.apris) || 0, momssats: r.momssats })),
         belopp_exkl_moms: totalExkl,
         moms_belopp: totalInkl - totalExkl,
         belopp_inkl_moms: totalInkl,
@@ -349,6 +354,7 @@ export default function NyFakturaPage() {
         husavdrag,
         dokumenttyp,
         valuta,
+        sprak,
         status: arOffert ? 'offert' : 'obetald',
       }).select('id').single();
       if (dbErr) throw dbErr;
@@ -535,12 +541,22 @@ export default function NyFakturaPage() {
                 {VALUTOR.map(v => <option key={v.kod} value={v.kod}>{v.kod} – {v.namn}</option>)}
               </select>
             </div>
+            <div>
+              <label className={labelCls}>Språk</label>
+              <select value={sprak} onChange={e => setSprak(e.target.value as Fakturasprak)}
+                className={inputCls} style={ringStyle}>
+                {FAKTURASPRAK.map(s => <option key={s.kod} value={s.kod}>{s.namn}</option>)}
+              </select>
+            </div>
           </div>
           {forfalloTyp !== 'custom' && (
             <p className="text-xs text-slate-400 mt-2">{arOffert ? 'Giltig till' : 'Förfaller'}: {new Date(forfalloDatum).toLocaleDateString('sv-SE')}</p>
           )}
           {utlandskValuta && (
             <p className="text-xs text-slate-500 mt-2">Dina sparade produktpriser är i kronor, så skriv in à-priset i {valuta} på varje rad.</p>
+          )}
+          {engelska && (
+            <p className="text-xs text-slate-500 mt-2">{arOffert ? 'Offerten' : 'Fakturan'} och mejlet till kunden blir på engelska. Produktnamn och meddelande översätts inte, så skriv dem på engelska.</p>
           )}
         </Section>
 
@@ -670,6 +686,11 @@ export default function NyFakturaPage() {
                       {/* Enhet + moms info under raden */}
                       {rad.produktId && (
                         <p className="text-xs text-slate-400 mt-1 pl-1">{rad.enhet} · {rad.momssats}% moms</p>
+                      )}
+                      {engelska && rad.produktId && (
+                        <input type="text" value={rad.engelskText} onChange={e => uppdateraRad(rad.id, 'engelskText', e.target.value)}
+                          placeholder={`Engelsk text för "${rad.beskrivning}" (valfritt)`} aria-label="Engelsk text på raden"
+                          className={`${inputCls} mt-1.5`} style={ringStyle} />
                       )}
                     </div>
                   );
@@ -842,7 +863,7 @@ export default function NyFakturaPage() {
         {/* ── Meddelande ── */}
         <Section title="Meddelande till kunden" optional>
           <textarea rows={3} value={meddelande} onChange={e => setMeddelande(e.target.value)}
-            placeholder="T.ex. tack för ordern! Skriv fakturanumret som referens vid betalning."
+            placeholder={engelska ? 'T.ex. Thank you for your order!' : 'T.ex. tack för ordern! Skriv fakturanumret som referens vid betalning.'}
             className="w-full px-3 py-2.5 text-sm text-slate-700 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-2 resize-none transition"
             style={ringStyle} />
         </Section>
