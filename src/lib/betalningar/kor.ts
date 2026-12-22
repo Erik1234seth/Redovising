@@ -133,6 +133,24 @@ async function kurser(supabase: SupabaseClient, valutor: string[], fran: string,
   };
 }
 
+/**
+ * En rad som banken först skickade utan referens (id "h:…") och senare med
+ * ("ref:…") ligger två gånger i bank_transaktioner. Bara den med referens
+ * räknas, annars kan samma pengar betala två fakturor.
+ */
+function utanDubbla(rader: BankRad[]): BankRad[] {
+  const nyckel = (r: BankRad) => `${r.konto_hash}|${r.bokforingsdag}|${r.belopp_ore}`;
+  const medRef = new Map<string, number>();
+  for (const r of rader) if (r.transaktion_id.startsWith('ref:')) medRef.set(nyckel(r), (medRef.get(nyckel(r)) ?? 0) + 1);
+  return rader.filter((r) => {
+    if (r.transaktion_id.startsWith('ref:')) return true;
+    const kvar = medRef.get(nyckel(r)) ?? 0;
+    if (!kvar) return true;
+    medRef.set(nyckel(r), kvar - 1);
+    return false;
+  });
+}
+
 export async function matchaBetalningar(supabase: SupabaseClient, userId: string): Promise<{ kopplingar: number }> {
   const egna = (await allaSidor<FakturaRad>((a, b) =>
     supabase.from('fakturor')
@@ -177,7 +195,7 @@ export async function matchaBetalningar(supabase: SupabaseClient, userId: string
     const tillDag = new Date(`${senast}T00:00:00Z`);
     tillDag.setUTCMonth(tillDag.getUTCMonth() + Math.max(MANADER_EFTER_FORFALLO, SKATTEVERKET_MANADER) + 1);
 
-    const bank: MatchBankrad[] = (await allaSidor<BankRad>((a, b) =>
+    const bank: MatchBankrad[] = utanDubbla(await allaSidor<BankRad>((a, b) =>
       supabase.from('bank_transaktioner')
         .select('konto_hash, transaktion_id, bokforingsdag, belopp_ore, text, motpart')
         .eq('user_id', userId).gte('bokforingsdag', ISO(franDag)).lte('bokforingsdag', ISO(tillDag))

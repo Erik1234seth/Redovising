@@ -12,6 +12,8 @@
  *   Beloppet + namnet                   trolig om det är den enda kandidaten
  *   Bara beloppet                       trolig inom förfallodagen ± 30 dagar och
  *                                       med en enda kandidat, annars förslag
+ *   Stripes utbetalning                 som bara beloppet, men upp till 5 % lägre:
+ *                                       Stripe drar sin avgift före utbetalningen
  *
  * Ingenting bokförs här. Kopplingen är ett stöd för konteringen i Flöde och
  * visar kunden att fakturan är betald.
@@ -25,8 +27,16 @@ export const DAGAR_FORE_FAKTURADATUM = 7;
 export const MANADER_EFTER_FORFALLO = 1;
 /** Bara beloppet räcker inom så här många dagar från förfallodagen. */
 export const BARA_BELOPP_DAGAR = 30;
-/** Öresavrundning och små skillnader i kronor. */
-export const ORESAVRUNDNING_KR = 5;
+/**
+ * Så mycket får beloppet skilja och ändå räknas som rätt, i kronor. Procent i
+ * stället för 5 kr är Eriks beslut 2026-12-22. Redan 1 % gav en felkoppling
+ * mot kundernas riktiga bankrader.
+ */
+export const BELOPP_MARGINAL = 0.005;
+/** ... men alltid så här mycket, för öresavrundningen. */
+export const ORESAVRUNDNING_KR = 1;
+/** Stripe drar sin avgift före utbetalningen: så mycket lägre kan den vara. */
+export const STRIPE_AVGIFT = 0.05;
 /** Utländsk valuta: avvikelse från Riksbankens kurs. */
 export const VALUTA_MARGINAL = 0.05;
 /** En trolig bankavgift: så mycket lägre än väntat, det större av de två. */
@@ -177,6 +187,27 @@ export function harNamn(namn: string, text: string): boolean {
   return traff.length >= 2 || (traff.includes(langst) && langst.length >= 5);
 }
 
+/** Fakturanummer som Stripe sätter: åtta tecken och ett löpnummer, "8A784165-0061". */
+const STRIPE_NUMMER = /^[0-9A-Z]{8}-\d{4}$/i;
+/** Swedbanks referens på en insättning utan avsändare: "SWED2608100BP3VO". */
+const UTAN_AVSANDARE = /^SWED\d{6}/;
+
+/**
+ * Kan bankraden vara Stripes utbetalning av fakturan? Antingen står Stripe i
+ * texten, eller så har Stripe skrivit fakturan och banken visar ingen
+ * avsändare. Swedbanks referens räcker inte ensam — den står på alla sorters
+ * insättningar. Stripe betalar aldrig ut före eller samma dag som fakturan.
+ */
+function franStripe(f: MatchFaktura, b: MatchBankrad) {
+  return f.riktning === 'in' && b.belopp > 0 && f.valuta.toUpperCase() === 'SEK' && b.datum > f.fakturadatum
+    && (/\bstripe\b/i.test(b.text) || (STRIPE_NUMMER.test(f.nr) && UTAN_AVSANDARE.test(b.text)));
+}
+
+/** Samma belopp så när som på öresavrundningen. */
+const prick = (avvikelse: number) => Math.abs(avvikelse) <= ORESAVRUNDNING_KR;
+/** Hur mycket ett belopp i kronor får skilja. */
+const marginalKr = (kr: number) => Math.max(ORESAVRUNDNING_KR, kr * BELOPP_MARGINAL);
+
 type Passning =
   | { slag: 'exakt' | 'avgift' | 'lagre' | 'hogre'; vantat: number; avvikelse: number; kommentar: string | null }
   | null;
@@ -193,7 +224,7 @@ function vantatIKronor(belopp: number, valuta: string, datum: string[], kurs: Ku
 }
 
 /**
- * Hur bankens belopp passar det väntade. Kronor: ± 5 kr. Utländsk valuta:
+ * Hur bankens belopp passar det väntade. Kronor: ± 0,5 %. Utländsk valuta:
  * ± 5 % mot Riksbankens kurs på fakturadagen eller betaldagen, den som ligger
  * närmast. Under det: trolig avgift (upp till 3 % eller 200 kr) eller lägre.
  */
@@ -203,7 +234,7 @@ function passning(belopp: number, valuta: string, bankKr: number, datum: string[
   const v = vantade.reduce((a, b) => (Math.abs(bankKr - b.kr) < Math.abs(bankKr - a.kr) ? b : a));
   const avvikelse = ore(bankKr - v.kr);
   const utlandsk = valuta.toUpperCase() !== 'SEK';
-  const marginal = utlandsk ? Math.max(ORESAVRUNDNING_KR, v.kr * VALUTA_MARGINAL) : ORESAVRUNDNING_KR;
+  const marginal = utlandsk ? Math.max(ORESAVRUNDNING_KR, v.kr * VALUTA_MARGINAL) : marginalKr(v.kr);
   if (Math.abs(avvikelse) <= marginal) return { slag: 'exakt', vantat: v.kr, avvikelse, kommentar: v.kommentar };
   if (avvikelse < 0 && -avvikelse <= marginal + Math.max(v.kr * AVGIFT_ANDEL, AVGIFT_KR)) {
     return { slag: 'avgift', vantat: v.kr, avvikelse, kommentar: [v.kommentar, `${(-avvikelse).toLocaleString('sv-SE')} kr lägre än fakturan, trolig bankavgift`].filter(Boolean).join('. ') };
@@ -276,7 +307,7 @@ export function matcha(fakturor: MatchFaktura[], bank: MatchBankrad[], beslut: B
     // räknas av när fakturan är i kronor; i utländsk valuta går det inte exakt.
     const sek = f.valuta.toUpperCase() === 'SEK';
     let kvar = ore(f.belopp - (sek ? betalt.get(f.id) ?? 0 : 0));
-    if (betalt.has(f.id) && (!sek || kvar <= ORESAVRUNDNING_KR)) stangd.add(f.id);
+    if (betalt.has(f.id) && (!sek || kvar <= marginalKr(f.belopp))) stangd.add(f.id);
     for (const b of rader) {
       if (stangd.has(f.id) || upptagenBank.has(bankNyckel(b))) continue;
       if (avvisade.has(nyckel(f.id, b.kontoHash, b.id, 'betalning'))) continue;
@@ -304,7 +335,7 @@ export function matcha(fakturor: MatchFaktura[], bank: MatchBankrad[], beslut: B
 
   // --- 3. Belopp, med eller utan namn: en kandidat i taget, bästa först ---
   type Kandidat = { f: MatchFaktura; b: MatchBankrad; grund: Grund; p: NonNullable<Passning>; avstand: number };
-  const kandidater: Kandidat[] = [];
+  let kandidater: Kandidat[] = [];
   for (const f of fakturor) {
     if (stangd.has(f.id) || betalt.has(f.id)) continue;
     const { fran, till } = fonster(f);
@@ -314,12 +345,21 @@ export function matcha(fakturor: MatchFaktura[], bank: MatchBankrad[], beslut: B
       const p = passning(f.belopp, f.valuta, Math.abs(b.belopp), [f.fakturadatum, b.datum], kurs);
       if (!p) continue;
       const namn = harNamn(f.motpart, b.text);
+      if (!namn && p.avvikelse < 0 && -p.avvikelse <= p.vantat * STRIPE_AVGIFT && !prick(p.avvikelse) && franStripe(f, b)) {
+        const kommentar = `${(-p.avvikelse).toLocaleString('sv-SE')} kr lägre än fakturan, trolig avgift till Stripe`;
+        kandidater.push({ f, b, grund: 'belopp', p: { ...p, slag: 'avgift', kommentar }, avstand: Math.abs(dagar(b.datum, vantadDag(f))) });
+        continue;
+      }
       // Avgiften godtas bara när namnet stämmer; bara belopp kräver exakt
       if (p.slag === 'exakt' || (p.slag === 'avgift' && namn)) {
         kandidater.push({ f, b, grund: namn ? 'namn' : 'belopp', p, avstand: Math.abs(dagar(b.datum, vantadDag(f))) });
       }
     }
   }
+  // Stämmer beloppet på kronan går det före dem som bara ligger nära
+  const prickFaktura = new Set(kandidater.filter((k) => prick(k.p.avvikelse)).map((k) => k.f.id));
+  const prickBank = new Set(kandidater.filter((k) => prick(k.p.avvikelse)).map((k) => bankNyckel(k.b)));
+  kandidater = kandidater.filter((k) => k.grund === 'namn' || prick(k.p.avvikelse) || (!prickFaktura.has(k.f.id) && !prickBank.has(bankNyckel(k.b))));
   const perFaktura = new Map<string, number>();
   const perBank = new Map<string, number>();
   for (const k of kandidater) {
@@ -366,15 +406,18 @@ export function matcha(fakturor: MatchFaktura[], bank: MatchBankrad[], beslut: B
     if (upptagenBank.has(bankNyckel(b))) continue;
     const oppna = medAvdrag.filter((f) => !stangdSkv.has(f.id) && b.datum >= f.fakturadatum && b.datum <= plusManader(f.fakturadatum, SKATTEVERKET_MANADER)
       && !avvisade.has(nyckel(f.id, b.kontoHash, b.id, 'skatteverket')));
-    const enskilda = oppna.filter((f) => Math.abs(b.belopp - f.avdrag) <= ORESAVRUNDNING_KR);
+    const enskilda = oppna.filter((f) => Math.abs(b.belopp - f.avdrag) <= marginalKr(f.avdrag));
     if (enskilda.length >= 1) {
-      const f = enskilda.sort((x, y) => x.fakturadatum.localeCompare(y.fakturadatum))[0];
+      const f = enskilda.sort((x, y) => Number(prick(b.belopp - y.avdrag)) - Number(prick(b.belopp - x.avdrag)) || x.fakturadatum.localeCompare(y.fakturadatum))[0];
       ta({ fakturaId: f.id, kontoHash: b.kontoHash, bankId: b.id, bankDatum: b.datum, bankBelopp: b.belopp, belopp: b.belopp, del: 'skatteverket', typ: 'hel', grund: 'belopp', sakerhet: enskilda.length === 1 ? 'trolig' : 'forslag', avvikelse: ore(b.belopp - f.avdrag), kommentar: enskilda.length === 1 ? null : 'Flera fakturor har samma avdrag — den äldsta valdes' });
       stangdSkv.add(f.id);
       continue;
     }
     if (oppna.length < 2 || oppna.length > 12) continue;
-    const traffar = [...kombinationer(oppna, SAMLAD_MAX)].filter((kombo) => Math.abs(b.belopp - kombo.reduce((s, f) => s + f.avdrag, 0)) <= ORESAVRUNDNING_KR);
+    const traffar = [...kombinationer(oppna, SAMLAD_MAX)].filter((kombo) => {
+      const summa = kombo.reduce((s, f) => s + f.avdrag, 0);
+      return Math.abs(b.belopp - summa) <= marginalKr(summa);
+    });
     if (traffar.length !== 1) continue;
     let rest = b.belopp;
     traffar[0].forEach((f, i) => {
