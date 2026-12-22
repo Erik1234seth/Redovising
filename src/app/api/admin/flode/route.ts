@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { createServerClient } from '@/lib/supabase-server';
 import { underlagAttKora } from '@/lib/kontering/omgang/prov';
 import { antalIGranska } from '@/lib/kontering/omgang/korningar';
+import { obetaldaFakturor } from '@/lib/kontering/kontantfaktura';
 import { kunderMedAppdata, synkaAppdata } from '@/lib/underlag/appdata';
 import type { Provrad } from '@/lib/kontering/omgang/prov';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -19,7 +20,7 @@ export const maxDuration = 60;
  * att granska, sedan senast inskickat underlag; kunder utan underlag sist. `nya` räknas som
  * knappen "Kör nya" i Flöde gör (`underlagAttKora`): filer som aldrig körts,
  * eller där kunden skickat något nytt sedan senaste körningen. `granska` är
- * transaktionerna i fliken Granska, räknade ur samma körningar som Flöde visar
+ * transaktionerna i fliken Granska, även de som väntar på betalning, räknade ur samma körningar som Flöde visar
  * (de 100 senaste raderna per kund, se /api/admin/kontering-prov).
  */
 
@@ -100,9 +101,13 @@ export async function GET() {
     const ids = [...new Set([...profil.keys(), ...perKund.keys()])];
     if (!ids.length) return NextResponse.json({ kunder: [] });
 
-    const [nya, korningar, { data: banker }, { data: forfragningar }, { data: moten }] = await Promise.all([
+    const [nya, korningar, vantar, { data: banker }, { data: forfragningar }, { data: moten }] = await Promise.all([
       Promise.all(ids.map((id) => perKund.has(id) ? underlagAttKora(supabase, id).then((l) => l.length).catch(() => 0) : 0)),
       lasKorningar(supabase),
+      obetaldaFakturor(supabase).then((l) => new Set(l.filter((t) => !t.iBokslutet).map((t) => t.id))).catch((err) => {
+        console.error('[admin/flode] obetalda fakturor:', err instanceof Error ? err.message : err);
+        return new Set<string>();
+      }),
       supabase.from('bank_kopplingar').select('user_id').in('user_id', ids).eq('status', 'aktiv').gt('giltig_till', new Date().toISOString()),
       supabase.from('contact_requests').select('name, email').not('name', 'is', null).not('email', 'is', null).order('created_at'),
       supabase.from('meetings').select('name, email').not('name', 'is', null).not('email', 'is', null).order('created_at'),
@@ -128,7 +133,7 @@ export async function GET() {
         epost,
         underlag: perKund.get(userId)?.underlag ?? 0,
         nya: nya[i],
-        granska: antalIGranska(korningar.get(userId) ?? []),
+        granska: antalIGranska(korningar.get(userId) ?? [], vantar),
         senast: perKund.get(userId)?.senast ?? null,
         bank: medBank.has(userId),
         ombud: !!p?.ombud_klart_at,

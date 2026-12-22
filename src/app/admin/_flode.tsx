@@ -556,10 +556,6 @@ export function Flode({ userId, personKey }: { userId: string; /** Personkortets
 
   const antal = (r: Rad[]) => r.reduce((n, g) => n + g.length, 0);
 
-  // Första gången: Granska om något väntar där, annars verifikationerna
-  // Banken kan inte väljas när kunden inte kopplat någon — då gäller standardfliken
-  const vald: Flik = (flik === 'bank' && !bank?.kopplad ? null : flik) ?? (granskaRader.length ? 'granska' : 'verifikationer');
-
   const godkann = useCallback(async (plats: Plats, godkand: boolean) => {
     const res = await fetch('/api/admin/kontering-prov', {
       method: 'PATCH', headers: { 'Content-Type': 'application/json' },
@@ -793,6 +789,9 @@ export function Flode({ userId, personKey }: { userId: string; /** Personkortets
   const vantarRader = obokforda.filter(vantarPa);
   const utanVer = obokforda.filter((r) => !vantarPa(r));
   const vantarInfo = vantarRader.flatMap((r) => r.map((p) => vantarBetalning.get(p.t.transaktionId ?? '')).filter(Boolean)) as VantarBetalning[];
+  // Första gången: Granska om något väntar där, annars verifikationerna
+  // Banken kan inte väljas när kunden inte kopplat någon — då gäller standardfliken
+  const vald: Flik = (flik === 'bank' && !bank?.kopplad ? null : flik) ?? (granskaRader.length || vantarRader.length ? 'granska' : 'verifikationer');
   const gamlaUtanVer = gamlaPoster.filter((p) => !bokforda.has(p.g.id));
   const postPerTx = new Map(poster.filter((p) => p.t.transaktionId).map((p) => [p.t.transaktionId!, p]));
   const passarVer = (v: Verif) => {
@@ -806,8 +805,8 @@ export function Flode({ userId, personKey }: { userId: string; /** Personkortets
   };
 
   const FLIKAR: { id: Flik; namn: string; antal: number; farg: string; av?: string }[] = [
-    { id: 'verifikationer', namn: 'Preliminära verifikationer', antal: (verifs?.length ?? 0) + utanVer.length + vantarRader.length + gamlaUtanVer.length, farg: 'bg-emerald-100 text-emerald-800' },
-    { id: 'granska', namn: 'Granska', antal: antal(granskaRader) + granskaFiler.length, farg: 'bg-amber-100 text-amber-800' },
+    { id: 'verifikationer', namn: 'Preliminära verifikationer', antal: (verifs?.length ?? 0) + utanVer.length + gamlaUtanVer.length, farg: 'bg-emerald-100 text-emerald-800' },
+    { id: 'granska', namn: 'Granska', antal: antal(granskaRader) + vantarInfo.length + granskaFiler.length, farg: 'bg-amber-100 text-amber-800' },
     { id: 'ovrigt', namn: 'Utan verifikationer', antal: utanTransaktioner.length, farg: 'bg-slate-100 text-slate-600' },
     { id: 'underlag', namn: 'Underlag', antal: attKora.length, farg: 'bg-blue-100 text-blue-800' },
     // Grå tills banken hämtats, och när kunden inte kopplat någon bank
@@ -878,18 +877,7 @@ export function Flode({ userId, personKey }: { userId: string; /** Personkortets
                 <Lista rader={utanVer.filter(passar)} gamla={gamlaUtanVer.filter(passarGammal)} tom="Inget matchar sökningen." />
               </div>
             )}
-            {verifs !== null && vantarRader.length > 0 && (
-              <div className="mb-6">
-                <h3 className="text-sm font-medium text-slate-700 mb-1">Väntar på betalning <span className="text-xs font-normal text-slate-400">— kontantmetoden: fakturan bokförs den dag den betalas</span></h3>
-                <p className="text-xs text-slate-500 mb-2">
-                  Bokförs när betalningen syns i banken eller kunden svarar. Frågan till kunden ligger under Granska
-                  {vantarInfo.some((v) => v.fragad) ? ` — ${vantarInfo.filter((v) => v.fragad).length} av ${vantarInfo.length} har kunden fått frågan om` : ''}.
-                  {' '}Är fakturan obetald vid årsskiftet tas den upp på 1500/2440 den 31 december.
-                </p>
-                <Lista rader={vantarRader.filter(passar)} tom="Inget matchar sökningen." />
-              </div>
-            )}
-            {verifs !== null && utanVer.length + gamlaUtanVer.length + vantarRader.length > 0 && <h3 className="text-sm font-medium text-slate-700 mb-2">Bokförda</h3>}
+            {verifs !== null && utanVer.length + gamlaUtanVer.length > 0 && <h3 className="text-sm font-medium text-slate-700 mb-2">Bokförda</h3>}
             {verifs === null
               ? <p className="text-slate-500 text-sm">Hämtar verifikationerna…</p>
               : <VerLista verifs={verifs.filter(passarVer)} postPerTx={postPerTx} onAndrad={ladda}
@@ -908,6 +896,19 @@ export function Flode({ userId, personKey }: { userId: string; /** Personkortets
                 <div className="space-y-2">{granskaFiler.map((f) => <FilKort key={f.id} fil={f} />)}</div>
               </div>
             )}
+            {granskaRader.length + vantarRader.length > 0 && filterRad}
+            {vantarRader.length > 0 && (
+              <div className="mb-6">
+                <h3 className="text-sm font-semibold text-slate-800 mb-1">Väntar på betalning <span className="font-normal text-slate-500">{vantarInfo.length}</span> <span className="text-xs font-normal text-slate-400">— kontantmetoden: fakturan bokförs den dag den betalas</span></h3>
+                <p className="text-xs text-slate-500 mb-2">
+                  Bokförs när betalningen syns i banken eller kunden svarar. Frågan till kunden ligger överst
+                  {vantarInfo.some((v) => v.fragad) ? ` — ${vantarInfo.filter((v) => v.fragad).length} av ${vantarInfo.length} har kunden fått frågan om` : ''}.
+                  {' '}Är fakturan obetald vid årsskiftet tas den upp på 1500/2440 den 31 december.
+                </p>
+                <Lista rader={vantarRader.filter(passar)} tom="Inget matchar sökningen." />
+              </div>
+            )}
+            {vantarRader.length > 0 && granskaRader.length > 0 && <h3 className="text-sm font-semibold text-slate-800 mb-2">Att granska <span className="font-normal text-slate-500">{antal(granskaRader)}</span></h3>}
             {pendingRader.length > 0 && (
               <div className="flex flex-wrap gap-1.5 mb-3">
                 {VYER.map((v) => (
@@ -918,9 +919,10 @@ export function Flode({ userId, personKey }: { userId: string; /** Personkortets
                 ))}
               </div>
             )}
-            {granskaRader.length > 0 && filterRad}
-            <Lista rader={visadeGranska.filter(passar)} granska
-              tom={!granskaRader.length ? 'Inget att granska.' : visadeGranska.length ? 'Inget matchar sökningen.' : granskaVy === 'pending' ? 'Inget väntar på information.' : 'Inget att avgöra.'} />
+            {(granskaRader.length > 0 || !vantarRader.length) && (
+              <Lista rader={visadeGranska.filter(passar)} granska
+                tom={!granskaRader.length ? 'Inget att granska.' : visadeGranska.length ? 'Inget matchar sökningen.' : granskaVy === 'pending' ? 'Inget väntar på information.' : 'Inget att avgöra.'} />
+            )}
             {(kontroller.length > 0 || anteckningar.length > 0) && (
               <details className="mt-4 text-sm bg-slate-50 border border-slate-200 rounded-xl group">
                 <summary className="px-4 py-2.5 font-medium text-slate-700 cursor-pointer select-none list-none flex items-center gap-2">

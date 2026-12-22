@@ -44,9 +44,10 @@ const arKlar = (t: ResultatTransaktion) => arKopplad(t) || !!t.godkand || !!t.an
 
 /**
  * Hur många transaktioner som står i Granska, räknat som fliken gör: de som
- * inte är klara, och en klar transaktion som en möjlig dubblett står ihop med.
+ * inte är klara, en klar transaktion som en möjlig dubblett står ihop med, och
+ * de klara som väntar på betalningen (`vantar`, transaktionernas id).
  */
-export function antalIGranska(rader: Pick<Provrad, 'korning' | 'status' | 'jamfor_med' | 'underlag_ids' | 'filer' | 'resultat'>[]): number {
+export function antalIGranska(rader: Pick<Provrad, 'korning' | 'status' | 'jamfor_med' | 'underlag_ids' | 'filer' | 'resultat'>[], vantar: Set<string> = new Set()): number {
   const poster: { t: ResultatTransaktion; underlagId: string }[] = [];
   for (const r of utanOmkorda(rader.filter((x) => !x.jamfor_med))) {
     for (const f of (r.resultat as Resultat | null)?.filer ?? []) for (const t of f.transaktioner) poster.push({ t, underlagId: f.underlagId });
@@ -54,7 +55,10 @@ export function antalIGranska(rader: Pick<Provrad, 'korning' | 'status' | 'jamfo
   const perTx = new Map(poster.filter((p) => p.t.transaktionId).map((p) => [p.t.transaktionId!, p]));
   const raknade = new Set<(typeof poster)[number]>();
   for (const p of poster) {
-    if (arKlar(p.t)) continue;
+    if (arKlar(p.t)) {
+      if (p.t.transaktionId && vantar.has(p.t.transaktionId)) raknade.add(p);
+      continue;
+    }
     raknade.add(p);
     // En möjlig dubblett står i Granska tillsammans med transaktionen den pekar på
     if (p.t.dublett.status === 'unik') continue;

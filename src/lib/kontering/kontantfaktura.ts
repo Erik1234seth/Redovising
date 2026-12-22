@@ -101,6 +101,8 @@ export interface ObetaldFaktura {
   betalUtkastId: string | null;
   /** Frågan har gått ut i ett skickat mejl. */
   fragad: boolean;
+  /** Redan upptagen i bokslutet (1500/2440): bokförd, men betalningen väntar. */
+  iBokslutet: boolean;
 }
 
 /**
@@ -128,7 +130,7 @@ export async function obetaldaFakturor(supabase: SupabaseClient, userId?: string
         const kf = kontantfaktura(t as never, 'kontantmetoden', (t.byrans_kontering as { motkonto?: string | null } | null)?.motkonto);
         if (!kf || !(Number(t.belopp) > 0)) continue;
         const { byrans_kontering: _b, ...rad } = t;
-        kandidater.push({ ...(rad as unknown as ObetaldFaktura), belopp: Number(t.belopp), kf, betalUtkastId: null, fragad: false });
+        kandidater.push({ ...(rad as unknown as ObetaldFaktura), belopp: Number(t.belopp), kf, betalUtkastId: null, fragad: false, iBokslutet: false });
       }
       if ((data ?? []).length < 1000) break;
     }
@@ -145,7 +147,9 @@ export async function obetaldaFakturor(supabase: SupabaseClient, userId?: string
     if (error) throw new Error(error.message);
     for (const v of data ?? []) {
       const t = obetalda.find((x) => x.id === v.transaktion_id);
-      if (t && (v.betalning || v.datum !== t.kf.arsslut)) bokforda.add(t.id);
+      if (!t) continue;
+      if (v.betalning || v.datum !== t.kf.arsslut) bokforda.add(t.id);
+      else t.iBokslutet = true;
     }
   }
   obetalda = obetalda.filter((t) => !bokforda.has(t.id));
