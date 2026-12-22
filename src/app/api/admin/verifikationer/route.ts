@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createServerClient } from '@/lib/supabase-server';
 import { slaUppKonto } from '@regelverk/las';
 import { obetaldaFakturor } from '@/lib/kontering/kontantfaktura';
+import { banktransaktioner } from '@/lib/betalningar/bankrader';
 
 /**
  * Raderar verifikationer som markerats i verifikationslistan.
@@ -38,7 +39,10 @@ export async function DELETE(request: NextRequest) {
  * Kundens alla verifikationer, för Flödes flik Preliminära verifikationer:
  * Flödes egna, SIE-filernas och allt annat som bokförts, nyast först.
  *
- * GET ?userId= → { verifikationer }
+ * GET ?userId= → { verifikationer, vantarBetalning, banktransaktioner }
+ *
+ * banktransaktioner: transaktionens id → bankraderna som är kopplade till den.
+ * Null när kunden inte har någon bank, eller när de inte gick att läsa.
  */
 export async function GET(request: NextRequest) {
   const userId = request.nextUrl.searchParams.get('userId');
@@ -69,10 +73,16 @@ export async function GET(request: NextRequest) {
     if ((data ?? []).length < 500) break;
   }
   // Kontantmetodens fakturor som väntar på betalningen, för listan "Väntar på betalning"
-  const vantar = await obetaldaFakturor(supabase, userId).catch((err) => {
-    console.error('[verifikationer] kunde inte läsa obetalda fakturor:', err);
-    return [];
-  });
+  const [vantar, bank] = await Promise.all([
+    obetaldaFakturor(supabase, userId).catch((err) => {
+      console.error('[verifikationer] kunde inte läsa obetalda fakturor:', err);
+      return [];
+    }),
+    banktransaktioner(supabase, userId).catch((err) => {
+      console.error('[verifikationer] kunde inte läsa bankkopplingarna:', err);
+      return null;
+    }),
+  ]);
   // Frågan i appen (@/lib/kundfragor); t.fragad gäller de gamla frågemejlen
   const { data: fragor } = vantar.length
     ? await supabase.from('kundfragor').select('transaktion_ids').eq('user_id', userId).eq('kalla', 'betalning').in('status', ['skickad', 'besvarad']).limit(1000)
@@ -81,6 +91,7 @@ export async function GET(request: NextRequest) {
   return NextResponse.json({
     verifikationer: ut,
     vantarBetalning: vantar.map((t) => ({ transaktionId: t.id, forfallodatum: t.kf.forfallodatum, fragad: t.fragad || fragade.has(t.id) })),
+    banktransaktioner: bank,
   });
 }
 

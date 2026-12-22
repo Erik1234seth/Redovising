@@ -7,6 +7,7 @@ import { angivenOmvand, avdragsprocent, momsI, momsText, redigerbaraRader, utanM
 import { kr } from './_verifikationer';
 import { BETALKONTON, harUtgaendeMoms } from '@regelverk/konton';
 import { Kundfragor } from './_kundfragor';
+import type { Banktransaktion } from '@/lib/betalningar/bankrader';
 
 /**
  * Flöde — konteringen sedan 2026-11-07: en modell får kundens underlag och
@@ -328,6 +329,9 @@ type GranskaVy = 'alla' | 'pending' | 'avgora';
 /** Byråns egna anteckningar, efter transaktionens id. Bara för byrån — AI:n läser dem inte. */
 const Egna = createContext<Record<string, string>>({});
 
+/** Bankraderna som är kopplade till transaktionerna, efter transaktionens id. Null när kunden inte har någon bank. */
+const Bankrader = createContext<Record<string, Banktransaktion[]> | null>(null);
+
 /** Kontona att välja bland, konto → namn. */
 const Kontoplan = createContext<Record<string, string>>({});
 /** Reglerna i regelverk/, efter regel-ID, och leverantörsdatabasens instruktioner efter VAT-nummer. */
@@ -368,6 +372,7 @@ export function Flode({ userId, personKey }: { userId: string; /** Personkortets
   const [verifs, setVerifs] = useState<Verif[] | null>(null);
   /** Kontantmetodens fakturor som väntar på betalningen (@/lib/kontering/kontantfaktura), per transaktion. */
   const [vantarBetalning, setVantarBetalning] = useState<Map<string, VantarBetalning>>(new Map());
+  const [bankrader, setBankrader] = useState<Record<string, Banktransaktion[]> | null>(null);
   /** Kundens bank (GET /api/admin/bank). Hämtas en gång — banken synkas bara på morgonen. */
   const [bank, setBank] = useState<Bankdata | null>(null);
   useEffect(() => {
@@ -392,6 +397,7 @@ export function Flode({ userId, personKey }: { userId: string; /** Personkortets
       if (vData.error) throw new Error(vData.error);
       setVerifs(vData.verifikationer ?? []);
       setVantarBetalning(new Map(((vData.vantarBetalning ?? []) as VantarBetalning[]).map((v) => [v.transaktionId, v])));
+      setBankrader(vData.banktransaktioner ?? null);
       setUnderlag(data.underlag);
       setAttKora(data.attKora ?? []);
       setRader(data.korningar);
@@ -834,6 +840,7 @@ export function Flode({ userId, personKey }: { userId: string; /** Personkortets
   return (
     <Atgarder.Provider value={atgarder}>
      <Egna.Provider value={egnaAnteckningar}>
+     <Bankrader.Provider value={bankrader}>
      <Kontoplan.Provider value={kontoplan}>
      <Regler.Provider value={regler}>
      <Pending.Provider value={pending}>
@@ -1073,6 +1080,7 @@ export function Flode({ userId, personKey }: { userId: string; /** Personkortets
      </Pending.Provider>
      </Regler.Provider>
      </Kontoplan.Provider>
+     </Bankrader.Provider>
      </Egna.Provider>
     </Atgarder.Provider>
   );
@@ -1095,6 +1103,32 @@ function PendingMarke({ info }: { info: PendingInfo }) {
       )}
       {info.provadAt && <span className="text-slate-400 whitespace-nowrap">Prövad igen {DAGEN.format(new Date(info.provadAt))}</span>}
     </span>
+  );
+}
+
+/** Bankraderna som är kopplade till transaktionen, under dess underlag. Visas inte för kunder utan bank. */
+function Banktransaktioner({ transaktionId }: { transaktionId: string | null | undefined }) {
+  const alla = useContext(Bankrader);
+  if (!alla || !transaktionId) return null;
+  const rader = alla[transaktionId] ?? [];
+  return (
+    <div className="pt-1">
+      <p className="text-xs text-slate-500">{rader.length > 1 ? `${rader.length} banktransaktioner` : 'Banktransaktion'}</p>
+      {rader.length ? (
+        <ul className="space-y-0.5">
+          {rader.map((r) => (
+            <li key={r.id} className="text-slate-700 break-words">
+              <span className="tabular-nums">{r.datum}</span>
+              {' · '}{r.motpart || r.text || 'Ingen text'}
+              {' · '}<span className="tabular-nums whitespace-nowrap">{r.belopp > 0 ? '+' : '−'}{kr.format(Math.abs(r.belopp))} {r.valuta === 'SEK' ? 'kr' : r.valuta}</span>
+              <span className="block text-xs text-slate-400">
+                {[r.motpart && r.text.toLowerCase() !== r.motpart.toLowerCase() ? r.text : '', r.konto, r.osaker ? 'osäker matchning' : ''].filter(Boolean).join(' · ')}
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : <p className="text-xs text-slate-400">Ingen kopplad</p>}
+    </div>
   );
 }
 
@@ -1200,6 +1234,7 @@ function VerKort({ v, post, oppen, onKlick, onAndrad }: { v: Verif; post?: Post;
                     </ul>
                   </div>
                 )}
+                <Banktransaktioner transaktionId={v.transaktionId} />
               </section>
             </div>
           )}
@@ -1507,6 +1542,7 @@ function GammalKort({ post: { g, filer }, oppen, onKlick }: { post: GammalPost; 
                   ))}
                 </ul>
               </div>
+              <Banktransaktioner transaktionId={g.id} />
             </section>
           </div>
           {egen && !skriver && <EgenAnteckningText text={egen} />}
@@ -1715,6 +1751,7 @@ function TxDetaljer({ post: p, onAngra, onGodkann, sparar }: { post: Post; onAng
               ))}
             </ul>
           </div>
+          <Banktransaktioner transaktionId={t.transaktionId} />
           {gammal && (
             <p className={skiljer ? 'text-amber-700' : 'text-slate-500'}>
               Förut: {gamla.join(', ') || 'inte konterad'}{skiljer ? ' — skiljer sig' : ''}
