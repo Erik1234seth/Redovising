@@ -1,3 +1,4 @@
+import { laddaRegelverk } from '@regelverk/las';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { tolkaBetalsatt, type Betalsatt } from './betalsatt';
 import { TRANSAKTION_KOLUMNER, bokfor, planeradeVerifikationer, type ValdKontering } from './kontera';
@@ -80,6 +81,7 @@ export async function bokforForfallna(
   supabase: SupabaseClient,
   { userId, underlagId, transaktionIds, nu = false }: { userId?: string; underlagId?: string; transaktionIds?: string[]; nu?: boolean } = {},
 ): Promise<{ bokforda: number; fel: string[] }> {
+  await laddaRegelverk(supabase);
   const grans = new Date(Date.now() - PRELIMINAR_DAGAR * DAG).toISOString();
   const rader: Rad[] = [];
   for (let fran = 0; ; fran += 1000) {

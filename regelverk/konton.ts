@@ -1,6 +1,6 @@
 /**
- * Alla konton som koden själv använder i Flöde. Ändras ett konto i
- * kontoplan.xlsx ändras det också här. (Zettle och Shopify har sina egna i
+ * Alla konton som koden själv använder i Flöde. De går inte
+ * att ta bort på /admin/regelverk. (Zettle och Shopify har sina egna i
  * src/lib/dagskassa.ts.)
  *
  * AI:n väljer konto ur kontoplanen. Koden lägger till betalkontot och momsen,
@@ -153,7 +153,7 @@ export function momsdag(konton: string[], uppgifter: Record<string, unknown> | n
   return faktura < leverans ? leverans : faktura > senast ? senast : faktura;
 }
 
-/** Konton koden bokför på. Finns något av dem inte i kontoplan.xlsx stoppas inläsningen (las.ts). */
+/** Konton koden bokför på. De går inte att ta bort på /admin/regelverk, och saknas något stoppas inläsningen (las.ts). */
 export const KODENS_KONTON = [...new Set([
   ...Object.keys(BETALKONTON), KREDITKORT, KUNDFORDRAN, LEVERANTORSSKULD,
   ...Object.values(MOMS_UT), MOMS_IN, ...Object.values(OMVAND_UT), OMVAND_IN_UTLAND, OMVAND_IN_SVERIGE,

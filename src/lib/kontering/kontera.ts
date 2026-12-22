@@ -3,7 +3,7 @@ import {
   BETALKONTON, FORETAGSKONTO, IMPORTMOMS, KREDITKORT, KORTINLOSARE, KUNDFORDRAN, LEVERANTORSSKULD, MOMS_IN, MOMS_UT, OMVAND_IN_SVERIGE, OMVAND_IN_UTLAND,
   OMVAND_UT, PRIVAT_IN, PRIVAT_UT, harUtgaendeMoms, omvandFor, utanMoms, type Omvand,
 } from '@regelverk/konton';
-import { arRegel, kontonamn, slaUppKonto } from '@regelverk/las';
+import { arRegel, kontonamn, laddaRegelverk, slaUppKonto } from '@regelverk/las';
 import { svenskDag } from '@/lib/dagskassa';
 import { LEVERANTORSSTOD, type Konteringssvar, type Loggsteg, type Status } from './omgang/anrop';
 import { betalsattFor, betalvag, medBetalvag, tolkaBetalsatt, type Betalsatt } from './betalsatt';
@@ -68,7 +68,7 @@ export interface Kontering {
   motivering: string;
   /** Besluten ett för ett: uppgiften, beslutet, kontot och reglerna. */
   logg: Loggsteg[];
-  /** Regel-ID ur regelverk/regler-lopande.xlsx, alla i loggen. */
+  /** Regel-ID ur regelverket, alla i loggen. */
   regler: string[];
   flaggor: Flagga[];
   omdome: Omdome;
@@ -281,6 +281,7 @@ export function prova(t: Transaktion, betalsatt: Betalsatt, s: Konteringssvar): 
 export async function provaSvaret(
   supabase: SupabaseClient, t: Transaktion, betalsatt: Betalsatt, s: Konteringssvar, { spara = false } = {},
 ): Promise<{ t: Transaktion; k: Kontering }> {
+  await laddaRegelverk(supabase);
   t = { ...t, uppgifter: medBetalvag(t.uppgifter, betalsatt, betalvag(String(s.betalkonto ?? '').trim())) };
   t = await raknaOmTillKronor(supabase, t, { spara });
   const iKr = iKronor(t);
@@ -324,6 +325,7 @@ export async function valjKonto(
   momsdelar?: Momsdel[] | null,
   omvand?: Omvand | null,
 ) {
+  await laddaRegelverk(supabase);
   const { data, error } = await supabase
     .from('transaktioner').select(`${TRANSAKTION_KOLUMNER}, dublett_av, dublett_orsak`).eq('id', transaktionId).eq('user_id', userId).maybeSingle();
   if (error) throw new Error(`Kunde inte läsa transaktionen: ${error.message}`);
@@ -535,6 +537,7 @@ export async function bokfor(
   { betalning, redan = [] }: { betalning?: Betalningslage; redan?: boolean[] } = {},
 ): Promise<number> {
   if (!t.datum) throw new Error('Transaktionen saknar datum');
+  await laddaRegelverk(supabase);
   // Har beloppet ändrats sedan konteringen räknas kronorna om här
   t = await raknaOmTillKronor(supabase, t);
   const plan = planeradeVerifikationer(t, konto, momssats, betalsatt, metod, motkontoOverride, momsdelar, omvand, betalning)

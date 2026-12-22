@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { BETAL_OCH_MOMS } from '@regelverk/konton';
-import { kontonamn } from '@regelverk/las';
+import { kontonamn, laddaRegelverk } from '@regelverk/las';
 import { rensaFraga, type NyFraga } from '@/lib/kundfragor/skriv';
 import { omdomeAv, planeradeVerifikationer, provaSvaret, type Kontering, type Transaktion } from '../kontera';
 import type { Kronor } from '../kronor';
@@ -290,6 +290,7 @@ export async function provaSvar(
   kontext: Kontext,
   hoppade: Hoppad[],
 ): Promise<Resultat> {
+  await laddaRegelverk(supabase);
   const kontroller: string[] = [];
   // Grannsidorna (G1, G2 …) kan pekas på som sida eller dubblett men får inget eget svar — de läses i sin egen del
   const perFil = new Map(filer.map((f) => [f.fil.toUpperCase(), f]));

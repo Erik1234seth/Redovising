@@ -1,5 +1,7 @@
 # Nya regler i Flöde
 
+> Sedan 22 december 2026 ändras reglerna, kontona och leverantörerna på /admin/regelverk i stället för i Excelfiler, se [regelverk/README.md](../regelverk/README.md). Det nedan beskriver bygget dagen före.
+
 Gäller enskilda firmor med förenklat årsbokslut (K1). Byggt 21 december 2026, inte pushat.
 
 ## Så fungerar det

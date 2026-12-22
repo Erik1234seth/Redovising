@@ -3,7 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { FLYTTAD_FOR_HAND } from '@/lib/underlag/sortering';
 import { reservtitel, underlagsnamn } from '@/lib/underlag/namn';
 import { FORETAGSKONTO, KREDITKORT, PRIVAT_IN, PRIVAT_UT } from '@regelverk/konton';
-import { kontonamn } from '@regelverk/las';
+import { kontonamn, laddaRegelverk } from '@regelverk/las';
 import { sparaBetalfragor, sparaFragor } from '@/lib/kundfragor/skriv';
 import { valjKonto } from '../kontera';
 import { bokforForfallna } from '../preliminar';
@@ -66,6 +66,7 @@ interface UnderlagRad {
 export async function skrivResultat(supabase: SupabaseClient, userId: string, filer: Filpost[], resultat: Resultat, modell: string = MODELL): Promise<void> {
   const ids = resultat.filer.map((f) => f.underlagId);
   if (!ids.length) return;
+  await laddaRegelverk(supabase);
   const perFil = new Map(filer.map((f) => [f.fil.toUpperCase(), f]));
 
   const [{ data: underlag, error: uFel }, { data: gamla, error: tFel }, { data: verUnderlag, error: vFel }] = await Promise.all([

@@ -1,7 +1,7 @@
 import { leverantorer, type Leverantorspost } from '@regelverk/las';
 
 /**
- * Leverantörsdatabasen (regelverk/leverantorer.xlsx): byråns instruktioner för
+ * Leverantörsdatabasen (/admin/regelverk): byråns instruktioner för
  * hur just den leverantörens fakturor bokförs. Flöde söker i den med verktyget
  * sok_leverantor (./omgang/anrop), Kundsvar får träffen med i frågan.
  */

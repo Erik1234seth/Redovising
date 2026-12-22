@@ -7,6 +7,8 @@ import { angivenOmvand, avdragsprocent, momsI, momsText, redigerbaraRader, utanM
 import { kr } from './_verifikationer';
 import { BETALKONTON, harUtgaendeMoms } from '@regelverk/konton';
 import { Kundfragor } from './_kundfragor';
+import { RegelverkRuta } from './_regelverk';
+import type { Slag } from '@/lib/regelverk';
 import type { Banktransaktion } from '@/lib/betalningar/bankrader';
 
 /**
@@ -334,8 +336,11 @@ const Bankrader = createContext<Record<string, Banktransaktion[]> | null>(null);
 
 /** Kontona att välja bland, konto → namn. */
 const Kontoplan = createContext<Record<string, string>>({});
-/** Reglerna i regelverk/, efter regel-ID, och leverantörsdatabasens instruktioner efter VAT-nummer. */
-const Regler = createContext<Record<string, { villkor: string; regel: string }>>({});
+interface Regeltext { slag: Slag; nyckel: string; villkor: string; regel: string }
+/** Reglerna i regelverket, efter regel-ID, och leverantörsdatabasens instruktioner efter VAT-nummer. */
+const Regler = createContext<Record<string, Regeltext>>({});
+/** Öppnar en regel, ett konto eller en leverantör för ändring. underlagId är filen som kan köras om med ändringen. */
+const OppnaRegelverk = createContext<(slag: Slag, nyckel: string, underlagId?: string) => void>(() => {});
 
 const Atgarder = createContext<{
   sparaAnteckning: (transaktionId: string, text: string) => Promise<void>;
@@ -356,7 +361,10 @@ export function Flode({ userId, personKey }: { userId: string; /** Personkortets
   const [gamla, setGamla] = useState<GammalFlodesTx[]>([]);
   const [egnaAnteckningar, setAnteckningar] = useState<Record<string, string>>({});
   const [kontoplan, setKontoplan] = useState<Record<string, string>>({});
-  const [regler, setRegler] = useState<Record<string, { villkor: string; regel: string }>>({});
+  const [regler, setRegler] = useState<Record<string, Regeltext>>({});
+  /** Det i regelverket som är öppet för ändring. */
+  const [regelverk, setRegelverk] = useState<{ slag: Slag; nyckel: string; underlagId?: string } | null>(null);
+  const oppnaRegelverk = useCallback((slag: Slag, nyckel: string, underlagId?: string) => setRegelverk({ slag, nyckel, underlagId }), []);
   const [granskaVy, setGranskaVy] = useState<GranskaVy>('alla');
   const [laddfel, setLaddfel] = useState('');
   const [flik, setFlik] = useState<Flik | null>(null);
@@ -407,8 +415,8 @@ export function Flode({ userId, personKey }: { userId: string; /** Personkortets
       setAnteckningar(data.anteckningar ?? {});
       setKontoplan(Object.fromEntries(((data.kontoplan ?? []) as { konto: string; namn: string }[]).map((k) => [k.konto, k.namn])));
       setRegler(Object.fromEntries([
-        ...((data.regler ?? []) as { id: string; villkor: string; regel: string }[]).map((r) => [r.id, r]),
-        ...((data.leverantorer ?? []) as { namn: string; nummer: string; instruktion: string }[]).map((l) => [l.nummer.replace(/\s/g, ''), { villkor: l.namn, regel: l.instruktion }]),
+        ...((data.regler ?? []) as { id: string; villkor: string; regel: string }[]).map((r) => [r.id, { ...r, slag: 'regel', nyckel: r.id }]),
+        ...((data.leverantorer ?? []) as { nyckel: string; namn: string; nummer: string; instruktion: string }[]).map((l) => [l.nummer.replace(/\s/g, ''), { slag: 'leverantor', nyckel: l.nyckel, villkor: l.namn, regel: l.instruktion }]),
       ]));
       setOlasbara(data.olasbara ?? []);
       setLaddfel('');
@@ -843,6 +851,7 @@ export function Flode({ userId, personKey }: { userId: string; /** Personkortets
      <Bankrader.Provider value={bankrader}>
      <Kontoplan.Provider value={kontoplan}>
      <Regler.Provider value={regler}>
+     <OppnaRegelverk.Provider value={oppnaRegelverk}>
      <Pending.Provider value={pending}>
       <div>
         {/* Rullar i sidled när flikarna inte får plats; linjen under ritas som skugga så att den inte klipps */}
@@ -1078,6 +1087,11 @@ export function Flode({ userId, personKey }: { userId: string; /** Personkortets
         {vald === 'bank' && bank?.kopplad && <BankFlik bank={bank} />}
       </div>
      </Pending.Provider>
+     {regelverk && (
+       <RegelverkRuta slag={regelverk.slag} nyckel={regelverk.nyckel} onStang={() => setRegelverk(null)} onSparad={ladda}
+         onKorOm={regelverk.underlagId ? () => korOmFiler([regelverk.underlagId!]) : undefined} />
+     )}
+     </OppnaRegelverk.Provider>
      </Regler.Provider>
      </Kontoplan.Provider>
      </Bankrader.Provider>
@@ -1217,7 +1231,7 @@ function VerKort({ v, post, oppen, onKlick, onAndrad }: { v: Verif; post?: Post;
               <section>
                 <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1">Verifikation {v.serie}{v.nummer}</h4>
                 {v.text && v.text !== titel && <p className="text-slate-600 mb-1">{v.text}</p>}
-                <VerRader rader={v.rader} />
+                <VerRader rader={v.rader} underlagId={post?.underlagId} />
               </section>
               <section className="text-slate-600 space-y-1">
                 {k && (
@@ -1271,6 +1285,7 @@ function VerKort({ v, post, oppen, onKlick, onAndrad }: { v: Verif; post?: Post;
 function Beslutslogg({ t, fil }: { t: Tx; fil?: { id: string; namn: string } }) {
   const kontoplan = useContext(Kontoplan);
   const regler = useContext(Regler);
+  const oppna = useContext(OppnaRegelverk);
   /** Regeln som är utfälld, som "steg:regel". */
   const [oppen, setOppen] = useState('');
   const k = t.kontering!;
@@ -1292,6 +1307,7 @@ function Beslutslogg({ t, fil }: { t: Tx; fil?: { id: string; namn: string } }) 
       <div key={id} className="mt-2 rounded-lg bg-blue-50 px-3 py-2 text-xs text-slate-700 leading-relaxed">
         <p className="font-medium text-slate-800">{id}{r?.villkor && `: ${r.villkor}`}</p>
         <p className="mt-0.5 whitespace-pre-line">{r?.regel ?? 'Texten finns inte längre i regelverket.'}</p>
+        {r && <button type="button" onClick={() => oppna(r.slag, r.nyckel, fil?.id)} className="mt-1.5 font-medium text-blue-700 hover:underline">Ändra</button>}
       </div>
     );
   });
@@ -1315,7 +1331,7 @@ function Beslutslogg({ t, fil }: { t: Tx; fil?: { id: string; namn: string } }) 
                 </div>
                 <p className="text-slate-700">{l.beslut}</p>
                 <div className="flex flex-wrap items-start content-start gap-1">
-                  {l.konto && <span className="text-xs rounded-lg bg-slate-100 text-slate-800 px-2 py-0.5">{l.konto} {kontoplan[l.konto]}</span>}
+                  {l.konto && <KontoLank konto={l.konto} underlagId={fil?.id} className="text-xs text-left rounded-lg bg-slate-100 text-slate-800 px-2 py-0.5">{l.konto} {kontoplan[l.konto]}</KontoLank>}
                   {knappar(i, l.regler)}
                 </div>
               </div>
@@ -1334,8 +1350,16 @@ function Beslutslogg({ t, fil }: { t: Tx; fil?: { id: string; namn: string } }) 
   );
 }
 
+/** Ett konto som öppnas för ändring när man klickar på det. Konton utanför vår kontoplan (SIE) är vanlig text. */
+function KontoLank({ konto, underlagId, className = '', children }: { konto: string; underlagId?: string; className?: string; children: React.ReactNode }) {
+  const finns = konto in useContext(Kontoplan);
+  const oppna = useContext(OppnaRegelverk);
+  if (!finns) return <span className={className}>{children}</span>;
+  return <button type="button" onClick={() => oppna('konto', konto, underlagId)} title="Visa och ändra kontot" className={`${className} hover:text-blue-700 hover:underline`}>{children}</button>;
+}
+
 /** Raderna med debet och kredit i var sin kolumn, och summan under. */
-function VerRader({ rader }: { rader: Verif['rader'] }) {
+function VerRader({ rader, underlagId }: { rader: Verif['rader']; /** Filen Flöde bokförde dem från. */ underlagId?: string }) {
   const debet = rader.reduce((s, r) => s + (r.belopp > 0 ? r.belopp : 0), 0);
   const kredit = rader.reduce((s, r) => s + (r.belopp < 0 ? -r.belopp : 0), 0);
   return (
@@ -1344,7 +1368,7 @@ function VerRader({ rader }: { rader: Verif['rader'] }) {
       <tbody>
         {rader.map((r, i) => (
           <tr key={i}>
-            <td className="pr-3"><span className="text-slate-800">{r.konto}</span></td>
+            <td className="pr-3"><KontoLank konto={r.konto} underlagId={underlagId} className="text-slate-800">{r.konto}</KontoLank></td>
             <td className="pr-3">{r.kontonamn}</td>
             <td className="pr-3 text-right">{r.belopp > 0 ? kr.format(r.belopp) : ''}</td>
             <td className="text-right">{r.belopp < 0 ? kr.format(-r.belopp) : ''}</td>
@@ -1718,7 +1742,7 @@ function TxDetaljer({ post: p, onAngra, onGodkann, sparar }: { post: Post; onAng
           <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1">Bokföring</h4>
           {k?.konto && (
             <div className="flex flex-wrap items-center gap-2 mb-1">
-              <span className="font-medium text-slate-800">{k.konto} {k.kontonamn}</span>
+              <KontoLank konto={k.konto} underlagId={p.underlagId} className="font-medium text-slate-800">{k.konto} {k.kontonamn}</KontoLank>
               <span className="text-slate-500">{momsText(k.momssats, k.momsdelar, k.omvand)}</span>
               {k.motkonto && <span className="text-xs rounded-full bg-violet-50 text-violet-700 px-2 py-0.5">{motkontoText(k.motkonto)} ({k.motkonto})</span>}
               {!k.motkonto && !!t.uppgifter?.betalt_via && <span className="text-xs rounded-full bg-violet-50 text-violet-700 px-2 py-0.5">{t.uppgifter.betalt_via === 'privat' ? (t.riktning === 'in' ? 'Till privat konto' : 'Betalt privat') : 'Företagskontot'}</span>}

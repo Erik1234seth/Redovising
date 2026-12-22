@@ -9,7 +9,7 @@ import type { FlodeKund, InkorgKonversation } from '@/lib/admin-types';
  * Huvudsidorna, som vanliga länkar i menyraden: Flöde, Inlämning, Inkorg och
  * Medarbetaren (AI-medarbetaren, sedan 2026-11-30).
  * Resten ligger i dropdownen Mer (Ringlista m.fl. sedan 2026-11-25, Ärenden,
- * Löpande bokföring och Bokslut sedan 2026-11-29).
+ * Regelverk sedan 2026-12-22).
  *
  * SMS-utkast, Underlag, Möten och Systemstatus togs bort härifrån 2026-10-10.
  * Sidorna finns kvar på sina adresser tills Inkorgen, Ärenden och Översikten
@@ -37,6 +37,7 @@ const ITEMS: { href: string; label: string }[] = [
 
 /** Under Mer. */
 const MER: { href: string; label: string }[] = [
+  { href: '/admin/regelverk', label: 'Regelverk' },
   { href: '/admin/arenden', label: 'Ärenden' },
   { href: '/admin/ringlista', label: 'Ringlista' },
   { href: '/admin/kampanj', label: 'Mejlutskick' },

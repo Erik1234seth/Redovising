@@ -1,5 +1,5 @@
 /**
- * BAS 2022 till vår kontoplan (regelverk/kontoplan.xlsx), ur BAS_mappning_enkel.xlsx
+ * BAS 2022 till vår kontoplan (/admin/regelverk), ur BAS_mappning_enkel.xlsx
  * (fliken BAS-mappning) och anpassad till kontoplan 2.1 den 21 december 2026.
  * Konton utan motsvarighet i kontoplanen står inte här och behåller sitt nummer. Bara raderna med status AUTO där kontot byts står här —
  * REVIEW, NOT_K1_EF och OUT_OF_SCOPE behåller sitt konto vid SIE-importen och

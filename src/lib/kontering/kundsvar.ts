@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { kontonamn, prompt } from '@regelverk/las';
+import { kontonamn, laddaRegelverk, prompt } from '@regelverk/las';
 import { iKo } from '@/lib/ai-anrop';
 import { KUND_KOLUMNER, byggKundkontext, type Kund } from '@/lib/ai-test/kundkontext';
 import { hamtaInstruktioner, kontextFor } from '@/lib/transaktioner/instruktioner';
@@ -139,6 +139,7 @@ export async function bokforKundsvar(supabase: SupabaseClient, userId: string, s
   const utfall: KundsvarUtfall = { provade: 0, bokforda: 0, fel: [] };
   const rader = await lasVantande(supabase, userId, [...svar.keys()]);
   if (!rader.length) return utfall;
+  await laddaRegelverk(supabase, { nytt: true });
 
   const { data: profil, error } = await supabase.from('profiles').select(KUND_KOLUMNER).eq('id', userId).maybeSingle();
   if (error) throw new Error(`Kunde inte läsa kunden: ${error.message}`);

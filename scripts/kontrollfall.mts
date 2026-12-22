@@ -1,12 +1,13 @@
 /**
  * Kör kollegans kontrollfall (regelverk/kontrollfall/lopande.xlsx) genom samma
  * prompt, regler och bokföringskod som Flöde, och jämför med facit. Inget sparas
- * och ingen kund berörs. Kör det när något i regelverk/ ändrats.
+ * och ingen kund berörs. Kör det när regelverket (/admin/regelverk) eller prompterna ändrats.
  *
  *     npm run kontrollfall                alla fall
  *     npm run kontrollfall -- F05 F61     bara de här
  */
-import { tabell } from '../regelverk/las';
+import { createServerClient } from '../src/lib/supabase-server';
+import { laddaRegelverk, tabell } from '../regelverk/las';
 import { MODELL, SCHEMA, instruktion, type Svar } from '../src/lib/kontering/omgang/anrop';
 import { korSokverktyg, sokverktyg } from '../src/lib/kontering/leverantorsdatabas';
 import { betalvag, medBetalvag } from '../src/lib/kontering/betalsatt';
@@ -15,6 +16,7 @@ import { planeradeVerifikationer, prova, type Transaktion } from '../src/lib/kon
 const SAMTIDIGA = 24;
 const valda = process.argv.slice(2).filter((a) => /^F\d+$/.test(a));
 const fall = tabell('kontrollfall/lopande.xlsx', 'Kontrollfall', 'Fall').filter((r) => /^F\d+$/.test(r[0]) && (!valda.length || valda.includes(r[0])));
+await laddaRegelverk(createServerClient());
 const instruktionen = instruktion();
 
 const ore = (n: number) => Math.round(n * 100) / 100;

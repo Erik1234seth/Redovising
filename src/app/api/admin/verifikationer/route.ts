@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerClient } from '@/lib/supabase-server';
-import { slaUppKonto } from '@regelverk/las';
+import { laddaRegelverk, slaUppKonto } from '@regelverk/las';
 import { obetaldaFakturor } from '@/lib/kontering/kontantfaktura';
 import { banktransaktioner } from '@/lib/betalningar/bankrader';
 
@@ -121,6 +121,7 @@ export async function PATCH(request: NextRequest) {
 
   // Kontonamnet: kontoplanens, annars det kontot hade på verifikationen förut
   const gamlaRader = (ver.verifikation_rader ?? []) as { konto: string; kontonamn: string | null }[];
+  await laddaRegelverk(supabase);
   const lasta = lasRader(inRader, new Map(gamlaRader.map((r) => [r.konto, r.kontonamn ?? ''])));
   if ('fel' in lasta) return NextResponse.json({ error: lasta.fel }, { status: 400 });
   const { rader } = lasta;
@@ -183,11 +184,12 @@ export async function POST(request: NextRequest) {
   const text = String(body.text ?? '').trim();
   if (!userId) return NextResponse.json({ error: 'userId krävs' }, { status: 400 });
   if (!/^\d{4}-\d{2}-\d{2}$/.test(datum)) return NextResponse.json({ error: 'Datumet ska skrivas ÅÅÅÅ-MM-DD' }, { status: 400 });
+  const supabase = createServerClient();
+  await laddaRegelverk(supabase);
   const lasta = lasRader(Array.isArray(body.rader) ? body.rader : []);
   if ('fel' in lasta) return NextResponse.json({ error: lasta.fel }, { status: 400 });
   const { rader } = lasta;
 
-  const supabase = createServerClient();
   const [{ data: profil }, { data: manuella }] = await Promise.all([
     supabase.from('profiles').select('email').eq('id', userId).maybeSingle(),
     supabase.from('verifikationer').select('nummer').eq('user_id', userId).eq('kalla', 'manuell').limit(10000),

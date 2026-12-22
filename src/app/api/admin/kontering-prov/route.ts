@@ -6,7 +6,7 @@ import { utanOmkorda } from '@/lib/kontering/omgang/korningar';
 import { olasbar } from '@/lib/kontering/omgang/filer';
 import { pendingInfo } from '@/lib/kontering/kundsvar';
 import { BETAL_OCH_MOMS } from '@regelverk/konton';
-import { kontoplan, leverantorer, regler } from '@regelverk/las';
+import { kontoplan, laddaRegelverk, leverantorer, regler } from '@regelverk/las';
 
 /**
  * Flöde i personkortet — konteringen (@/lib/kontering/omgang). Körningarna
@@ -143,6 +143,7 @@ export async function GET(request: NextRequest) {
   if (!userId) return fel('userId saknas', 400);
   const supabase = getSupabase();
   try {
+    await laddaRegelverk(supabase, { nytt: true });
     // Klara svar hämtas först, så att listan nedan visar dem
     const { data: vantande } = await supabase.from('kontering_prov').select(RAD_KOLUMNER).eq('user_id', userId).eq('status', 'skickad');
     await Promise.all(((vantande ?? []) as Provrad[]).map((r) => uppdateraProv(supabase, r).catch((err) =>
@@ -183,7 +184,7 @@ export async function GET(request: NextRequest) {
       // Kontona att välja bland i Redigera
       kontoplan: kontoplan().map(({ konto, namn }) => ({ konto, namn })),
       regler: regler().map(({ id, villkor, regel }) => ({ id, villkor, regel })),
-      leverantorer: leverantorer().map(({ namn, nummer, instruktion }) => ({ namn, nummer, instruktion })),
+      leverantorer: leverantorer().map(({ nyckel, namn, nummer, instruktion }) => ({ nyckel, namn, nummer, instruktion })),
       gamla,
       anteckningar: Object.fromEntries((egna ?? []).filter((t) => t.byrans_anteckning?.trim()).map((t) => [t.id, t.byrans_anteckning])),
       // Underlag AI:n inte kan läsa: de körs aldrig, så de visas i Granska i stället för att gömmas

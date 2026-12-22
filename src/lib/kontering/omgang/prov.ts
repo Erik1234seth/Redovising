@@ -12,7 +12,7 @@ import { kandaBetaldagar, kontantfaktura } from '../kontantfaktura';
 import { raknaOmTillKronor } from '../kronor';
 import { angivenOmvand, momsI, redigerbaraRader, slaIhopDelar, utanMomsbelopp, type Momsdel, type Omvand } from '../momsdelar';
 import { KREDITKORT, omvandFor, utanMoms } from '@regelverk/konton';
-import { kontonamn, slaUppKonto } from '@regelverk/las';
+import { kontonamn, laddaRegelverk, slaUppKonto } from '@regelverk/las';
 import { korSokverktyg } from '../leverantorsdatabas';
 import { synkaAppdata } from '@/lib/underlag/appdata';
 
@@ -118,6 +118,7 @@ export async function startaProv(
   supabase: SupabaseClient, userId: string, underlagIds: string[],
   o: { modell: Flodesmodell; korning?: string; jamforMed?: string | null },
 ): Promise<string> {
+  await laddaRegelverk(supabase, { nytt: true });
   underlagIds = await medSidor(supabase, userId, underlagIds);
   const korning = o.korning ?? crypto.randomUUID();
   const lev = leverantor(o.modell);
@@ -180,6 +181,7 @@ export async function uppdateraProv(supabase: SupabaseClient, rad: Provrad): Pro
   }
   const lev = leverantor(rad.modell);
   const svar = await lev.hamtaSvar(rad.openai_id);
+  await laddaRegelverk(supabase);
   if (!svar.klar && svar.verktyg) return svaraPaSokning(supabase, rad, svar);
   if (!svar.klar) {
     // OpenAI tappar ibland ett bakgrundsjobb: det står som queued för alltid och
@@ -364,6 +366,7 @@ const radText = (delar: Momsdel[]) => delar.map((d) => `${d.konto} ${d.momssats}
 export async function redigeraProv(
   supabase: SupabaseClient, userId: string, radId: string, fil: string, nr: number, r: Redigering,
 ): Promise<void> {
+  await laddaRegelverk(supabase);
   const { data, error } = await supabase.from('kontering_prov').select('resultat, jamfor_med').eq('id', radId).eq('user_id', userId).maybeSingle();
   if (error) throw new Error(`Kunde inte läsa körningen: ${error.message}`);
   const resultat = data?.resultat as Resultat | null;

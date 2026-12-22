@@ -1,3 +1,4 @@
+import { laddaRegelverk } from '@regelverk/las';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { tolkaBetalsatt } from './betalsatt';
 import { TRANSAKTION_KOLUMNER, planeradeVerifikationer, type Flagga, type ValdKontering } from './kontera';
@@ -48,6 +49,7 @@ function perioder(datum: string): { moms: string[]; ne: string } {
 export async function ersattVerifikationer(supabase: SupabaseClient, userId: string, transaktionIds: string[]): Promise<Ersattning> {
   const res: Ersattning = { ersatta: 0, oforandrade: 0, inlamnade: 0 };
   if (!transaktionIds.length) return res;
+  await laddaRegelverk(supabase);
 
   const { data: verif, error } = await supabase.from('verifikationer')
     .select('id, transaktion_id, datum, verifikation_rader(konto, belopp, borttagen)')
