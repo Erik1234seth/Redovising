@@ -3,9 +3,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { felText, laddaUppUnderlag } from '@/lib/underlag/uppladdning';
 import Link from 'next/link';
-import { momsText, type Momsdel, type Omvand } from '@/lib/kontering/momsdelar';
+import { angivenOmvand, avdragsprocent, momsI, momsText, redigerbaraRader, utanMomsbelopp, type Momsdel, type Omvand } from '@/lib/kontering/momsdelar';
 import { kr } from './_verifikationer';
-import { BETALKONTON } from '@regelverk/konton';
+import { BETALKONTON, harUtgaendeMoms } from '@regelverk/konton';
 import { Kundfragor } from './_kundfragor';
 
 /**
@@ -195,7 +195,13 @@ function vilken(t: Tx): string {
 interface Plats { id: string; fil: string; nr: number }
 
 /** Det som går att ändra på en transaktion i Flöde. */
-interface Redigering { datum: string; beskrivning: string; motpart: string; belopp: number; konto: string; momssats: number; moms: number | null }
+interface Redigering {
+  datum: string; beskrivning: string; motpart: string; belopp: number;
+  /** Ett eller flera konton. moms null = räknas ur satsen. */
+  rader: { konto: string; momssats: number; belopp: number; moms: number | null }[];
+  /** Null när kunden betalat som vanligt. */
+  motkonto: string | null;
+}
 
 /** Perioderna att välja bland: kvartal och helår för åren som finns bland transaktionerna, nyast först. */
 function periodval(ar: number[]): { namn: string; fran: string; tom: string }[] {
@@ -319,6 +325,9 @@ type GranskaVy = 'alla' | 'pending' | 'avgora';
 /** Byråns egna anteckningar, efter transaktionens id. Bara för byrån — AI:n läser dem inte. */
 const Egna = createContext<Record<string, string>>({});
 
+/** Kontona att välja bland, konto → namn. */
+const Kontoplan = createContext<Record<string, string>>({});
+
 const Atgarder = createContext<{
   sparaAnteckning: (transaktionId: string, text: string) => Promise<void>;
   godkann: (plats: Plats, val: boolean) => Promise<void>;
@@ -337,6 +346,7 @@ export function Flode({ userId, personKey }: { userId: string; /** Personkortets
   const [pending, setPending] = useState<Record<string, PendingInfo>>({});
   const [gamla, setGamla] = useState<GammalFlodesTx[]>([]);
   const [egnaAnteckningar, setAnteckningar] = useState<Record<string, string>>({});
+  const [kontoplan, setKontoplan] = useState<Record<string, string>>({});
   const [granskaVy, setGranskaVy] = useState<GranskaVy>('alla');
   const [laddfel, setLaddfel] = useState('');
   const [flik, setFlik] = useState<Flik | null>(null);
@@ -383,6 +393,7 @@ export function Flode({ userId, personKey }: { userId: string; /** Personkortets
       setPending(data.pending ?? {});
       setGamla(data.gamla ?? []);
       setAnteckningar(data.anteckningar ?? {});
+      setKontoplan(Object.fromEntries(((data.kontoplan ?? []) as { konto: string; namn: string }[]).map((k) => [k.konto, k.namn])));
       setOlasbara(data.olasbara ?? []);
       setLaddfel('');
     } catch (err) {
@@ -814,6 +825,7 @@ export function Flode({ userId, personKey }: { userId: string; /** Personkortets
   return (
     <Atgarder.Provider value={atgarder}>
      <Egna.Provider value={egnaAnteckningar}>
+     <Kontoplan.Provider value={kontoplan}>
      <Pending.Provider value={pending}>
       <div>
         {/* Rullar i sidled när flikarna inte får plats; linjen under ritas som skugga så att den inte klipps */}
@@ -1044,6 +1056,7 @@ export function Flode({ userId, personKey }: { userId: string; /** Personkortets
         {vald === 'bank' && bank?.kopplad && <BankFlik bank={bank} />}
       </div>
      </Pending.Provider>
+     </Kontoplan.Provider>
      </Egna.Provider>
     </Atgarder.Provider>
   );
@@ -1703,38 +1716,113 @@ function Anteckna({ post: p, onStang }: { post: Post; onStang: () => void }) {
   );
 }
 
-/** Ändra datum, förklaring, motpart, belopp, konto och moms. Sparas och bokförs direkt. */
+const tal = (x: string) => Number(x.replace(/\s/g, '').replace('−', '-').replace(',', '.'));
+const somText = (n: number | null) => (n ? String(n).replace('.', ',') : '');
+
+/**
+ * Valen i momslistan. De fyra första är momssatser. 50 och Manuell är hur stor
+ * del av momsen på 25 % som dras av — resten läggs på kontot, t.ex. billeasing.
+ */
+const MOMSVAL: [string, string][] = [['0', '0 %'], ['6', '6 %'], ['12', '12 %'], ['25', '25 %'], ['50', '50 %'], ['manuell', 'Manuell']];
+const DELAR_AV_MOMSEN = ['50', 'manuell'];
+
+/** En kontorad som den skrivs i formuläret. */
+interface Kontorad { konto: string; val: string; /** Bara vid Manuell. */ procent: string; belopp: string; moms: string }
+
+function tillKontorad(d: Momsdel): Kontorad {
+  const del = d.momssats === 25 ? avdragsprocent(d) : 100;
+  const val = del === 50 ? '50' : del !== 100 && Number.isInteger(del) ? 'manuell' : String(d.momssats);
+  return { konto: d.konto ?? '', val, procent: val === 'manuell' ? String(del) : '', belopp: somText(d.belopp), moms: somText(d.moms) };
+}
+
+/** Betalkontot när kunden betalat som vanligt, ur verifikationen. */
+function vanligtBetalkonto(t: Tx): string {
+  if (t.kontering?.motkonto) return '';
+  const egna = redigerbaraRader(t).map((d) => d.konto);
+  return (t.faktura?.betalning.rader ?? t.verifikation ?? []).map((r) => r.konto)
+    .filter((k) => k in BETALKONTON && !egna.includes(k)).at(-1) ?? '';
+}
+
+/**
+ * Ändra datum, förklaring, motpart, belopp, betalkonto och kontona. Ett köp
+ * kan ligga på flera konton, vart och ett med sin moms; momskontona räknas
+ * fram när det bokförs. Sparas och bokförs direkt.
+ */
 function Redigera({ post: p, onStang }: { post: Post; onStang: () => void }) {
   const a = useContext(Atgarder)!;
+  const kontoplan = useContext(Kontoplan);
   const { t } = p;
   const k = t.kontering;
   const egenFore = useContext(Egna)[t.transaktionId ?? ''] ?? '';
+  const vanligt = vanligtBetalkonto(t);
   const [fore] = useState({
     datum: t.datum ?? '',
     beskrivning: t.beskrivning,
     motpart: t.motpart,
-    belopp: String(t.belopp).replace('.', ','),
-    konto: k?.konto ?? '',
-    momssats: String(Number(k?.momssats ?? k?.momsdelar?.[0]?.momssats ?? 0) || 0),
-    moms: t.moms ? String(t.moms).replace('.', ',') : '',
+    belopp: somText(t.belopp),
+    motkonto: k?.motkonto ?? vanligt,
   });
+  const [raderFore] = useState(() => redigerbaraRader(t).map(tillKontorad));
   const [f, setF] = useState(fore);
+  const [rader, setRader] = useState(raderFore);
   const [egen, setEgen] = useState(egenFore);
   const [sparar, setSparar] = useState(false);
   const [fel, setFel] = useState('');
   const satt = (falt: keyof typeof f) => (e: { target: { value: string } }) => setF((x) => ({ ...x, [falt]: e.target.value }));
+  // Ändras beloppet eller momsvalet räknas momsen om, tills den skrivs in för hand
+  const sattRad = (i: number, falt: keyof Kontorad) => (e: { target: { value: string } }) =>
+    setRader((l) => l.map((r, j) => (j !== i ? r : { ...r, ...(falt === 'konto' ? {} : { moms: '' }), [falt]: e.target.value })));
+
+  const flera = rader.length > 1;
+  const total = tal(f.belopp);
+  const delbelopp = (r: Kontorad) => (flera ? tal(r.belopp) : total);
+  const kvar = flera ? Math.round((total - rader.reduce((s, r) => s + tal(r.belopp), 0)) * 100) / 100 : 0;
+  // Högst en krona är öresavrundning och läggs på det största kontot, som i resten av Flöde
+  const garIhop = Math.abs(kvar) <= 1 / (t.kronor?.kurs || 1);
+  const omvand = angivenOmvand(k);
+  const utanBelopp = (r: Kontorad) => utanMomsbelopp(r.konto.trim(), r.konto.trim() === k?.konto ? omvand : null);
+  const utanMoms = (r: Kontorad) => r.val === '0' || utanBelopp(r);
+  const delAvMomsen = (r: Kontorad) => DELAR_AV_MOMSEN.includes(r.val);
+  const sats = (r: Kontorad) => (delAvMomsen(r) ? 25 : Number(r.val));
+  const procent = (r: Kontorad) => (r.val === 'manuell' ? (r.procent.trim() ? tal(r.procent) : NaN) : r.val === '50' ? 50 : 100);
+  const raknadMoms = (r: Kontorad) => Math.round(momsI(delbelopp(r), sats(r)) * procent(r)) / 100;
+  const motkonto = f.motkonto.trim();
+  const betalfel = motkonto && !(motkonto in BETALKONTON) ? `${motkonto} är inget betalkonto` : '';
+  // Bara ingående moms som står i beloppet kan dras av till en del
+  const momsfel = rader.some((r) => delAvMomsen(r) && (utanBelopp(r) || harUtgaendeMoms(r.konto.trim()))) ? '50 % och Manuell går bara på köp med svensk moms'
+    : rader.some((r) => !(procent(r) >= 0 && procent(r) <= 100)) ? 'Skriv en procent mellan 0 och 100' : '';
+
+  function laggTill() {
+    setRader((l) => {
+      // Med ett konto står beloppet bara överst — det följer med in i raden
+      const fore = l.length === 1 ? [{ ...l[0], belopp: f.belopp }] : l;
+      return [...fore, { konto: '', val: String(sats(l[0])), procent: '', belopp: l.length === 1 ? '' : somText(kvar), moms: '' }];
+    });
+  }
+  function taBort(i: number) {
+    setRader((l) => {
+      const ny = l.filter((_, j) => j !== i);
+      // Det sista kontot tar hela beloppet, och då räknas momsen på det
+      return ny.length === 1 && tal(ny[0].belopp) !== total ? [{ ...ny[0], belopp: f.belopp, moms: '' }] : ny;
+    });
+  }
+
   // Bara anteckningen ändrad: den sparas, men inget bokförs om
-  const bokforingAndrad = (Object.keys(f) as (keyof typeof f)[]).some((x) => f[x] !== fore[x]);
+  const bokforingAndrad = JSON.stringify([f, rader]) !== JSON.stringify([fore, raderFore]);
   const egenAndrad = egen.trim() !== egenFore.trim();
   async function spara() {
     setSparar(true);
     setFel('');
     try {
       if (egenAndrad && t.transaktionId) await a.sparaAnteckning(t.transaktionId, egen);
-      const tal = (x: string) => Number(x.replace(/\s/g, '').replace(',', '.'));
-      // Momsen skickas bara när den skrivits om — annars står underlagets kvar, eller räknas fram när belopp eller sats ändras
-      const moms = f.moms !== fore.moms && f.moms.trim() ? tal(f.moms) : null;
-      if (bokforingAndrad) await a.redigera(p.plats, { ...f, belopp: tal(f.belopp), momssats: Number(f.momssats), moms });
+      if (bokforingAndrad) {
+        await a.redigera(p.plats, {
+          datum: f.datum, beskrivning: f.beskrivning, motpart: f.motpart, belopp: total, motkonto: motkonto && motkonto !== vanligt ? motkonto : null,
+          rader: rader.map((r) => ({
+            konto: r.konto.trim(), momssats: sats(r), belopp: delbelopp(r), moms: utanMoms(r) ? null : r.moms.trim() ? tal(r.moms) : delAvMomsen(r) ? raknadMoms(r) : null,
+          })),
+        });
+      }
       onStang();
     } catch (err) {
       setFel(err instanceof Error ? err.message : String(err));
@@ -1743,21 +1831,61 @@ function Redigera({ post: p, onStang }: { post: Post; onStang: () => void }) {
   }
   const falt = 'min-w-0 border border-slate-300 rounded-lg px-2 py-1 text-sm text-slate-900 bg-white';
   const etikett = 'flex flex-col gap-0.5 text-xs text-slate-500';
+  const momsbredd = rader.some((r) => r.val === 'manuell') ? '10rem' : '6rem';
+  const kolumner = { gridTemplateColumns: flera ? `5.5rem minmax(0,1fr) ${momsbredd} minmax(0,1fr) 1.5rem` : `5.5rem ${momsbredd} minmax(0,1fr)` };
   return (
     <div className="space-y-3 rounded-lg border border-blue-200 bg-blue-50/40 p-3">
       <div className="grid gap-2 grid-cols-2">
         <label className={`${etikett} col-span-2`}>Förklaring<input value={f.beskrivning} onChange={satt('beskrivning')} className={falt} /></label>
         <label className={etikett}>Datum<input type="date" value={f.datum} onChange={satt('datum')} className={falt} /></label>
         <label className={etikett}>Motpart<input value={f.motpart} onChange={satt('motpart')} className={falt} /></label>
-        <label className={etikett}>Belopp{t.valuta !== 'SEK' ? ` (${t.valuta})` : ''}<input inputMode="decimal" value={f.belopp} onChange={satt('belopp')} className={`${falt} tabular-nums`} /></label>
-        <div className="grid grid-cols-3 gap-2">
-          <label className={etikett}>Konto<input inputMode="numeric" value={f.konto} onChange={satt('konto')} placeholder="5410" className={`${falt} tabular-nums`} /></label>
-          <label className={etikett}>Moms
-            <select value={f.momssats} onChange={satt('momssats')} className={falt}>
-              {['25', '12', '6', '0'].map((s) => <option key={s} value={s}>{s} %</option>)}
-            </select>
-          </label>
-          <label className={etikett}>Moms kr<input inputMode="decimal" value={f.momssats === '0' ? '' : f.moms} disabled={f.momssats === '0'} onChange={satt('moms')} className={`${falt} tabular-nums disabled:bg-slate-100`} /></label>
+        <label className={etikett}>Belopp{t.valuta !== 'SEK' ? ` (${t.valuta})` : ''}<input inputMode="decimal" value={f.belopp}
+          onChange={(e) => { satt('belopp')(e); if (!flera) setRader((l) => l.map((r) => ({ ...r, moms: '' }))); }} className={`${falt} tabular-nums`} /></label>
+        <div className="col-span-2 space-y-1">
+          <datalist id="flode-konton">{Object.entries(kontoplan).map(([konto, namn]) => <option key={konto} value={konto}>{namn}</option>)}</datalist>
+          <div className="grid gap-2 text-xs text-slate-500" style={kolumner} aria-hidden>
+            <span>Konto</span>{flera && <span>Belopp inkl. moms</span>}<span>Moms</span><span>Moms kr</span>
+          </div>
+          {rader.map((r, i) => {
+            const utan = utanMoms(r);
+            const raknad = utan || !raknadMoms(r) ? '' : String(raknadMoms(r)).replace('.', ',');
+            return (
+              <div key={i}>
+                <div className="grid gap-2 items-center" style={kolumner}>
+                  <input aria-label="Konto" list="flode-konton" inputMode="numeric" value={r.konto} onChange={sattRad(i, 'konto')} placeholder="5400" className={`${falt} tabular-nums`} />
+                  {flera && <input aria-label="Belopp inkl. moms" inputMode="decimal" value={r.belopp} onChange={sattRad(i, 'belopp')} className={`${falt} tabular-nums`} />}
+                  <div className="flex items-center gap-1 min-w-0">
+                    <select aria-label="Moms" value={r.val} onChange={sattRad(i, 'val')} className={`${falt} flex-1`}
+                      title={delAvMomsen(r) ? 'Så stor del av momsen på 25 % dras av. Resten läggs på kontot.' : undefined}>
+                      {MOMSVAL.map(([v, namn]) => <option key={v} value={v}>{namn}</option>)}
+                    </select>
+                    {r.val === 'manuell' && <><input aria-label="Procent av momsen" autoFocus={!r.procent} inputMode="decimal" value={r.procent} onChange={sattRad(i, 'procent')} className={`${falt} w-12 tabular-nums`} /><span className="text-xs text-slate-500">%</span></>}
+                  </div>
+                  <input aria-label="Moms kr" inputMode="decimal" value={utan ? '' : r.moms} placeholder={raknad} disabled={utan}
+                    // Skrivs kronorna in för hand gäller de, inte procenten
+                    onChange={(e) => setRader((l) => l.map((x, j) => (j !== i ? x : { ...x, moms: e.target.value, val: String(sats(x)), procent: '' })))}
+                    className={`${falt} tabular-nums disabled:bg-slate-100`} />
+                  {flera && <button type="button" onClick={() => taBort(i)} aria-label={`Ta bort ${r.konto || 'kontot'}`} title="Ta bort" className="text-slate-400 hover:text-red-600">×</button>}
+                </div>
+                {kontoplan[r.konto.trim()] && <p className="text-xs text-slate-500 truncate">{kontoplan[r.konto.trim()]}</p>}
+              </div>
+            );
+          })}
+          {/* Betalkontot tar hela beloppet, så det har ingen egen moms */}
+          <datalist id="flode-betalkonton">{Object.entries(BETALKONTON).map(([konto, namn]) => <option key={konto} value={konto}>{namn}</option>)}</datalist>
+          <div>
+            <div className="grid gap-2 items-center" style={{ gridTemplateColumns: '5.5rem minmax(0,1fr)' }}>
+              <input aria-label="Betalkonto" list="flode-betalkonton" inputMode="numeric" value={f.motkonto} onChange={satt('motkonto')} placeholder="1930" className={`${falt} tabular-nums`} />
+              <span className="text-xs text-slate-500 tabular-nums">Betalkonto{total > 0 ? ` · ${t.riktning === 'ut' ? '−' : '+'}${kr.format(total)}` : ''}</span>
+            </div>
+            {kontoplan[motkonto] && <p className="text-xs text-slate-500 truncate">{kontoplan[motkonto]}</p>}
+          </div>
+          <div className="flex flex-wrap items-center gap-3 text-xs pt-1">
+            <button type="button" onClick={laggTill} className="font-medium text-blue-700 hover:underline">+ Lägg till konto</button>
+            {momsfel && <span className="text-amber-700">{momsfel}</span>}
+            {betalfel && <span className="text-amber-700">{betalfel}</span>}
+            {!garIhop && <span className="text-amber-700 tabular-nums">{kvar > 0 ? `${kr.format(kvar)} kvar att fördela` : `${kr.format(-kvar)} för mycket`}</span>}
+          </div>
         </div>
         <label className={`${etikett} col-span-2`}>
           Egen anteckning — bara för dig, AI:n läser den inte
@@ -1765,7 +1893,7 @@ function Redigera({ post: p, onStang }: { post: Post; onStang: () => void }) {
         </label>
       </div>
       <div className="flex flex-wrap items-center gap-3 text-xs">
-        <button onClick={spara} disabled={sparar || (!bokforingAndrad && !egenAndrad)} className="bg-blue-600 text-white font-medium px-3 py-1.5 rounded-lg disabled:opacity-40">
+        <button onClick={spara} disabled={sparar || (!bokforingAndrad && !egenAndrad) || (bokforingAndrad && !(garIhop && !momsfel && !betalfel))} className="bg-blue-600 text-white font-medium px-3 py-1.5 rounded-lg disabled:opacity-40">
           {sparar ? 'Sparar…' : bokforingAndrad ? 'Spara och bokför' : 'Spara'}
         </button>
         <button onClick={onStang} className="text-slate-500 hover:text-slate-800">Avbryt</button>

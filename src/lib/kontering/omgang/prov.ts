@@ -5,7 +5,11 @@ import { forberedOmgang, type Filpost, type Hoppad, type Kontext } from './forbe
 import { leverantor, type Flodesmodell } from './leverantor';
 import { skrivResultat, godkannTransaktion, lasInBokforda } from './skriv';
 import { provaSvar, type Resultat } from './svar';
-import { valjKonto } from '../kontera';
+import { AVRUNDNING, arKortkop, betalkonto, valjKonto } from '../kontera';
+import { tolkaBetalsatt } from '../betalsatt';
+import { raknaOmTillKronor } from '../kronor';
+import { angivenOmvand, momsI, redigerbaraRader, slaIhopDelar, utanMomsbelopp, type Momsdel, type Omvand } from '../momsdelar';
+import { KREDITKORT, omvandFor, utanMoms } from '@regelverk/konton';
 import { kontonamn, slaUppKonto } from '@regelverk/las';
 import { synkaAppdata } from '@/lib/underlag/appdata';
 
@@ -286,25 +290,33 @@ export interface Redigering {
   beskrivning: string;
   motpart: string;
   belopp: number;
-  konto: string;
-  momssats: number;
-  /** Momsen i kronor när byrån skrivit in den — annars underlagets, eller uträknad när belopp eller sats ändras. */
-  moms?: number | null;
+  /** Kontona beloppet ligger på, inklusive moms och i underlagets valuta. moms null = räknas ur satsen. */
+  rader: { konto: string; momssats: number; belopp: number; moms: number | null }[];
+  /** Betalkontot, eller null för det kunden brukar betala från. */
+  motkonto: string | null;
 }
 
 const ore = (n: number) => Math.round(n * 100) / 100;
 
-/** Momssatsen konteringen har: den enda, eller den första delens. */
-function konteringensSats(k: Resultat['filer'][number]['transaktioner'][number]['kontering']): number {
-  return Number(k?.momssats ?? k?.momsdelar?.[0]?.momssats ?? 0) || 0;
+/** Raderna slagna ihop per konto och sats, med momsen uträknad där den inte angetts. Störst belopp först. */
+function medMomsen(rader: Momsdel[], omvand: Omvand | null): (Momsdel & { konto: string })[] {
+  return slaIhopDelar(rader.map((d) => {
+    const utan = utanMomsbelopp(d.konto!, omvand);
+    // Noll kronor i moms är 0 % — annars räknas momsen fram ur satsen när den bokförs
+    const momssats = utanMoms(d.konto!) || (!utan && d.moms === 0) ? 0 : d.momssats;
+    return { ...d, momssats, moms: !momssats || utan ? null : d.moms ?? momsI(d.belopp, momssats) };
+  })).map((d) => ({ ...d, konto: d.konto!, belopp: ore(d.belopp), moms: d.moms === null ? null : ore(d.moms) }))
+    .filter((d) => d.belopp);
 }
+
+const radText = (delar: Momsdel[]) => delar.map((d) => `${d.konto} ${d.momssats} %${delar.length > 1 ? ` ${d.belopp}` : ''}`).join(' + ');
 
 /**
  * Byrån ändrar en transaktion i Flöde: datum, förklaring, motpart, belopp,
- * konto och moms. Den bokförs direkt med byråns val, som när kontot väljs i
- * Kontering, och en tidigare verifikation byts mot den nya. Det gamla står i
- * transaktionens anteckning. Byts konto, moms eller belopp blir det en
- * kontering med ett konto och en sats. Körs filen om ersätts ändringen.
+ * betalkonto och ett eller flera konton med moms. Momskontona räknas fram ur
+ * raderna som vanligt. Den bokförs direkt med byråns val, som när en gul
+ * godkänns, och en tidigare verifikation byts mot den nya. Det gamla står i
+ * transaktionens anteckning. Körs filen om ersätts ändringen.
  *
  * Har byrån ändrat belopp eller moms gäller byråns belopp: underlagets belopp
  * exklusive moms prövas inte längre mot totalen (uppgifter.rattad_av_byran,
@@ -326,40 +338,64 @@ export async function redigeraProv(
   if (!/^\d{4}-\d{2}-\d{2}$/.test(datum)) throw new Error('Datumet ska skrivas ÅÅÅÅ-MM-DD');
   const belopp = ore(Number(r.belopp));
   if (!(belopp > 0)) throw new Error('Beloppet måste vara större än noll');
-  const momssats = Number(r.momssats);
-  if (![0, 6, 12, 25].includes(momssats)) throw new Error('Momsen måste vara 0, 6, 12 eller 25 %');
-  const konto = String(r.konto ?? '').trim();
-  if (!slaUppKonto(konto)) throw new Error(`${konto || 'Kontot'} finns inte i kontoplanen`);
+  if (!Array.isArray(r.rader) || !r.rader.length) throw new Error('Konto saknas — ladda om sidan');
   const beskrivning = String(r.beskrivning ?? '').trim();
   const motpart = String(r.motpart ?? '').trim();
-  const angivenMoms = r.moms === null || r.moms === undefined || String(r.moms).trim() === '' ? null : ore(Number(r.moms));
-  if (angivenMoms !== null && !(angivenMoms >= 0 && angivenMoms < belopp)) throw new Error('Momsen ska vara mellan 0 och beloppet');
 
   const { data: rad, error: tFel } = await supabase.from('transaktioner')
-    .select('datum, beskrivning, motpart, belopp, moms, anteckning, uppgifter').eq('id', t.transaktionId).eq('user_id', userId).maybeSingle();
+    .select('datum, beskrivning, motpart, belopp, moms, valuta, riktning, kronor, anteckning, uppgifter').eq('id', t.transaktionId).eq('user_id', userId).maybeSingle();
   if (tFel) throw new Error(`Kunde inte läsa transaktionen: ${tFel.message}`);
   if (!rad) throw new Error('Transaktionen finns inte längre i bokföringen — ladda om sidan');
 
   const k = t.kontering;
-  const gammalSats = konteringensSats(k);
-  const sammaKontering = k?.konto === konto && gammalSats === momssats;
-  const sammaBelopp = Number(rad.belopp) === belopp;
-  const momsAndrad = angivenMoms !== null && momssats > 0 && angivenMoms !== ore(Number(rad.moms) || 0);
-  // Byråns moms gäller. Annars står underlagets kvar så länge belopp och sats är desamma, och räknas fram när de ändras.
-  const moms = !momssats ? null : momsAndrad ? angivenMoms
-    : sammaKontering && sammaBelopp ? rad.moms : ore((belopp * momssats) / (100 + momssats));
-  const momsdelar = sammaKontering && sammaBelopp && !momsAndrad ? k?.momsdelar ?? null : null;
+  const gamlaRader = redigerbaraRader(t);
+  // Tillgångens omvända moms gäller så länge kontot och satsen står kvar
+  const angiven = angivenOmvand(k);
+  const omvand = angiven && r.rader.some((d) => String(d.konto).trim() === k?.konto && Number(d.momssats) === gamlaRader[0].momssats) ? angiven : null;
+  const nyaRader = r.rader.map((d) => {
+    const konto = String(d.konto ?? '').trim();
+    if (!slaUppKonto(konto)) throw new Error(`${konto || 'Kontot'} finns inte i kontoplanen`);
+    if (![0, 6, 12, 25].includes(Number(d.momssats))) throw new Error('Momsen måste vara 0, 6, 12 eller 25 %');
+    const del = r.rader.length === 1 ? belopp : ore(Number(d.belopp));
+    if (!del) throw new Error(`Beloppet på ${konto} saknas`);
+    const moms = d.moms === null || d.moms === undefined ? null : ore(Number(d.moms));
+    if (moms !== null && !(moms === 0 || (Math.sign(moms) === Math.sign(del) && Math.abs(moms) < Math.abs(del)))) {
+      throw new Error(`Momsen på ${konto} ska vara mellan 0 och beloppet`);
+    }
+    return { konto, momssats: Number(d.momssats), belopp: del, moms };
+  });
+  const summa = ore(nyaRader.reduce((s, d) => s + d.belopp, 0));
+  if (Math.abs(summa - belopp) > AVRUNDNING / (t.kronor?.kurs || 1)) throw new Error(`Kontona blir ${summa}, men beloppet är ${belopp}`);
+  const delar = medMomsen(nyaRader, omvand);
+  const gamla = medMomsen(gamlaRader, angiven);
+  const huvud = delar[0];
+  if (!huvud) throw new Error('Kontona tar ut varandra — det finns inget att bokföra');
+
   const uppgifter = (rad.uppgifter ?? {}) as Record<string, unknown>;
-  const rattad = !sammaBelopp || momsAndrad || uppgifter.rattad_av_byran === true;
-  const omvand = sammaKontering ? k?.omvand ?? null : null;
+  const { data: profil } = await supabase.from('profiles').select('har_foretagskonto').eq('id', userId).maybeSingle();
+  const betalsatt = tolkaBetalsatt(profil?.har_foretagskonto ?? null);
+  const vanligt = arKortkop({ uppgifter }) ? KREDITKORT : betalsatt && betalkonto(betalsatt, rad.riktning);
+  // Betalkontot sparas bara när det skiljer sig från kundens vanliga, som i prova
+  const motkonto = r.motkonto && r.motkonto !== vanligt ? r.motkonto : null;
+  if (delar.some((d) => d.konto === (motkonto ?? vanligt))) throw new Error(`${motkonto ?? vanligt} är också betalkontot`);
+
+  const sammaBelopp = Number(rad.belopp) === belopp;
+  // Är bara kontot bytt står underlagets moms kvar
+  const siffror = (d: Momsdel[]) => d.map((x) => `${x.momssats}:${x.belopp}:${x.moms}`).join('|');
+  const sammaSiffror = sammaBelopp && siffror(delar) === siffror(gamla);
+  const moms = sammaSiffror ? rad.moms : ore(delar.reduce((s, d) => s + (d.moms ?? 0), 0)) || null;
+  const rattad = !sammaSiffror || uppgifter.rattad_av_byran === true;
+  const nyaUppgifter = rattad ? { ...uppgifter, rattad_av_byran: true } : uppgifter;
+  // Momsen i kronor räknas om med den nya momsen
+  const kronor = sammaSiffror ? rad.kronor : null;
 
   const byten = ([
     ['datum', rad.datum, datum],
     ['förklaring', rad.beskrivning, beskrivning],
     ['motpart', rad.motpart, motpart],
     ['belopp', rad.belopp, belopp],
-    ['konto', k?.konto, konto],
-    ['moms', k ? `${gammalSats} %` : null, `${momssats} %`],
+    ['konton', k?.konto ? radText(gamla) : null, radText(delar)],
+    ['betalkonto', k?.motkonto ?? vanligt, motkonto ?? vanligt],
     ['momsbelopp', rad.moms, moms],
   ] as [string, unknown, unknown][])
     .filter(([, fore, efter]) => String(fore ?? '') !== String(efter ?? ''))
@@ -368,15 +404,29 @@ export async function redigeraProv(
   const logg = `${nu.slice(0, 10)}: Ändrat av byrån i Flöde${byten.length ? ` (${byten.join(', ')})` : ''}`;
 
   const { error: uFel } = await supabase.from('transaktioner').update({
-    datum, beskrivning: beskrivning || null, motpart: motpart || null, belopp, moms,
-    ...(rattad ? { uppgifter: { ...uppgifter, rattad_av_byran: true } } : {}),
+    datum, beskrivning: beskrivning || null, motpart: motpart || null, belopp, moms, kronor, uppgifter: nyaUppgifter,
     anteckning: [rad.anteckning, logg].filter(Boolean).join('\n'),
   }).eq('id', t.transaktionId).eq('user_id', userId);
   if (uFel) throw new Error(`Kunde inte spara ändringen: ${uFel.message}`);
 
   // Bokförs direkt med byråns val; en tidigare verifikation byts ut
-  // Betalkontot Flöde angett (t.ex. 2017 betalt privat) följer med
-  await valjKonto(supabase, userId, t.transaktionId, konto, momssats, k?.motkonto ?? undefined, momsdelar, omvand);
+  let momsdelar: Momsdel[] | null = null;
+  try {
+    if (delar.length > 1) {
+      // Delarna sparas i kronor, som när AI:n delar upp (provaSvaret i ../kontera)
+      const kurs = (await raknaOmTillKronor(supabase, {
+        id: t.transaktionId, datum, belopp, moms, valuta: rad.valuta, uppgifter: nyaUppgifter, kronor,
+      })).kronor?.kurs ?? 1;
+      momsdelar = delar.map((d) => ({ ...d, belopp: ore(d.belopp * kurs), moms: d.moms === null ? null : ore(d.moms * kurs) }));
+    }
+    await valjKonto(supabase, userId, t.transaktionId, huvud.konto, huvud.momssats, motkonto ?? undefined, momsdelar, omvand);
+  } catch (err) {
+    // Gick det inte att bokföra ska transaktionen stå som förut
+    const { datum, beskrivning, motpart, belopp, moms, kronor, anteckning, uppgifter } = rad;
+    await supabase.from('transaktioner').update({ datum, beskrivning, motpart, belopp, moms, kronor, anteckning, uppgifter })
+      .eq('id', t.transaktionId).eq('user_id', userId);
+    throw err;
+  }
 
   // Körningen visar det som nu är bokfört
   const [{ data: ny }, { data: ver }] = await Promise.all([
@@ -393,7 +443,8 @@ export async function redigeraProv(
   t.kontering = {
     motivering: '', regler: [],
     ...(k ?? {}),
-    konto, kontonamn: kontonamn(konto), momssats, momsdelar, omvand, flaggor: [], omdome: 'gron',
+    konto: huvud.konto, kontonamn: kontonamn(huvud.konto), momssats: huvud.momssats, momsdelar, motkonto,
+    omvand: omvandFor(huvud.konto, omvand), flaggor: [], omdome: 'gron',
   };
   t.verifikation = vers[0] ? visa(vers[0].verifikation_rader ?? []) : null;
   t.faktura = vers[1] ? { datum: vers[0].datum, betalning: { datum: vers[1].datum, rader: visa(vers[1].verifikation_rader ?? []) } } : null;

@@ -56,6 +56,7 @@ function lasRegler(): Regel[] {
 let sparat: { plan: Map<string, Konto>; regler: Regel[] } | null = null;
 const regelverk = () => (sparat ??= { plan: lasKontoplan(), regler: lasRegler() });
 
+export const kontoplan = (): Konto[] => [...regelverk().plan.values()];
 export const slaUppKonto = (konto: string): Konto | null => regelverk().plan.get(String(konto ?? '').trim()) ?? null;
 export const kontonamn = (konto: string): string => slaUppKonto(konto)?.namn ?? '';
 export const arRegel = (id: string): boolean => regelverk().regler.some((r) => r.id === id);

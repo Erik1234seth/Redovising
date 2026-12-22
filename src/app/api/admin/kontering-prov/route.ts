@@ -6,6 +6,7 @@ import { utanOmkorda } from '@/lib/kontering/omgang/korningar';
 import { olasbar } from '@/lib/kontering/omgang/filer';
 import { pendingInfo } from '@/lib/kontering/kundsvar';
 import { BETAL_OCH_MOMS } from '@regelverk/konton';
+import { kontoplan } from '@regelverk/las';
 
 /**
  * Flöde i personkortet — konteringen (@/lib/kontering/omgang). Körningarna
@@ -27,8 +28,8 @@ import { BETAL_OCH_MOMS } from '@regelverk/konton';
  *           anteckning som kontext på underlagen och kör om dem.
  *   PATCH   godkänn en gul kontering, eller ångra. { anvand: korning } bokför en jämförelse i stället.
  *           { radera: [{ id, fil, nr }] } raderar transaktionerna ur bokföringen.
- *           { id, fil, nr, redigera: { datum, beskrivning, motpart, belopp, konto, momssats, moms? } }
- *           ändrar transaktionen och bokför den med byråns val.
+ *           { id, fil, nr, redigera: { datum, beskrivning, motpart, belopp, rader, motkonto } }
+ *           (rader: [{ konto, momssats, belopp, moms }], ett eller flera konton) ändrar transaktionen och bokför den med byråns val.
  *           { hanterad: { underlagIds } } räknar underlagen som körda utan att läsa dem,
  *           och svarar med vad de hade förut; { aterstall: [{ id, flode_at }] } ångrar det.
  *           { egenAnteckning: { transaktionId, text } } sparar byråns egen anteckning
@@ -179,6 +180,8 @@ export async function GET(request: NextRequest) {
       allaAttKora,
       kopplingar: kopplingar ?? [],
       pending,
+      // Kontona att välja bland i Redigera
+      kontoplan: kontoplan().map(({ konto, namn }) => ({ konto, namn })),
       gamla,
       anteckningar: Object.fromEntries((egna ?? []).filter((t) => t.byrans_anteckning?.trim()).map((t) => [t.id, t.byrans_anteckning])),
       // Underlag AI:n inte kan läsa: de körs aldrig, så de visas i Granska i stället för att gömmas

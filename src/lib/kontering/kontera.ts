@@ -7,7 +7,7 @@ import { arRegel, kontonamn, slaUppKonto } from '@regelverk/las';
 import { svenskDag } from '@/lib/dagskassa';
 import type { Konteringssvar, Status } from './omgang/anrop';
 import { tolkaBetalsatt, type Betalsatt } from './betalsatt';
-import { momsText, rensaMomsdelar, slaIhopDelar, tolkaOmvand, type Momsdel } from './momsdelar';
+import { momsI, momsText, rensaMomsdelar, slaIhopDelar, tolkaOmvand, type Momsdel } from './momsdelar';
 import { arUtlandsk, iKronor, raknaOmTillKronor, type Kronor } from './kronor';
 import { idag, kandaBetaldagar, kontantfaktura, underlagetsBetaldatum, type Betalningslage } from './kontantfaktura';
 
@@ -86,14 +86,12 @@ export function betalkonto(betalsatt: Betalsatt, riktning: 'in' | 'ut'): string 
 // ---------- moms och verifikation ----------
 
 const ore = (n: number) => Math.round(n * 100) / 100;
-/** Momsen som ingår i ett belopp med satsen. */
-const momsI = (belopp: number, sats: number) => ore((belopp * sats) / (100 + sats));
 
 /** En del som den bokförs. */
 interface Bokdel { konto: string; sats: number; belopp: number; moms: number; omvand: Omvand | null }
 
 /** Mer än så är ingen öresavrundning: då går verifikationen inte jämnt ut, och den bokförs inte. */
-const AVRUNDNING = 1;
+export const AVRUNDNING = 1;
 
 /** Beloppet utan moms som underlaget visar, när hela affären är en enda del med svensk moms i kronor. */
 function angivetNetto(t: Transaktion, delar: Bokdel[]): number | null {
