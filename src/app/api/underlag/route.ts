@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { userFromRequest } from '@/lib/auth-user';
 import { createServerClient } from '@/lib/supabase-server';
+import type { Avlasning } from '@/lib/underlag/avlas';
 import { arVarAdress } from '@/lib/underlag/var-fil';
 
 /**
@@ -11,7 +12,8 @@ import { arVarAdress } from '@/lib/underlag/var-fil';
  * Varje fil får en signerad länk som gäller en timme, så att bilderna går att
  * visa direkt och PDF:erna att öppna utan att gå via servern.
  *
- * Belopp, datum och motpart kommer från transaktionerna vi läst ur filen.
+ * Belopp, datum och motpart kommer från transaktionerna vi läst ur filen. Tills
+ * Flöde gjort det visas det kunden själv såg efter skanningen (avlasning).
  * Status: Bokförd när det finns en verifikation, annars Mottaget.
  */
 export const maxDuration = 60;
@@ -30,6 +32,7 @@ interface Fil {
   sortering: string | null;
   del_av: string | null;
   sender_email: string | null;
+  avlasning: Avlasning | null;
 }
 
 export async function GET(request: Request) {
@@ -41,7 +44,7 @@ export async function GET(request: Request) {
     const filer: Fil[] = [];
     for (let fran = 0; ; fran += 1000) {
       const { data, error } = await supabase.from('bokforing_underlag')
-        .select('id, file_name, file_path, original_path, mime_type, created_at, source, sortering, del_av, sender_email')
+        .select('id, file_name, file_path, original_path, mime_type, created_at, source, sortering, del_av, sender_email, avlasning')
         .eq('user_id', user.id).order('created_at', { ascending: false }).order('id').range(fran, fran + 999);
       if (error) throw new Error(error.message);
       filer.push(...(data ?? []));
@@ -95,6 +98,7 @@ export async function GET(request: Request) {
       const summa = valutor.size === 1 ? egna.reduce((s, t) => s + Number(t.belopp) * (t.riktning === 'in' ? 1 : -1), 0) : null;
       const forsta = egna[0];
       const u = forsta?.uppgifter ?? {};
+      const a = egna.length ? null : f.avlasning;
       const datumUr = (v: unknown) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
       const sidlankar = [f, ...synliga.filter((s) => s.del_av === f.id).sort((a, b) => a.file_name.localeCompare(b.file_name, 'sv', { numeric: true }))]
         .map((s) => (visas(s) ? lankar.get(visas(s)!) : undefined))
@@ -110,15 +114,15 @@ export async function GET(request: Request) {
         sidor: 1 + (sidor.get(f.id) ?? 0),
         url: visas(f) ? lankar.get(visas(f)!) ?? null : null,
         transaktioner: egna.length,
-        datum: forsta?.datum ?? null,
-        motpart: forsta?.motpart ?? null,
-        beskrivning: egna.length === 1 ? forsta?.beskrivning ?? null : null,
-        belopp: egna.length && summa !== null ? Math.round(summa * 100) / 100 : null,
-        valuta: valutor.size === 1 ? [...valutor][0] : null,
+        datum: forsta?.datum ?? a?.datum ?? null,
+        motpart: forsta?.motpart ?? a?.motpart ?? null,
+        beskrivning: egna.length === 1 ? forsta?.beskrivning ?? null : a?.vad ?? null,
+        belopp: egna.length && summa !== null ? Math.round(summa * 100) / 100 : a?.belopp != null ? a.belopp * (a.riktning === 'in' ? 1 : -1) : null,
+        valuta: valutor.size === 1 ? [...valutor][0] : a?.valuta ?? null,
         bokford: bokfordaFiler.has(f.id),
         /** Dagen den betalades: bankraden om den är kopplad, annars det underlaget säger. */
         betaldatum: koppling[0]?.datum ?? datumUr(u.betaldatum),
-        forfallodatum: datumUr(u.forfallodatum),
+        forfallodatum: datumUr(u.forfallodatum) ?? a?.forfallodatum ?? null,
         fakturanummer: typeof u.fakturanummer === 'string' ? u.fakturanummer : null,
         ocr: typeof u.ocr === 'string' || typeof u.ocr === 'number' ? String(u.ocr) : null,
         sidlankar,
