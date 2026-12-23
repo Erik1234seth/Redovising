@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
-import { prepareMailUpload, confirmMailUpload } from '@/lib/inmail/save-attachments';
+import { prepareMailUpload, confirmMailUpload, driveKoll } from '@/lib/inmail/save-attachments';
 
 // Definieringen av underlaget körs efter svaret och behöver tid för AI-anropet
 export const maxDuration = 300;
@@ -11,6 +11,7 @@ export const maxDuration = 300;
  *   action: 'prepare' → { status: 'exists' } eller { status: 'upload', path, signedUrl }
  *   (scriptet laddar upp filen med PUT direkt till signedUrl)
  *   action: 'confirm' → { status: 'saved' | 'exists' }
+ *   action: 'drive-koll' → { konto, finns } vilka Drive-filer som redan är sparade (drive-lankar.gs)
  *
  * Själva filen går aldrig genom den här routen — Vercel tar max 4,5 MB per
  * anrop, och ett mejl med några foton är större än så.
@@ -43,7 +44,10 @@ export async function POST(request: Request) {
       }
       return NextResponse.json(result);
     }
-    return NextResponse.json({ error: "action måste vara 'prepare' eller 'confirm'" }, { status: 400 });
+    if (body.action === 'drive-koll') {
+      return NextResponse.json(await driveKoll(supabase, body.senderEmail, Array.isArray(body.driveIds) ? body.driveIds : []));
+    }
+    return NextResponse.json({ error: "action måste vara 'prepare', 'confirm' eller 'drive-koll'" }, { status: 400 });
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     console.error('[inmail/underlag]', message);

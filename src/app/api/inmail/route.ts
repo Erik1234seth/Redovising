@@ -16,6 +16,7 @@ import { smsKontextForMejl } from '@/lib/inkorg/kontext';
 import { profilForAdress } from '@/lib/inmail/profil';
 import { agentPa } from '@/lib/agent/brytare';
 import { laggJobb } from '@/lib/agent/ko';
+import { driveText, type DriveResultat } from '@/lib/inmail/drive';
 
 function getSupabase() {
   return createClient(
@@ -58,6 +59,8 @@ async function handlePost(request: Request) {
       emailBody?: string;
       // Nyare scriptversioner laddar upp filerna själva och skickar bara namnen hit
       attachments?: Array<{ base64?: string; mimeType?: string; name?: string; size?: number }>;
+      /** Filerna kunden länkat till på Google Drive. De är redan sparade som underlag. */
+      drive?: DriveResultat;
     };
 
     const { senderEmail, gmailThreadId, messageId } = body;
@@ -113,7 +116,7 @@ async function handlePost(request: Request) {
 
     // AI-medarbetaren tar över svaret, underlagsflödet och kund_svar_at
     // (@/lib/agent). Bilagorna är redan sparade och kvitteras av withUnderlagAck.
-    if (agentPa() && await laggJobb({ typ: 'mejl', personKey: profile.email || senderEmail, userId: profile.id, ref: { typ: 'mejl', id: messageId, fran: senderEmail } })) {
+    if (agentPa() && await laggJobb({ typ: 'mejl', personKey: profile.email || senderEmail, userId: profile.id, ref: { typ: 'mejl', id: messageId, fran: senderEmail, text: driveText(body.drive) } })) {
       return NextResponse.json({ action: 'agent' });
     }
 

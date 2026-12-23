@@ -43,6 +43,8 @@ export interface MailFileInfo {
   inklistrad?: boolean;
   /** Engångskörningen bakåt (sparaInklistradeBilderBakat): sparas bara hos kunder med konto. */
   bakat?: boolean;
+  /** Filens id på Google Drive, när kunden länkat i stället för att bifoga (drive-lankar.gs). Bara kunder med konto. */
+  driveId?: string;
 }
 
 function normalize(info: MailFileInfo) {
@@ -53,6 +55,7 @@ function normalize(info: MailFileInfo) {
     size: info.size,
     mimeType: info.mimeType?.trim() || 'application/octet-stream',
     customerEmail: info.customerEmail?.trim().toLowerCase() || null,
+    driveId: info.driveId?.trim() || null,
   };
 }
 
@@ -112,6 +115,41 @@ async function sammaBildFinns(supabase: SupabaseClient, info: ReturnType<typeof 
   return true;
 }
 
+/**
+ * En Drive-fil som kunden redan har hos oss: samma Drive-id, eller samma namn
+ * och storlek (bifogad i ett mejl också, uppladdad för hand eller kopierad till
+ * en ny mapp). I det andra fallet antecknas id:t på raden.
+ */
+async function driveFilFinns(supabase: SupabaseClient, userId: string, info: ReturnType<typeof normalize>) {
+  const rader = () => supabase.from('bokforing_underlag').select('id, drive_fil_id').eq('user_id', userId);
+  const { data: sammaId, error } = await rader().eq('drive_fil_id', info.driveId!).limit(1);
+  if (error) throw new Error(`Kunde inte läsa bokforing_underlag: ${error.message}`);
+  if (sammaId?.length) return true;
+  if (!info.size) return false; // Google-dokument har ingen storlek förrän de gjorts om till en fil
+
+  const { data: sammaFil, error: fel } = await rader().eq('file_name', info.fileName).eq('file_size', info.size).limit(1);
+  if (fel) throw new Error(`Kunde inte läsa bokforing_underlag: ${fel.message}`);
+  const rad = sammaFil?.[0];
+  if (!rad) return false;
+  if (!rad.drive_fil_id) await supabase.from('bokforing_underlag').update({ drive_fil_id: info.driveId }).eq('id', rad.id);
+  return true;
+}
+
+/** Vilka av filerna i en länkad Drive-mapp som kunden redan har hos oss. `konto` är false när avsändaren inte är kund. */
+export async function driveKoll(supabase: SupabaseClient, senderEmail: string, driveIds: string[]): Promise<{ konto: boolean; finns: string[] }> {
+  const email = String(senderEmail ?? '').trim().toLowerCase();
+  const userId = email.includes('@') && !arVarAdress(email) ? await resolveUserId(supabase, email) : null;
+  if (!userId) return { konto: false, finns: [] };
+  const finns: string[] = [];
+  for (let i = 0; i < Math.min(driveIds.length, 500); i += 100) {
+    const { data, error } = await supabase.from('bokforing_underlag').select('drive_fil_id')
+      .eq('user_id', userId).in('drive_fil_id', driveIds.slice(i, i + 100).map(String));
+    if (error) throw new Error(`Kunde inte läsa bokforing_underlag: ${error.message}`);
+    finns.push(...(data ?? []).map((r) => r.drive_fil_id as string));
+  }
+  return { konto: true, finns };
+}
+
 function validate(info: MailFileInfo) {
   if (!info.senderEmail?.includes('@')) throw new Error('senderEmail krävs');
   if (!info.messageId) throw new Error('messageId krävs');
@@ -129,7 +167,8 @@ export async function prepareMailUpload(
   if (await alreadySaved(supabase, info.messageId, info.fileName, info.size)) return { status: 'exists' };
 
   const { userId, spara } = await agareFor(supabase, info);
-  if (!spara || (raw.bakat && !userId)) return { status: 'skipped' };
+  if (!spara || ((raw.bakat || info.driveId) && !userId)) return { status: 'skipped' };
+  if (info.driveId && await driveFilFinns(supabase, userId!, info)) return { status: 'exists' };
   if (raw.inklistrad && await sammaBildFinns(supabase, info)) return { status: 'exists' };
   const safeName = info.fileName.replace(/[^a-zA-Z0-9.-]/g, '_').slice(0, 60) || 'bilaga';
   const path = `${folderFor(userId, info.email)}/${Date.now()}_${Math.random().toString(36).slice(2, 8)}_${safeName}`;
@@ -176,6 +215,7 @@ async function insertRow(
     file_path: path,
     file_size: info.size,
     mime_type: info.mimeType,
+    drive_fil_id: info.driveId,
     ...sorteringVidUppladdning(info.fileName, info.mimeType, info.email),
   }).select('id').single();
 

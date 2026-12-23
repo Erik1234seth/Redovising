@@ -133,6 +133,10 @@ function handleThread(config, thread, messages, unprocessed) {
   // Går det inte lämnas mejlet obehandlat och tas om vid nästa körning.
   if (!saveThreadAttachments(config, unprocessed)) return;
 
+  // Likadant med filerna kunden länkat till på Google Drive (drive-lankar.gs)
+  const drive = saveThreadDrive(config, unprocessed);
+  if (!drive.klar) return;
+
   const threadId = thread.getId();
   const messageId = target.getId();
   const subject = target.getSubject() || '';
@@ -145,9 +149,9 @@ function handleThread(config, thread, messages, unprocessed) {
   const isReply = messages.length > 1;
 
   if (isReply) {
-    handleReply(config, thread, senderEmail, threadId, messageId, subject, emailBody, attachments, messageIds);
+    handleReply(config, thread, senderEmail, threadId, messageId, subject, emailBody, attachments, messageIds, drive);
   } else {
-    handleNewMail(config, thread, senderEmail, threadId, messageId, subject, emailBody, attachments, messageIds);
+    handleNewMail(config, thread, senderEmail, threadId, messageId, subject, emailBody, attachments, messageIds, drive);
   }
 
   markProcessed(config, unprocessed);
@@ -248,7 +252,7 @@ function withSignatureHtml(replyBody) {
 
 // ─── Nytt mail ────────────────────────────────────────────────────────────────
 
-function handleNewMail(config, thread, senderEmail, threadId, messageId, subject, emailBody, attachments, messageIds) {
+function handleNewMail(config, thread, senderEmail, threadId, messageId, subject, emailBody, attachments, messageIds, drive) {
   const payload = {
     senderEmail: senderEmail,
     gmailThreadId: threadId,
@@ -257,6 +261,7 @@ function handleNewMail(config, thread, senderEmail, threadId, messageId, subject
     emailBody: emailBody,
     attachments: attachments,
     messageIds: messageIds,
+    drive: drive,
   };
 
   const response = callApi(config, '/api/inmail', payload);
@@ -273,7 +278,7 @@ function handleNewMail(config, thread, senderEmail, threadId, messageId, subject
 
 // ─── Svar i befintlig tråd ────────────────────────────────────────────────────
 
-function handleReply(config, thread, senderEmail, threadId, messageId, subject, emailBody, attachments, messageIds) {
+function handleReply(config, thread, senderEmail, threadId, messageId, subject, emailBody, attachments, messageIds, drive) {
   const messages = thread.getMessages();
   const history = messages.map(function(m) {
     return 'From: ' + m.getFrom() + '\nDate: ' + m.getDate() + '\n\n' + m.getPlainBody();
@@ -288,6 +293,7 @@ function handleReply(config, thread, senderEmail, threadId, messageId, subject, 
     emailHistory: history,
     attachments: attachments,
     messageIds: messageIds,
+    drive: drive,
   };
 
   const response = callApi(config, '/api/inmail/reply', payload);

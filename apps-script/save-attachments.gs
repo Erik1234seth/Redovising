@@ -145,38 +145,47 @@ function saveMessageAttachments(config, message, senderEmail) {
 function uploadMailFiles(config, messageId, senderEmail, files, extra) {
   var failed = 0;
 
-  for (var i = 0; i < files.length; i++) {
-    var att = files[i].att;
+  files.forEach(function (fil, i) {
+    var att = fil.att;
     var info = Object.assign({
       senderEmail: senderEmail,
       messageId: messageId,
       fileName: att.getName() || ('bilaga-' + (i + 1)),
       mimeType: att.getContentType() || 'application/octet-stream',
       size: att.getSize(),
-      inklistrad: !!files[i].inklistrad,
+      inklistrad: !!fil.inklistrad,
     }, extra || {});
 
-    var prepared = callApi(config, '/api/inmail/underlag', Object.assign({ action: 'prepare' }, info));
-    if (!prepared) { failed++; continue; }
-    if (prepared.status !== 'upload') continue; // exists eller skipped
-
-    var put = UrlFetchApp.fetch(prepared.signedUrl, {
-      method: 'put',
-      contentType: info.mimeType,
-      payload: att.getBytes(),
-      muteHttpExceptions: true,
-    });
-    if (put.getResponseCode() >= 300) {
-      console.error('Uppladdning av ' + info.fileName + ' misslyckades: ' + put.getResponseCode() + ' ' + put.getContentText().substring(0, 200));
-      failed++;
-      continue;
-    }
-
-    var confirmed = callApi(config, '/api/inmail/underlag', Object.assign({ action: 'confirm', path: prepared.path }, info));
-    if (!confirmed) failed++;
-  }
+    if (uploadOneFile(config, info, function () { return att.getBytes(); }) === 'fel') failed++;
+  });
 
   return failed;
+}
+
+/**
+ * Laddar upp en fil som underlag. Innehållet (getBytes) hämtas först när
+ * servern sagt att filen ska sparas. Svarar 'saved', 'exists', 'skipped' eller
+ * 'fel'. Används också för filer från Drive (drive-lankar.gs).
+ */
+function uploadOneFile(config, info, getBytes) {
+  var prepared = callApi(config, '/api/inmail/underlag', Object.assign({ action: 'prepare' }, info));
+  if (!prepared) return 'fel';
+  if (prepared.status !== 'upload') return prepared.status; // exists eller skipped
+
+  var bytes = getBytes();
+  var put = UrlFetchApp.fetch(prepared.signedUrl, {
+    method: 'put',
+    contentType: info.mimeType,
+    payload: bytes,
+    muteHttpExceptions: true,
+  });
+  if (put.getResponseCode() >= 300) {
+    console.error('Uppladdning av ' + info.fileName + ' misslyckades: ' + put.getResponseCode() + ' ' + put.getContentText().substring(0, 200));
+    return 'fel';
+  }
+
+  var confirmed = callApi(config, '/api/inmail/underlag', Object.assign({ action: 'confirm', path: prepared.path }, info, { size: info.size || bytes.length }));
+  return confirmed ? confirmed.status : 'fel';
 }
 
 // ─── Engångskörning: inklistrade bilder i äldre mejl ──────────────────────────
