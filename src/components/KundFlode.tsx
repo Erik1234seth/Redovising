@@ -26,13 +26,6 @@ const PRIS_AR = packages[0].yearlyPrice;
 const PRIS_MAN = packages[0].price;
 const kr = (n: number) => n.toLocaleString('sv-SE');
 
-// Kortare frågor än på den gamla frågesidan: här står alla tre på samma skärm.
-const KORT: Record<string, string> = {
-  enskild: 'Driver du en enskild firma?',
-  omsattning: 'Omsätter du högst 3 miljoner kr per år?',
-  undantag: 'Har du anställda, driver du skogsbruk, lantbruk eller persontransport, eller redovisar du moms i andra länder?',
-};
-
 type Steg =
   | 'bk_epost' | 'bk_fragor' | 'bk_uppgifter' | 'bk_nej' | 'bk_kund'
   | 'vm_fraga' | 'vm_val' | 'vm_mejl' | 'vm_ring' | 'vm_klar' | 'vm_nej';
@@ -365,7 +358,7 @@ export default function KundFlode() {
               <div className="space-y-4 mb-6">
                 {questions.map((q) => (
                   <fieldset key={q.id}>
-                    <legend className="text-[15px] font-semibold leading-snug mb-2" style={{ color: NAVY }}>{KORT[q.id] ?? q.text}</legend>
+                    <legend className="text-[15px] font-semibold leading-snug mb-2" style={{ color: NAVY }}>{q.kort}</legend>
                     <div className="flex gap-2.5">
                       {[true, false].map((v) => {
                         const vald = svar[q.id] === v;

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { questions } from '@/data/kvalificera-questions';
 import { packages } from '@/data/packages';
+import { ARSBETALNING_AR } from '@/lib/arsbetalning';
 import { formateraPris } from '@/lib/kundpris';
 import { sendWelcomeEmails } from '@/lib/welcome-email';
 
@@ -14,6 +15,9 @@ import { sendWelcomeEmails } from '@/lib/welcome-email';
  *   nej    Svaret på frågorna diskvalificerade. Leadet tas bort igen.
  *   skapa  Namn, telefon och lösenord. Kontot skapas direkt, kunden får
  *          årsupplägget (faktureras efter bokslutet) och loggas in i portalen.
+ *
+ * GET ger frågorna och priset till mobilappen, som skapar konton med samma tre
+ * anrop. Den visar alltså alltid samma pris och frågor som sajten.
  *
  * Det finns ingen betalsida och ingen onboarding före portalen: företagsnamn
  * och organisationsnummer fylls i därinne.
@@ -56,6 +60,18 @@ function appBase(req: NextRequest) {
     return `http://app.localhost${port ? `:${port}` : ''}`;
   }
   return 'https://app.enklabokslut.se';
+}
+
+export function GET() {
+  const { price, yearlyPrice } = packages[0];
+  return NextResponse.json({
+    fragor: questions.map((q) => ({ id: q.id, text: q.kort, passar: !q.disqualifyOn, nej: q.reason })),
+    pris: {
+      manad: price,
+      ar: yearlyPrice,
+      text: `För ${ARSBETALNING_AR} betalar du hela årsbeloppet efter att bokslut och firmans deklaration är inlämnade.`,
+    },
+  });
 }
 
 export async function POST(req: NextRequest) {
