@@ -15,7 +15,7 @@ import { agentensInstruktioner } from '../src/lib/agent/instruktioner';
 import { VERKTYG, WEBBSOKNING } from '../src/lib/agent/verktyg/definitioner';
 
 const client = new OpenAI();
-const instructions = agentensInstruktioner();
+const instructions = await agentensInstruktioner();
 
 const falt = {
   name: 'Enkla Bokslut – medarbetaren',

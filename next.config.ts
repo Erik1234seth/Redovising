@@ -26,7 +26,8 @@ const nextConfig: NextConfig = {
   // Se till att mail-AI:ns kunskapsmapp bundlas med i serverless-deployen.
   outputFileTracingIncludes: {
     // Kontoplanen, reglerna och prompterna (regelverk/) läses när Flöde och kundsvaren körs
-    '/api/**': ['./regelverk/**/*'],
+    // AI-medarbetarens instruktioner och länkregistret läses när en körning startar och i Ändra prompt
+    '/api/**': ['./regelverk/**/*', './src/lib/agent/instruktioner.md', './src/lib/inmail/knowledge/*.md'],
     '/api/inmail': ['./src/lib/inmail/knowledge/**/*'],
     '/api/inmail/reply': ['./src/lib/inmail/knowledge/**/*'],
     // PDF:er på kundens frågesida och i medarbetarens chatt läses och ritas med pdfjs

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { RAKNA_OM } from '../_nav-menu';
+import { AndraPrompt } from '../_prompt';
 import type {
   AiAnteckning, InkorgFil, InkorgKategori, InkorgKonversation, InkorgMeddelande, InkorgSkickat, InkorgTrad, InkorgUtkast, MejlBilaga,
 } from '@/lib/admin-types';
@@ -1084,6 +1085,7 @@ function Utkast({ u, personKey, onKlar }: { u: InkorgUtkast; personKey: string; 
   const [text, setText] = useState(u.text);
   const [upptagen, setUpptagen] = useState(false);
   const [skriverOm, setSkriverOm] = useState(false);
+  const [prompt, setPrompt] = useState(false);
   const [fel, setFel] = useState(u.fel ?? '');
   const bilagor = useBilagor();
   const mejl = u.kanal === 'mejl';
@@ -1103,7 +1105,7 @@ function Utkast({ u, personKey, onKlar }: { u: InkorgUtkast; personKey: string; 
     ? post('/api/admin/inkorg', { action: 'slang-mejl', id: u.id })
     : post('/api/admin/sms-drafts', { id: u.id }, 'DELETE')));
 
-  /** Låter AI:n skriva ett nytt utkast — med anteckningarna som lagts till sedan dess. */
+  /** Låter AI:n skriva ett nytt utkast, med prompten och anteckningarna som de är nu. */
   const skrivOm = async () => {
     setSkriverOm(true);
     await kor(() => post('/api/admin/inkorg', { action: 'skriv-om', id: u.id, kanal: u.kanal, key: personKey }));
@@ -1124,8 +1126,13 @@ function Utkast({ u, personKey, onKlar }: { u: InkorgUtkast; personKey: string; 
           <span className="text-sm text-slate-500 truncate min-w-0">
             till <span className="text-slate-800">{u.till}</span>{mejl && !u.svarPa ? ' · nytt mejl' : ''}
           </span>
-          <button type="button" onClick={skrivOm} disabled={upptagen} title="Låt AI:n skriva ett nytt utkast, med anteckningarna"
+          <button type="button" onClick={() => setPrompt(true)} disabled={upptagen} title="Ändra instruktionerna som AI:n skriver efter"
             className="ml-auto shrink-0 inline-flex items-center gap-1.5 h-8 px-3 rounded-full text-xs font-medium text-slate-600 hover:bg-slate-100 disabled:opacity-40">
+            <Ikon namn="penna" className="w-4 h-4" />
+            <span className="hidden sm:inline">Ändra prompt</span><span className="sm:hidden">Prompt</span>
+          </button>
+          <button type="button" onClick={skrivOm} disabled={upptagen} title="Låt AI:n skriva ett nytt utkast, med prompten och anteckningarna som de är nu"
+            className="shrink-0 inline-flex items-center gap-1.5 h-8 px-3 rounded-full text-xs font-medium text-slate-600 hover:bg-slate-100 disabled:opacity-40">
             <Ikon namn="uppdatera" className={`w-4 h-4 ${skriverOm ? 'animate-spin' : ''}`} />
             {skriverOm ? 'Skriver om…' : 'Skriv om'}
           </button>
@@ -1133,7 +1140,7 @@ function Utkast({ u, personKey, onKlar }: { u: InkorgUtkast; personKey: string; 
         {mejl && u.amne && (
           <p className="px-4 py-2 text-sm border-b border-slate-100 truncate"><span className="text-slate-500">Ämne </span>{u.amne}</p>
         )}
-        {skriverOm && <p className="px-4 pt-2 text-xs text-slate-500">AI:n skriver om. Med underlag kan det ta några minuter.</p>}
+        {skriverOm && <p className="px-4 pt-2 text-xs text-slate-500">AI:n läser konversationen och skriver om. Det kan ta någon minut.</p>}
         <textarea value={text} onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && kanSkicka) skicka(); }}
           rows={Math.min(18, Math.max(5, text.split('\n').length + 1))}
@@ -1156,6 +1163,7 @@ function Utkast({ u, personKey, onKlar }: { u: InkorgUtkast; personKey: string; 
           <IkonKnapp ikon="papperskorg" titel="Släng utkastet" onClick={slang} disabled={upptagen} className="ml-auto hover:text-red-600" />
         </div>
       </div>
+      {prompt && <AndraPrompt onStang={() => setPrompt(false)} onSkrivOm={skrivOm} />}
     </div>
   );
 }

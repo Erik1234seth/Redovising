@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createServerClient } from '@/lib/supabase-server';
+import { agentPa } from '@/lib/agent/brytare';
+import { skrivOmUtkast } from '@/lib/agent/skriv-om';
 import { build, emailKey, locate, phoneKey, summary, type Built } from '@/lib/personer';
 import type {
   AiAnteckning, Arende, InkorgFil, InkorgKategori, InkorgKonversation, InkorgMeddelande, InkorgSkickat, InkorgTrad, InkorgUtkast, MejlBilaga,
@@ -493,6 +495,14 @@ export async function POST(request: NextRequest) {
         // Nytt utkast först. Går det inte ligger det gamla kvar.
         if (!body.id) return fel('id krävs');
         const kanal = body.kanal === 'sms' ? 'sms' : 'mejl';
+        // AI-medarbetaren skrev utkastet, så den skriver också om det
+        if (agentPa()) {
+          const p = locate(await build(), String(body.key ?? ''));
+          await skrivOmUtkast(supabase, {
+            id: String(body.id), kanal, personKey: p?.email ?? p?.phone ?? null, userId: p?.profileId ?? null,
+          });
+          return NextResponse.json({ ok: true });
+        }
         const svar = await aiUtkast(supabase, request.nextUrl.origin, String(body.key ?? ''), kanal, String(body.id));
         if (!svar.ok) return svar;
         // Underlagsflödet skriver det nya utkastet om några minuter och kastar

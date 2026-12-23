@@ -1,6 +1,7 @@
 import { createServerClient } from '@/lib/supabase-server';
 import { agentPa } from './brytare';
 import type OpenAI from 'openai';
+import { agentensInstruktioner } from './instruktioner';
 import { agentId, klient } from './klient';
 import { jobbetsVal, type Modell, type Tankande } from './modeller';
 import { driv } from './driv';
@@ -200,7 +201,8 @@ async function startaJobb(jobb: Jobb): Promise<string> {
   } else {
     const session = await klient().beta.agents.sessions.create({
       agent_id: agentId(),
-      agent,
+      // Prompten som den är nu, så att en ändring i inkorgen gäller från nästa körning
+      agent: { ...agent, instructions: await agentensInstruktioner() },
       environment: { type: 'none' },
       metadata: { jobb_id: jobb.id, typ: jobb.typ },
       input: [{ role: 'user', content }],
