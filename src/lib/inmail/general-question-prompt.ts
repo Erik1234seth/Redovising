@@ -136,8 +136,8 @@ ROT/RUT, VMB, OSS och periodisk sammanställning ska inte automatiskt klassifice
 
 9. Hur kunden lämnar underlag
 
-- Mejla underlag till erik@enklabokslut.se
-- Använda Enkla Boksluts webbapp
+- Mejla underlag till erik@enklabokslut.se, som bilagor eller som en länk till en mapp eller fil på Google Drive. Drive-länken måste vara öppen för alla som har länken, eller delad med erik@enklabokslut.se.
+- Ladda upp dem under Underlag i Enkla Boksluts webbapp
 
 Underlag kan exempelvis vara kvitton, fakturor, excelsammanställningar och andra dokument som behövs för redovisningen.
 
