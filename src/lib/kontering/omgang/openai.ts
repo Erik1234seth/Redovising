@@ -1,4 +1,5 @@
 import { openaiFetch } from '@/lib/ai-anrop';
+import type { Fonster } from './svarstid';
 
 /**
  * Det omgången behöver hos OpenAI: filerna, anropet i bakgrunden och svaret.
@@ -68,12 +69,18 @@ export async function raderaFil(id: string): Promise<void> {
   if (!res.ok && res.status !== 404) throw await fel(res, `Kunde inte radera filen ${id}`);
 }
 
-/** Skickar anropet i bakgrunden. Svarar med svarets id. */
-export async function skickaIBakgrunden(body: object): Promise<string> {
+/** Billigare svar som får ta längre tid. `id` är samma för alla vändor av en del, så att nästa vända får förtur i kön. */
+export interface Vantelage { fonster: Fonster; id: string }
+
+/** Skickar anropet i bakgrunden. Svarar med svarets id. Rabatten i ett fönster kräver service_tier default. */
+export async function skickaIBakgrunden(body: object, vanta?: Vantelage | null): Promise<string> {
+  const lage = vanta
+    ? { service_tier: 'default', background_options: { completion_window: vanta.fonster, continuation_id: vanta.id } }
+    : {};
   const res = await openaiFetch(`${BAS}/responses`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${nyckel()}` },
-    body: JSON.stringify({ ...body, background: true, store: true }),
+    body: JSON.stringify({ ...body, ...lage, background: true, store: true }),
   });
   if (!res.ok) throw await fel(res, 'Kunde inte skicka omgången');
   const json = await res.json();

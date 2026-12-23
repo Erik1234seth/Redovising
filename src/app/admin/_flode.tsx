@@ -9,6 +9,7 @@ import { BETALKONTON, harUtgaendeMoms } from '@regelverk/konton';
 import { Kundfragor } from './_kundfragor';
 import { REGELVERK_ANDRAT, RegelverkRuta } from './_regelverk';
 import type { Slag } from '@/lib/regelverk';
+import { FONSTER, fonstretI, type Fonster } from '@/lib/kontering/omgang/svarstid';
 import type { Banktransaktion } from '@/lib/betalningar/bankrader';
 
 /**
@@ -173,6 +174,8 @@ interface Provrad {
   underlag_ids: string[];
   varningar: Hoppad[];
   resultat: Resultat | null;
+  /** Medan svaret väntas: fönstret det skickades med, och när (svarstid.ts). */
+  usage: Record<string, unknown> | null;
   fel: string | null;
   klar_at: string | null;
 }
@@ -181,6 +184,13 @@ interface Provrad {
 const MODELLVAL = { modell: 'gpt-6.2-sol', jamfor: false } as const;
 
 const VANTANDE = new Set(['forbereder', 'skickad', 'tar-emot']);
+/** Valen bredvid Kör om: direkt till fullpris, eller billigare inom ett fönster. */
+const SVARSTIDER: { id: Fonster | null; namn: string; rabatt?: string; title: string }[] = [
+  { id: null, namn: 'Direkt', title: 'Svar på några minuter, fullpris' },
+  ...(Object.entries(FONSTER) as [Fonster, (typeof FONSTER)[Fonster]][]).map(([id, f]) => ({
+    id, namn: f.namn, rabatt: `−${Math.round(f.rabatt * 100)} %`, title: `Svar inom ungefär ${f.namn}, ${Math.round(f.rabatt * 100)} % billigare`,
+  })),
+];
 const TID = new Intl.DateTimeFormat('sv-SE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const MODELL_NAMN: Record<string, string> = { 'gpt-6.2-sol': 'GPT-6.2 Sol', 'gpt-6.1-sol': 'GPT-6.1 Sol', 'gpt-6-astra': 'GPT-6 Astra', 'claude-opus-5-5': 'Claude Opus 5.5' };
 const SORT: Record<string, string> = { underlag: 'Underlag', kontoutdrag: 'Kontoutdrag', verifikationer: 'Redan bokfört', ovrigt: 'Övrigt', komplement: 'Komplement' };
@@ -375,6 +385,9 @@ export function Flode({ userId, personKey }: { userId: string; /** Personkortets
   const [valda, setValda] = useState<string[]>([]);
   const [filsok, setFilsok] = useState('');
   const [startar, setStartar] = useState(false);
+  /** Svarstiden för Kör om valda. Börjar alltid på Direkt. */
+  const [svarstid, setSvarstid] = useState<Fonster | null>(null);
+  const [avbryter, setAvbryter] = useState('');
   const [startfel, setStartfel] = useState('');
   /** Underlag AI:n inte kan läsa — visas i Granska. */
   const [olasbara, setOlasbara] = useState<{ id: string; orsak: string }[]>([]);
@@ -436,11 +449,13 @@ export function Flode({ userId, personKey }: { userId: string; /** Personkortets
 
   // Så länge något väntar frågar sidan efter svaret
   const vantar = rader.some((r) => VANTANDE.has(r.status));
+  // Ett billigare svar tar timmar: då räcker det att fråga en gång i minuten
+  const vantarDirekt = rader.some((r) => VANTANDE.has(r.status) && !fonstretI(r.usage));
   useEffect(() => {
     if (!vantar) return;
-    const t = setInterval(ladda, 15000);
+    const t = setInterval(ladda, vantarDirekt ? 15000 : 60000);
     return () => clearInterval(t);
-  }, [vantar, ladda]);
+  }, [vantar, vantarDirekt, ladda]);
   // Svaret skrivs medan verifikationerna hämtas, så de hämtas en gång till när körningen är klar
   const vantade = useRef(false);
   useEffect(() => {
@@ -450,6 +465,16 @@ export function Flode({ userId, personKey }: { userId: string; /** Personkortets
 
   // Jämförelser bokförs inte och visas inte
   const egna = useMemo(() => rader.filter((r) => !r.jamfor_med), [rader]);
+
+  /** Körningarna som väntar på ett billigare svar. Kan avbrytas så länge ingen del är klar. */
+  const billiga = useMemo(() => [...new Set(egna.filter((r) => VANTANDE.has(r.status) && fonstretI(r.usage)).map((r) => r.korning))].map((korning) => {
+    const delar = egna.filter((r) => r.korning === korning);
+    const kvar = delar.filter((r) => VANTANDE.has(r.status) && fonstretI(r.usage));
+    const { fonster } = fonstretI(kvar[0].usage)!;
+    const senast = Math.max(...kvar.map((r) => Date.parse(fonstretI(r.usage)!.skickad_at))) + FONSTER[fonster].timmar * 3_600_000;
+    return { korning, fonster, senast: new Date(senast), ids: kvar.flatMap((r) => r.underlag_ids), kanAvbrytas: delar.every((r) => r.status === 'skickad') };
+  }), [egna]);
+  const vantarSvar = useMemo(() => new Set(billiga.flatMap((k) => k.ids)), [billiga]);
 
   /** Den senaste klara körningen: det som var med i den står i fet stil, som olästa mejl. Raderna kommer nyast först. */
   const senaste = useMemo(() => egna.find((r) => r.status === 'klar')?.korning ?? null, [egna]);
@@ -711,10 +736,10 @@ export function Flode({ userId, personKey }: { userId: string; /** Personkortets
     }
   }
 
-  const korOmFiler = useCallback(async (ids: string[]) => {
+  const korOmFiler = useCallback(async (ids: string[], fonster: Fonster | null = null) => {
     const res = await fetch('/api/admin/kontering-prov', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ userId, underlagIds: ids, ...MODELLVAL }),
+      body: JSON.stringify({ userId, underlagIds: ids, fonster, ...MODELLVAL }),
     });
     const data = await res.json();
     if (data.error) throw new Error(data.error);
@@ -761,12 +786,27 @@ export function Flode({ userId, personKey }: { userId: string; /** Personkortets
     setStartar(true);
     setStartfel('');
     try {
-      await korOmFiler(valda);
+      await korOmFiler(valda, svarstid);
       setValda([]);
     } catch (err) {
       setStartfel(err instanceof Error ? err.message : String(err));
     } finally {
       setStartar(false);
+    }
+  }
+
+  async function avbrytKorning(korning: string) {
+    setAvbryter(korning);
+    setStartfel('');
+    try {
+      const res = await fetch(`/api/admin/kontering-prov?userId=${encodeURIComponent(userId)}&korning=${encodeURIComponent(korning)}`, { method: 'DELETE' });
+      const data = await res.json();
+      if (data.error) throw new Error(data.error);
+      await ladda();
+    } catch (err) {
+      setStartfel(err instanceof Error ? err.message : String(err));
+    } finally {
+      setAvbryter('');
     }
   }
 
@@ -872,7 +912,17 @@ export function Flode({ userId, personKey }: { userId: string; /** Personkortets
           ))}
         </div>
 
-        {vantar && <p className="mb-3 text-sm text-blue-700 bg-blue-50 border border-blue-200 rounded-lg px-3 py-2">En körning pågår. Sidan uppdateras när den är klar.</p>}
+        {vantarDirekt && <p className="mb-3 text-sm text-blue-700 bg-blue-50 border border-blue-200 rounded-lg px-3 py-2">En körning pågår. Sidan uppdateras när den är klar.</p>}
+        {billiga.map((k) => (
+          <div key={k.korning} className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-blue-700 bg-blue-50 border border-blue-200 rounded-lg px-3 py-2">
+            <span>{k.ids.length} underlag körs med {FONSTER[k.fonster].namn}. Svaret väntas omkring {TID.format(k.senast)} och hämtas när kundens Flöde är öppet.</span>
+            {k.kanAvbrytas && (
+              <button type="button" onClick={() => avbrytKorning(k.korning)} disabled={!!avbryter} className="ml-auto font-medium hover:underline disabled:opacity-40">
+                {avbryter === k.korning ? 'Avbryter…' : 'Avbryt'}
+              </button>
+            )}
+          </div>
+        ))}
         {fel.map((r) => <p key={r.id} className="mb-3 text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">Körningen {TID.format(new Date(r.created_at))} misslyckades: {r.fel}</p>)}
         {laddfel && <p className="mb-3 text-red-600 text-sm">{laddfel}</p>}
 
@@ -977,6 +1027,14 @@ export function Flode({ userId, personKey }: { userId: string; /** Personkortets
             <div className="flex flex-wrap items-center gap-2 px-4 py-3 border-b border-slate-200">
               <input value={filsok} onChange={(e) => setFilsok(e.target.value)} placeholder="Sök filnamn"
                 className="flex-1 min-w-48 border border-slate-300 rounded-lg px-3 py-1.5 text-sm text-slate-900 bg-white" />
+              <div role="radiogroup" aria-label="Svarstid" className="flex rounded-lg bg-slate-100 p-0.5">
+                {SVARSTIDER.map((s) => (
+                  <button key={s.namn} type="button" role="radio" aria-checked={svarstid === s.id} title={s.title} disabled={startar} onClick={() => setSvarstid(s.id)}
+                    className={`text-sm px-2.5 py-1 rounded-md whitespace-nowrap transition ${svarstid === s.id ? 'bg-white text-slate-900 font-medium shadow-sm' : 'text-slate-600 hover:text-slate-900'}`}>
+                    {s.namn}{s.rabatt && <span className="ml-1 text-xs font-normal text-emerald-700">{s.rabatt}</span>}
+                  </button>
+                ))}
+              </div>
               <button onClick={korValda} disabled={!valda.length || startar}
                 className="border border-blue-600 text-blue-700 text-sm font-medium px-3 py-1.5 rounded-lg disabled:opacity-40">
                 {startar ? 'Skickar…' : valda.length ? `Kör om ${valda.length} valda` : 'Kör om valda'}
@@ -1077,7 +1135,9 @@ export function Flode({ userId, personKey }: { userId: string; /** Personkortets
                           {hanterar === u.id ? '…' : '✓ Klar'}
                         </button>
                       )}
-                      {nyttFranKunden(u)
+                      {vantarSvar.has(u.id)
+                        ? <span className="text-xs font-medium text-blue-800 bg-blue-100 rounded-full px-2 py-px">Väntar på svar</span>
+                        : nyttFranKunden(u)
                         ? <span className="text-xs font-medium text-amber-800 bg-amber-100 rounded-full px-2 py-px">Nytt från kunden</span>
                         : nyaSet.has(u.id)
                           ? <span className="text-xs font-medium text-blue-800 bg-blue-100 rounded-full px-2 py-px">Ny</span>

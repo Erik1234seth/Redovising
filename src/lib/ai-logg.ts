@@ -42,14 +42,15 @@ interface Tokens {
   kodmiljoer: number;
 }
 
-function kostnad(modell: string, t: Tokens): number | null {
+/** `rabatt` gäller bara tokens, t.ex. 0.3 för OpenAIs tvåtimmarsfönster. */
+function kostnad(modell: string, t: Tokens, rabatt = 0): number | null {
   // Svaret kan ange en daterad version av modellen
   const nyckel = Object.keys(PRISER).find((k) => modell.startsWith(k));
   if (!nyckel) return null;
   const p = PRISER[nyckel];
   const lang = p.lang && t.indata + t.cacheLast + t.cacheSkrivet > p.lang.over ? p.lang : { indata: 1, utdata: 1 };
   const tokens = (t.indata * p.indata + t.cacheLast * p.cacheLast + t.cacheSkrivet * (p.cacheSkriv ?? p.indata)) * lang.indata + t.utdata * p.utdata * lang.utdata;
-  return tokens / 1_000_000 + t.webbsokningar * PER_WEBBSOKNING + t.kodmiljoer * PER_KODMILJO;
+  return (tokens * (1 - rabatt)) / 1_000_000 + t.webbsokningar * PER_WEBBSOKNING + t.kodmiljoer * PER_KODMILJO;
 }
 
 let klient: SupabaseClient | null = null;
@@ -103,18 +104,19 @@ export async function loggaOpenAI(
   anrop: Anropsinfo,
   modell: string,
   usage: Record<string, any> | null | undefined, // eslint-disable-line @typescript-eslint/no-explicit-any
-  extra: { webbsokningar?: number; kodmiljoer?: number } = {},
+  extra: { webbsokningar?: number; kodmiljoer?: number; rabatt?: number } = {},
 ): Promise<void> {
-  await spara(anrop, modell, openaiTokens(usage, extra));
+  const t = openaiTokens(usage, extra);
+  await spara(anrop, modell, t, kostnad(modell, t, extra.rabatt));
 }
 
 /** Vad ett OpenAI-anrop kostade i dollar, till listpris. Null för en modell utan pris. */
 export function kostnadOpenAI(
   modell: string,
   usage: Record<string, any> | null | undefined, // eslint-disable-line @typescript-eslint/no-explicit-any
-  extra: { webbsokningar?: number; kodmiljoer?: number } = {},
+  extra: { webbsokningar?: number; kodmiljoer?: number; rabatt?: number } = {},
 ): number | null {
-  return kostnad(modell, openaiTokens(usage, extra));
+  return kostnad(modell, openaiTokens(usage, extra), extra.rabatt);
 }
 
 /** Claudes svar. Här ligger cachen utanför input_tokens, och tänkandet ingår i output_tokens. */

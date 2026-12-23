@@ -1,11 +1,12 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { Svar } from './anrop';
+import { MODELL, type Svar } from './anrop';
 import { kanSkickas } from './filer';
 import { forberedOmgang, type Filpost, type Hoppad, type Kontext } from './forbered';
 import { leverantor, type Flodesmodell } from './leverantor';
-import type { Svarsstatus } from './openai';
+import type { Svarsstatus, Vantelage } from './openai';
 import { skrivResultat, godkannTransaktion, lasInBokforda } from './skriv';
 import { provaSvar, type Resultat } from './svar';
+import { FONSTER, fonstretI, type Fonster } from './svarstid';
 import { AVRUNDNING, arKortkop, betalkonto, valjKonto } from '../kontera';
 import { betalsattFor, betalvag, medBetalvag, tolkaBetalsatt } from '../betalsatt';
 import { kandaBetaldagar, kontantfaktura } from '../kontantfaktura';
@@ -113,11 +114,12 @@ async function medSidor(supabase: SupabaseClient, userId: string, ids: string[])
 
 /**
  * Startar en körning med modellen. Sidor som hör till underlagen följer med. Svarar med körningens id när alla delar är
- * skickade. Med `jamforMed` blir det en jämförelse med den körningen.
+ * skickade. Med `jamforMed` blir det en jämförelse med den körningen, med
+ * `fonster` ett billigare svar inom 2 eller 8 timmar (./svarstid).
  */
 export async function startaProv(
   supabase: SupabaseClient, userId: string, underlagIds: string[],
-  o: { modell: Flodesmodell; korning?: string; jamforMed?: string | null },
+  o: { modell: Flodesmodell; korning?: string; jamforMed?: string | null; fonster?: Fonster | null },
 ): Promise<string> {
   await laddaRegelverk(supabase, { nytt: true });
   underlagIds = await medSidor(supabase, userId, underlagIds);
@@ -161,8 +163,12 @@ export async function startaProv(
       throw new Error(`Kunde inte spara provkörningen: ${error.message}`);
     }
     try {
-      const id = await lev.skicka(d.kropp);
-      await supabase.from('kontering_prov').update({ status: 'skickad', openai_id: id }).eq('id', rad.id);
+      // Claude går alltid som batch och har inget fönster
+      const fonster = lev.modell === MODELL ? o.fonster ?? null : null;
+      const id = await lev.skicka(d.kropp, fonster && { fonster, id: rad.id });
+      await supabase.from('kontering_prov').update({
+        status: 'skickad', openai_id: id, ...(fonster ? { usage: { fonster, skickad_at: new Date().toISOString() } } : {}),
+      }).eq('id', rad.id);
     } catch (err) {
       await raderaFiler(lev.modell, d.filer);
       await supabase.from('kontering_prov').update({ status: 'fel', fel: err instanceof Error ? err.message : String(err), klar_at: new Date().toISOString() }).eq('id', rad.id);
@@ -190,7 +196,7 @@ export async function uppdateraProv(supabase: SupabaseClient, rad: Provrad): Pro
   if (!svar.klar) {
     // OpenAI tappar ibland ett bakgrundsjobb: det står som queued för alltid och
     // sidan väntar på det. Efter KO_GRANS avbryts det, och underlagen kan köras om.
-    if (svar.status === 'queued' && Date.now() - Date.parse(rad.created_at) > KO_GRANS_MS) await avbrytFastnad(supabase, rad);
+    if (svar.status === 'queued' && Date.now() - skickad(rad) > koGrans(rad)) await avbrytFastnad(supabase, rad);
     return;
   }
 
@@ -199,9 +205,9 @@ export async function uppdateraProv(supabase: SupabaseClient, rad: Provrad): Pro
   if (!tagen?.length) return;
 
   // Tidigare vändor med sökningar har redan kostat
-  const kostnad = plus(rad.kostnad_usd, await lev.logga({ steg: STEG, userId: rad.user_id }, svar));
+  const kostnad = plus(rad.kostnad_usd, await lev.logga({ steg: STEG, userId: rad.user_id }, svar, vantelage(rad)));
   // Sökningarna sparas med användningen, så att det syns vad modellen letade efter
-  const klar = { usage: { ...svar.usage, webbsokningar: svar.sokningar, ...sokningarna(rad) }, kostnad_usd: kostnad, klar_at: new Date().toISOString() };
+  const klar = { usage: { ...svar.usage, webbsokningar: svar.sokningar, ...sokningarna(rad), ...fonstretI(rad.usage) }, kostnad_usd: kostnad, klar_at: new Date().toISOString() };
 
   try {
     if (!svar.ok) throw new Error(svar.fel);
@@ -213,6 +219,7 @@ export async function uppdateraProv(supabase: SupabaseClient, rad: Provrad): Pro
     }
     if (!rad.kontext) throw new Error('Körningens kontext saknas');
     const resultat = await provaSvar(supabase, rad.user_id, rad.filer, data, rad.kontext, rad.varningar ?? []);
+    if (fonstretI(rad.usage)) await taBortNyare(supabase, rad, resultat);
     if (!rad.jamfor_med) await skrivResultat(supabase, rad.user_id, rad.filer, resultat, svar.modell || lev.modell);
     await supabase.from('kontering_prov').update({ ...klar, status: 'klar', svar: data, resultat }).eq('id', rad.id);
     // Redan bokförda underlag: verifikationerna läses in när körningen är sparad
@@ -224,6 +231,34 @@ export async function uppdateraProv(supabase: SupabaseClient, rad: Provrad): Pro
   } finally {
     await raderaFiler(lev.modell, rad.filer);
   }
+}
+
+const vantelage = (rad: Provrad): Vantelage | null => {
+  const f = fonstretI(rad.usage);
+  return f && { fonster: f.fonster, id: rad.id };
+};
+
+/**
+ * Ett svar som dröjt i timmar kan komma efter en nyare körning av samma fil, till
+ * exempel när kunden svarat på en fråga. Den nyare gäller: filen tas bort ur
+ * svaret, så att den inte skrivs över.
+ */
+async function taBortNyare(supabase: SupabaseClient, rad: Provrad, resultat: Resultat): Promise<void> {
+  const { data, error } = await supabase.from('kontering_prov').select('underlag_ids')
+    .eq('user_id', rad.user_id).eq('status', 'klar').is('jamfor_med', null).gt('created_at', rad.created_at)
+    .neq('korning', rad.korning).overlaps('underlag_ids', rad.underlag_ids);
+  if (error) throw new Error(`Kunde inte läsa de nyare körningarna: ${error.message}`);
+  const nyare = new Set((data ?? []).flatMap((r) => r.underlag_ids as string[]));
+  resultat.filer = resultat.filer.filter((f) => !nyare.has(f.underlagId));
+}
+
+/** Hur många av underlagen som redan väntar på ett billigare svar. De ska inte köras en gång till. */
+export async function antalSomVantar(supabase: SupabaseClient, userId: string, underlagIds: string[]): Promise<number> {
+  const { data, error } = await supabase.from('kontering_prov').select('underlag_ids, usage')
+    .eq('user_id', userId).in('status', ['skickad', 'tar-emot']).is('jamfor_med', null);
+  if (error) throw new Error(`Kunde inte läsa körningarna: ${error.message}`);
+  const vantar = new Set((data ?? []).filter((r) => fonstretI(r.usage)).flatMap((r) => r.underlag_ids as string[]));
+  return underlagIds.filter((id) => vantar.has(id)).length;
 }
 
 const plus = (a: number | null, b: number | null) => (a === null && b === null ? null : Number(a ?? 0) + (b ?? 0));
@@ -246,13 +281,14 @@ async function svaraPaSokning(supabase: SupabaseClient, rad: Provrad, svar: Extr
     .eq('id', rad.id).eq('status', 'skickad').eq('openai_id', rad.openai_id!).select('id');
   if (!tagen?.length) return;
   const lev = leverantor(rad.modell);
-  const kostnad_usd = plus(rad.kostnad_usd, await lev.logga({ steg: STEG, userId: rad.user_id }, svar));
+  const vanta = vantelage(rad);
+  const kostnad_usd = plus(rad.kostnad_usd, await lev.logga({ steg: STEG, userId: rad.user_id }, svar, vanta));
   try {
     const korda = svar.verktyg.map((v) => ({ id: v.id, ...korSokverktyg(v.argument) }));
     const vandor = [...(sokningarna(rad).leverantorssokningar ?? []), korda.flatMap((k) => k.sokningar)];
-    const id = await lev.fortsatt(rad.openai_id!, korda, vandor.length >= MAX_SOKVANDOR);
+    const id = await lev.fortsatt(rad.openai_id!, korda, vandor.length >= MAX_SOKVANDOR, vanta);
     const { error } = await supabase.from('kontering_prov')
-      .update({ status: 'skickad', openai_id: id, kostnad_usd, usage: { leverantorssokningar: vandor } }).eq('id', rad.id);
+      .update({ status: 'skickad', openai_id: id, kostnad_usd, usage: { leverantorssokningar: vandor, ...(vanta ? { fonster: vanta.fonster, skickad_at: new Date().toISOString() } : {}) } }).eq('id', rad.id);
     if (error) throw new Error(`Kunde inte spara sökningen: ${error.message}`);
   } catch (err) {
     await supabase.from('kontering_prov').update({ status: 'fel', kostnad_usd, fel: err instanceof Error ? err.message : String(err), klar_at: new Date().toISOString() }).eq('id', rad.id);
@@ -262,6 +298,10 @@ async function svaraPaSokning(supabase: SupabaseClient, rad: Provrad, svar: Extr
 
 /** Så länge ett svar får stå i kö hos leverantören innan det räknas som fastnat. */
 const KO_GRANS_MS = 60 * 60 * 1000;
+/** Ett svar i ett fönster får stå i kö hela fönstret och lika länge till: tiden är ett mål, ingen garanti. */
+const koGrans = (rad: Provrad) => KO_GRANS_MS * (1 + 2 * (vantelage(rad) ? FONSTER[vantelage(rad)!.fonster].timmar : 0));
+/** När den senaste vändan skickades. */
+const skickad = (rad: Provrad) => Date.parse(fonstretI(rad.usage)?.skickad_at ?? rad.created_at);
 
 /**
  * Avbryter en del som fastnat i leverantörens kö och sätter den som fel.
@@ -275,7 +315,7 @@ export async function avbrytFastnad(supabase: SupabaseClient, rad: Provrad): Pro
   if (rad.openai_id) await lev.avbryt(rad.openai_id).catch((err) =>
     console.error(`[kontering-prov] kunde inte avbryta ${rad.openai_id}:`, err instanceof Error ? err.message : err));
   await raderaFiler(lev.modell, rad.filer ?? []);
-  const timmar = Math.round((Date.now() - Date.parse(rad.created_at)) / 3_600_000);
+  const timmar = Math.round((Date.now() - skickad(rad)) / 3_600_000);
   await supabase.from('kontering_prov').update({
     status: 'fel', klar_at: new Date().toISOString(),
     fel: `AI:n startade aldrig: svaret stod i kö i ${timmar === 1 ? '1 timme' : `${timmar} timmar`} och avbröts. Kör om underlagen.`,

@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { anvandJamforelse, godkannProv, raderaProv, raderaTransaktioner, redigeraProv, startaProv, underlagAttKora, uppdateraProv, type Provrad, type Redigering } from '@/lib/kontering/omgang/prov';
+import { antalSomVantar, anvandJamforelse, godkannProv, raderaProv, raderaTransaktioner, redigeraProv, startaProv, underlagAttKora, uppdateraProv, type Provrad, type Redigering } from '@/lib/kontering/omgang/prov';
 import { FLODESMODELLER, arFlodesmodell, type Flodesmodell } from '@/lib/kontering/omgang/leverantor';
+import { arFonster } from '@/lib/kontering/omgang/svarstid';
 import { utanOmkorda } from '@/lib/kontering/omgang/korningar';
 import { olasbar } from '@/lib/kontering/omgang/filer';
 import { pendingInfo } from '@/lib/kontering/kundsvar';
@@ -24,6 +25,7 @@ import { kontoplan, laddaRegelverk, leverantorer, regler } from '@regelverk/las'
  *           som går att köra (Kör om alla), annars underlagIds.
  *           modell: 'gpt-6.2-sol' | 'claude-opus-5-5' (GPT om inget anges), och
  *           jamfor: true kör samma underlag med den andra modellen som jämförelse.
+ *           fonster: '2h' | '8h' ger ett billigare svar inom den tiden (svarstid.ts), annars direkt.
  *           { anteckning, transaktioner: [{ underlagId, vilken }] } sparar byråns
  *           anteckning som kontext på underlagen och kör om dem.
  *   PATCH   godkänn en gul kontering, eller ångra. { anvand: korning } bokför en jämförelse i stället.
@@ -200,7 +202,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  let body: { userId?: string; underlagIds?: string[]; nya?: boolean; alla?: boolean; anteckning?: string; transaktioner?: { underlagId?: string; vilken?: string }[]; modell?: string; jamfor?: boolean };
+  let body: { userId?: string; underlagIds?: string[]; nya?: boolean; alla?: boolean; anteckning?: string; transaktioner?: { underlagId?: string; vilken?: string }[]; modell?: string; jamfor?: boolean; fonster?: string | null };
   try {
     body = await request.json();
   } catch {
@@ -208,6 +210,8 @@ export async function POST(request: NextRequest) {
   }
   if (!body.userId) return fel('userId saknas', 400);
   if (body.modell !== undefined && !arFlodesmodell(body.modell)) return fel(`Okänd modell: ${body.modell}`, 400);
+  if (body.fonster && !arFonster(body.fonster)) return fel(`Okänd svarstid: ${body.fonster}`, 400);
+  const fonster = arFonster(body.fonster) ? body.fonster : null;
   const modell: Flodesmodell = arFlodesmodell(body.modell) ? body.modell : FLODESMODELLER[0];
   const supabase = getSupabase();
   const userId = body.userId;
@@ -217,12 +221,17 @@ export async function POST(request: NextRequest) {
     const andra = FLODESMODELLER.find((m) => m !== modell)!;
     // Båda får köra klart, även om den ena inte gick att skicka
     const [huvud, jamforelse] = await Promise.allSettled([
-      startaProv(supabase, userId, ids, { modell, korning }),
+      startaProv(supabase, userId, ids, { modell, korning, fonster }),
       body.jamfor ? startaProv(supabase, userId, ids, { modell: andra, jamforMed: korning }) : Promise.resolve(null),
     ]);
     if (huvud.status === 'rejected') throw huvud.reason;
     if (jamforelse.status === 'rejected') throw new Error(`Huvudkörningen startade, men inte jämförelsen: ${jamforelse.reason instanceof Error ? jamforelse.reason.message : jamforelse.reason}`);
     return korning;
+  };
+  /** Underlag som väntar på ett billigare svar körs inte en gång till. */
+  const upptagna = async (ids: string[]) => {
+    const n = await antalSomVantar(supabase, userId, ids);
+    return n ? fel(`${n === 1 ? 'Ett av underlagen väntar' : `${n} av underlagen väntar`} redan på svar. Avbryt den körningen först om du vill köra om nu.`, 409) : null;
   };
   try {
     // Byråns anteckning på en eller flera transaktioner: sparas som kontext på
@@ -236,6 +245,8 @@ export async function POST(request: NextRequest) {
       const { data: egna, error: uFel } = await supabase.from('bokforing_underlag').select('id').eq('user_id', body.userId).in('id', ids);
       if (uFel) throw new Error(uFel.message);
       if ((egna ?? []).length !== ids.length) return fel('Ett av underlagen hör inte till kunden', 400);
+      const upptaget = await upptagna(ids);
+      if (upptaget) return upptaget;
       const { error: iFel } = await supabase.from('flodes_instruktioner').insert(tx.map((t) => ({
         typ: 'kontext', omfang: 'underlag', steg: 'konteras', user_id: body.userId, underlag_id: t.underlagId, transaktion_id: null,
         text: `Gäller transaktionen ${String(t.vilken ?? '').trim().slice(0, 300) || 'i filen'}: ${text}`,
@@ -249,6 +260,8 @@ export async function POST(request: NextRequest) {
       ? await underlagAttKora(supabase, body.userId, !!body.alla)
       : [...new Set((body.underlagIds ?? []).filter((x) => typeof x === 'string'))];
     if (!ids.length) return fel(body.alla ? 'Inget underlag att köra' : body.nya ? 'Inget nytt att köra' : 'Välj minst ett underlag', 400);
+    const upptaget = await upptagna(ids);
+    if (upptaget) return upptaget;
     const korning = await kor(ids);
     return NextResponse.json({ ok: true, korning });
   } catch (err) {
