@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
-import { createClient } from '@/lib/supabase';
+import { createClient, jsonHeaders } from '@/lib/supabase';
 import type { Husavdrag } from '@/lib/husavdrag';
 import { fakturaTexter, type Fakturasprak } from '@/lib/fakturasprak';
 import { formatBelopp } from '@/lib/valuta';
@@ -188,7 +188,7 @@ export default function FakturaVyPage() {
       const base64 = btoa(String.fromCharCode(...new Uint8Array(arrayBuffer)));
       const res = await fetch('/api/fakturor/send-email', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: await jsonHeaders(),
         body: JSON.stringify({
           to: sendEmail.trim(),
           pdfBase64: base64,
