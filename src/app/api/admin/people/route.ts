@@ -24,6 +24,11 @@ export async function GET(request: NextRequest) {
 
     if (!match) return NextResponse.json({ error: 'Hittade ingen sådan person' }, { status: 404 });
 
+    // Mejlrutan i Flöde
+    if (request.nextUrl.searchParams.get('view') === 'mejl') {
+      return NextResponse.json({ mail: await mailFor(match) });
+    }
+
     // SIE-filer som inte lagts in än — t.ex. uppladdade av kunden i appen, där
     // ingen server är inblandad. Läggs in nu, och då ska personen läsas om så
     // att underlagen och historiken visar resultatet.

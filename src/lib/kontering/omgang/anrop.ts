@@ -19,7 +19,7 @@ export const MODELL = 'gpt-6.2-sol';
 /** Svarets tak hos gpt-6.2-sol. Tänkandet räknas in. */
 const MAX_UTDATA = 128_000;
 
-export const instruktion = () => prompt('prompt-flode.md');
+export const instruktion = () => prompt('flode');
 
 const text = { type: 'string' };
 const textEllerNull = { type: ['string', 'null'] };
@@ -29,7 +29,7 @@ const lista = (items: object, description?: string) => ({ type: 'array', ...(des
 
 /** Vad ett steg i beslutsloggen gäller, och var uppgiften som avgjorde står. */
 export const LOGGSTEG = ['Konto', 'Moms', 'Avdrag', 'Tidpunkt', 'Betalning', 'Övrigt'] as const;
-export const LOGGKALLOR = ['Underlaget', 'Kundens uppgifter', 'Kundens svar', 'Banken', 'Tidigare bokföring'] as const;
+export const LOGGKALLOR = ['Underlaget', 'Kundens uppgifter', 'Kundens svar', 'Byråns anteckning', 'Banken', 'Tidigare bokföring'] as const;
 /** Står bland reglerna i ett steg som bygger på byråns instruktion för leverantören. */
 export const LEVERANTORSSTOD = 'Leverantörsdatabasen';
 
@@ -72,7 +72,7 @@ export const KONTERING = objekt({
   motivering: { type: 'string', description: 'En mening på svenska till byrån: vad affären är och hur den bokförs' },
   logg: { minItems: 1, ...lista(objekt({
     steg: { type: 'string', enum: [...LOGGSTEG], description: 'Vad beslutet gäller' },
-    kalla: { type: 'string', enum: [...LOGGKALLOR], description: 'Var uppgiften i "uppgift" står' },
+    kalla: { type: 'string', enum: [...LOGGKALLOR], description: 'Var uppgiften i "uppgift" står. Det byrån skrivit under BYRÅNS KONTEXT är "Byråns anteckning"' },
     uppgift: { type: 'string', description: 'Uppgiften som avgjorde, högst 15 ord: så som den står i källan, med belopp när det finns, t.ex. "Klarna - transaction fee 62,90 kr" eller "Moms 25 %: 49,75 kr". Saknas uppgiften skriver du att den saknas' },
     beslut: { type: 'string', description: 'Vad det betyder för bokföringen, i en kort mening. Räkna inte upp regel-ID eller kontonummer här' },
     konto: { type: 'string', description: 'Kontot i "delar" som beslutet ledde till, annars tom sträng' },

@@ -152,7 +152,7 @@ export async function bokforKundsvar(supabase: SupabaseClient, userId: string, s
     supabase.from('konteringar').select('transaktion_id, konto, momssats, motivering, flaggor').in('transaktion_id', rader.map((t) => t.id)),
   ]);
   if (fFel) throw new Error(`Kunde inte läsa förslagen: ${fFel.message}`);
-  const instruktion = prompt('prompt-kundsvar.md');
+  const instruktion = prompt('kundsvar');
 
   const losta: string[] = [];
   const andrade = new Map<string, Kontering>();

@@ -7,7 +7,7 @@ import { angivenOmvand, avdragsprocent, momsI, momsText, redigerbaraRader, utanM
 import { kr } from './_verifikationer';
 import { BETALKONTON, harUtgaendeMoms } from '@regelverk/konton';
 import { Kundfragor } from './_kundfragor';
-import { RegelverkRuta } from './_regelverk';
+import { REGELVERK_ANDRAT, RegelverkRuta } from './_regelverk';
 import type { Slag } from '@/lib/regelverk';
 import type { Banktransaktion } from '@/lib/betalningar/bankrader';
 
@@ -428,6 +428,11 @@ export function Flode({ userId, personKey }: { userId: string; /** Personkortets
   }, [userId]);
 
   useEffect(() => { ladda(); }, [ladda]);
+  // Regler och konton kan ändras med knapparna till höger om flödet
+  useEffect(() => {
+    window.addEventListener(REGELVERK_ANDRAT, ladda);
+    return () => window.removeEventListener(REGELVERK_ANDRAT, ladda);
+  }, [ladda]);
 
   // Så länge något väntar frågar sidan efter svaret
   const vantar = rader.some((r) => VANTANDE.has(r.status));

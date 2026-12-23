@@ -6,6 +6,11 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Flode } from '../_flode';
 import { RAKNA_OM } from '../_nav-menu';
 import { KundKontext } from './_kundkontext';
+import { Anteckningar, useAnteckningar } from './_anteckningar';
+import { KundensMejl } from './_mejl';
+import { FlodesPrompt } from './_prompt';
+import { RegelverkVerktyg, VerktygsKnappar, VerktygsRuta, arKundens, useVerktyg, type Verktyg } from './_verktyg';
+import type { Slag } from '@/lib/regelverk';
 import type { FlodeKund } from '@/lib/admin-types';
 
 /**
@@ -20,11 +25,16 @@ import type { FlodeKund } from '@/lib/admin-types';
  * (verksamhet, metod, moms, senaste händelser) visas till höger i stället.
  * Valet sparas i webbläsaren.
  *
+ * Längst till höger ligger knapparna till mejlen med kunden, anteckningar om
+ * kunden, regler, konton, leverantörer och prompten (./_verktyg). De öppnas som rutor över
+ * sidan, så att man inte behöver lämna flödet för att rätta något.
+ *
  * På mobil får bara en sak plats i taget: kundlistan över hela bredden, och
  * när en kund är vald dess flöde, med en knapp tillbaka till listan.
  */
 
 const LISTA_NYCKEL = 'flode-kundlista';
+const SLAG: Partial<Record<Verktyg, Slag>> = { regler: 'regel', konton: 'konto', leverantorer: 'leverantor' };
 
 const DATUM = new Intl.DateTimeFormat('sv-SE', { day: 'numeric', month: 'short' });
 
@@ -91,8 +101,12 @@ function FlodeSida() {
     return () => { clearInterval(t); window.removeEventListener('focus', ladda); window.removeEventListener(RAKNA_OM, ladda); };
   }, [ladda]);
 
-  const valj = (id: string) => router.replace(`${pathname}?kund=${encodeURIComponent(id)}`, { scroll: false });
-  const tillListan = () => router.replace(pathname, { scroll: false });
+  const verktyg = useVerktyg();
+  const kundensAnteckningar = useAnteckningar(valdId);
+  // Anteckningarna är kundens: osparad text får inte följa med till, eller försvinna vid, ett kundbyte
+  const farByta = () => verktyg.oppet !== 'anteckningar' || verktyg.farLamna();
+  const valj = (id: string) => { if (id !== valdId && farByta()) router.replace(`${pathname}?kund=${encodeURIComponent(id)}`, { scroll: false }); };
+  const tillListan = () => { if (farByta()) router.replace(pathname, { scroll: false }); };
 
   const synliga = useMemo(() => {
     const q = sok.trim().toLowerCase();
@@ -101,6 +115,9 @@ function FlodeSida() {
 
   const vald = kunder?.find((k) => k.userId === valdId) ?? null;
   const medNya = (kunder ?? []).filter((k) => k.nya > 0).length;
+  const oppet = verktyg.oppet && arKundens(verktyg.oppet) && !vald ? null : verktyg.oppet;
+  const slag = oppet ? SLAG[oppet] : undefined;
+  const knappar = { oppet, onValj: verktyg.valj, harKund: !!vald, antal: kundensAnteckningar.anteckningar?.length ?? 0 };
 
   return (
     <div className="flex gap-6 items-start">
@@ -185,6 +202,7 @@ function FlodeSida() {
                 </Link>
               )}
             </div>
+            <VerktygsKnappar {...knappar} rad />
             <Flode key={vald.userId} userId={vald.userId} personKey={vald.key} />
           </>
         ) : valdId && !kunder ? (
@@ -205,6 +223,20 @@ function FlodeSida() {
           <KundKontext personKey={vald.key} />
         </aside>
       )}
+
+      {/* På smala skärmar ligger knapparna ovanför flödet, och här finns bara rutan */}
+      <aside className="max-lg:contents lg:block lg:w-[104px] shrink-0 lg:sticky lg:top-20 lg:z-30">
+        <VerktygsKnappar {...knappar} />
+        {oppet && (
+          <VerktygsRuta verktyg={oppet} kund={vald?.namn ?? null} onStang={() => verktyg.valj(null)}>
+            {slag ? <RegelverkVerktyg key={slag} slag={slag} onOsparat={verktyg.setOsparat} />
+              : oppet === 'prompt' ? <FlodesPrompt onOsparat={verktyg.setOsparat} />
+              : oppet === 'mejl' ? <KundensMejl key={vald!.userId} personKey={vald!.key} namn={vald!.namn} epost={vald!.epost} />
+              : <Anteckningar key={vald!.userId} userId={vald!.userId} anteckningar={kundensAnteckningar.anteckningar} laddfel={kundensAnteckningar.fel}
+                  onAndrad={kundensAnteckningar.ladda} onOsparat={verktyg.setOsparat} />}
+          </VerktygsRuta>
+        )}
+      </aside>
     </div>
   );
 }

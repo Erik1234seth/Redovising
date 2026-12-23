@@ -1,6 +1,8 @@
 # Regelverket
 
-Det Flöde bokför efter ändras på **/admin/regelverk**: reglerna, kontona och leverantörerna. De ligger i databasen (`supabase/regelverk.sql`) och gäller från nästa körning, för alla kunder. Där finns också historiken, med ångra, och en nedladdning som Excel. I Flöde går det att klicka på en regel eller ett konto och ändra direkt.
+Det Flöde bokför efter ändras på **/admin/regelverk**: reglerna, kontona och leverantörerna. De ligger i databasen (`supabase/regelverk.sql`) och gäller från nästa körning, för alla kunder. Där finns också historiken, med ångra, och en nedladdning som Excel. I Flöde går det att klicka på en regel eller ett konto och ändra direkt, och knapparna till höger öppnar regler, konton, leverantörer, kundens anteckningar och prompten.
+
+**Prompterna** ändras också i Flöde, med knappen Prompt. Har en prompt ändrats där gäller texten i tabellen `ai_prompt` (`del` = `flode` eller `kundsvar`), inte filen här. Kolla det innan du ändrar i filen.
 
 I den här mappen ligger resten:
 

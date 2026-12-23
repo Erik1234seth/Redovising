@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { KontoData, LeverantorData, Post, RegelData, Slag } from '@/lib/regelverk';
 
 /**
@@ -8,6 +8,11 @@ import type { KontoData, LeverantorData, Post, RegelData, Slag } from '@/lib/reg
  * Regelverk och från beslutsloggen i Flöde. Det som sparas gäller alla kunder
  * från nästa körning (@/lib/regelverk).
  */
+
+/** Skickas till fönstret när regelverket ändrats från knapparna i Flöde, så att det öppna flödet läser om det. */
+export const REGELVERK_ANDRAT = 'admin:regelverk-andrat';
+/** Frågan innan osparad text kastas. */
+export const slangOsparat = () => window.confirm('Du har inte sparat. Stäng ändå?');
 
 const FALT = 'mt-1 w-full border border-slate-300 rounded-lg px-3 py-2 text-sm text-slate-900 bg-white focus:outline-none focus:border-blue-500';
 
@@ -51,7 +56,7 @@ export function useRegelverk() {
   return { poster, fel, ladda };
 }
 
-export function RegelverkRuta({ slag, nyckel, onStang, onSparad, onKorOm }: {
+export function RegelverkRuta({ slag, nyckel, onStang, onSparad, onKorOm, inbaddad }: {
   slag: Slag;
   /** Regel-ID, kontonumret eller leverantörens id. Null lägger till en ny. */
   nyckel: string | null;
@@ -59,6 +64,8 @@ export function RegelverkRuta({ slag, nyckel, onStang, onSparad, onKorOm }: {
   onSparad: () => void;
   /** Från Flöde: kör om filen, så att det syns direkt om ändringen hjälpte. */
   onKorOm?: () => Promise<void>;
+  /** Ligger i en annan ruta (knapparna i Flöde): utan egen bakgrund, med Tillbaka i stället för kryss. */
+  inbaddad?: { tillbaka: string; onOsparat: (osparat: boolean) => void };
 }) {
   const { poster, fel: laddfel } = useRegelverk();
   const post = useMemo(() => (nyckel ? poster?.find((p) => p.slag === slag && p.nyckel === nyckel) ?? null : null), [poster, slag, nyckel]);
@@ -74,11 +81,22 @@ export function RegelverkRuta({ slag, nyckel, onStang, onSparad, onKorOm }: {
   const andrad = !!falt && JSON.stringify(falt) !== JSON.stringify(post ? tillFalt(post) : TOM[slag]);
   // En ruta med osparad text stängs bara med knappen
   const stangUtanfor = useCallback(() => { if (!andrad || sparad) onStang(); }, [andrad, sparad, onStang]);
+  const arInbaddad = !!inbaddad;
   useEffect(() => {
+    if (arInbaddad) return;
     const t = (e: KeyboardEvent) => { if (e.key === 'Escape') stangUtanfor(); };
     window.addEventListener('keydown', t);
     return () => window.removeEventListener('keydown', t);
-  }, [stangUtanfor]);
+  }, [arInbaddad, stangUtanfor]);
+  const onOsparat = inbaddad?.onOsparat;
+  const osparat = andrad && !sparad;
+  useEffect(() => {
+    onOsparat?.(osparat);
+    return () => onOsparat?.(false);
+  }, [onOsparat, osparat]);
+  const ram = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (arInbaddad && nyckel) ram.current?.focus(); }, [arInbaddad, nyckel]);
+  const tillbaka = () => { if (!osparat || slangOsparat()) onStang(); };
 
   /** Andra regler, konton och leverantörer vars text nämner den här. */
   const namnsI = useMemo(() => (!nyckel || slag === 'leverantor' ? [] : (poster ?? [])
@@ -128,13 +146,19 @@ export function RegelverkRuta({ slag, nyckel, onStang, onSparad, onKorOm }: {
     </label>
   );
 
-  return (
-    <div role="dialog" aria-modal="true" aria-label={rubrik} className="fixed inset-0 z-50 bg-slate-900/40 flex items-start justify-center p-4 overflow-y-auto" onClick={stangUtanfor}>
-      <div className="bg-white rounded-xl shadow-xl w-full max-w-2xl my-8" onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-baseline gap-3 px-5 py-4 border-b border-slate-200">
-          <h2 className="font-semibold text-slate-900">{rubrik}</h2>
-          <button onClick={onStang} className="ml-auto text-slate-400 hover:text-slate-700 text-xl leading-none" aria-label="Stäng">×</button>
-        </div>
+  const innehall = (
+    <>
+        {inbaddad ? (
+          <div className="px-5 pt-3 pb-1">
+            <button type="button" onClick={tillbaka} className="text-sm text-blue-700 hover:underline">← {inbaddad.tillbaka}</button>
+            <h3 className="mt-2 font-semibold text-slate-900">{rubrik}</h3>
+          </div>
+        ) : (
+          <div className="flex items-baseline gap-3 px-5 py-4 border-b border-slate-200">
+            <h2 className="font-semibold text-slate-900">{rubrik}</h2>
+            <button onClick={onStang} className="ml-auto text-slate-400 hover:text-slate-700 text-xl leading-none" aria-label="Stäng">×</button>
+          </div>
+        )}
 
         {laddfel ? <p className="px-5 py-4 text-sm text-red-600">{laddfel}</p>
           : poster && nyckel && !post && !falt ? <p className="px-5 py-4 text-sm text-slate-600">Den finns inte längre i regelverket. Har den tagits bort kan den läggas tillbaka under Historik.</p>
@@ -194,7 +218,7 @@ export function RegelverkRuta({ slag, nyckel, onStang, onSparad, onKorOm }: {
           <div className="flex flex-wrap items-center gap-3 px-5 py-3 border-t border-slate-200">
             {post && !post.last && !sparad && <button onClick={() => setFraga(true)} className="text-sm text-slate-500 hover:text-red-700">Ta bort</button>}
             {!sparad && falt && <span className="text-xs text-slate-500">Gäller alla kunder från nästa körning</span>}
-            <button onClick={onStang} className="ml-auto text-sm text-slate-600 px-2 py-1.5">Stäng</button>
+            <button onClick={onStang} className="ml-auto text-sm text-slate-600 px-2 py-1.5">{inbaddad ? 'Avbryt' : 'Stäng'}</button>
             {sparad ? (
               <button onClick={korOm} disabled={!!arbetar} className="bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium px-3 py-1.5 rounded-lg disabled:opacity-40">{arbetar === 'kor' ? 'Skickar…' : 'Kör om filen'}</button>
             ) : (
@@ -202,7 +226,19 @@ export function RegelverkRuta({ slag, nyckel, onStang, onSparad, onKorOm }: {
             )}
           </div>
         )}
+    </>
+  );
+
+  if (inbaddad) {
+    return (
+      <div ref={ram} tabIndex={-1} className="focus:outline-none" onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); tillbaka(); } }}>
+        {innehall}
       </div>
+    );
+  }
+  return (
+    <div role="dialog" aria-modal="true" aria-label={rubrik} className="fixed inset-0 z-50 bg-slate-900/40 flex items-start justify-center p-4 overflow-y-auto" onClick={stangUtanfor}>
+      <div className="bg-white rounded-xl shadow-xl w-full max-w-2xl my-8" onClick={(e) => e.stopPropagation()}>{innehall}</div>
     </div>
   );
 }

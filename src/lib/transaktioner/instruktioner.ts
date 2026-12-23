@@ -2,11 +2,12 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 /**
  * Byråns kontext (`flodes_instruktioner`): fakta om en kund eller ett underlag,
- * skrivna av byrån som anteckningar i Flöde, eller kundens svar i appen —
- * "köparen är ett tyskt företag, VAT DE123…". Den följer med till Flöde och
+ * skrivna av byrån som anteckningar i Flöde (på en transaktion, eller om kunden
+ * under Anteckningar), eller kundens svar i appen — "köparen är ett tyskt
+ * företag, VAT DE123…", "hyran är till 30 % privat". Den följer med till Flöde och
  * Kundsvar och väger tyngst av det som sägs om kunden.
  *
- * Redovisningsregler skrivs inte här utan i mappen regelverk/.
+ * Regler som gäller alla kunder skrivs inte här utan i regelverket.
  */
 
 export const INSTRUKTION_STEG = ['komplettera', 'dublett', 'tillrackligt', 'skriv-mejl', 'konteras'] as const;
