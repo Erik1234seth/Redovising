@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { slangOsparat } from '../_regelverk';
 
 /**
@@ -18,18 +18,21 @@ const FALT = 'w-full px-3 py-2 text-sm leading-6 text-slate-900 placeholder:text
 /** Kundens anteckningar. Hämtas av sidan, så att antalet kan stå på knappen. */
 export function useAnteckningar(userId: string | null) {
   const [svar, setSvar] = useState<{ userId: string; anteckningar: Anteckning[]; fel: string } | null>(null);
+  const nu = useRef(userId);
+  useEffect(() => { nu.current = userId; }, [userId]);
   const ladda = useCallback(async () => {
     if (!userId) return;
+    // Ett svar som kommer efter att man bytt kund kastas
+    const satt = (s: { anteckningar: Anteckning[]; fel: string }) => { if (nu.current === userId) setSvar({ userId, ...s }); };
     try {
       const d = await (await fetch(`${API}?userId=${encodeURIComponent(userId)}`)).json();
       if (d.error) throw new Error(d.error);
-      setSvar({ userId, anteckningar: d.anteckningar, fel: '' });
+      satt({ anteckningar: d.anteckningar, fel: '' });
     } catch (err) {
-      setSvar({ userId, anteckningar: [], fel: err instanceof Error ? err.message : String(err) });
+      satt({ anteckningar: [], fel: err instanceof Error ? err.message : String(err) });
     }
   }, [userId]);
   useEffect(() => { ladda(); }, [ladda]);
-  // Ett svar som kommer efter att man bytt kund visas aldrig för fel kund
   const aktuellt = svar?.userId === userId ? svar : null;
   return { anteckningar: aktuellt?.anteckningar ?? null, fel: aktuellt?.fel ?? '', ladda };
 }

@@ -1,11 +1,11 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { svarText, type Fragefil, type Fragetyp, type Kop, type Kundfraga } from '@/lib/kundfragor/typer';
-import { Forhandsvisning } from './_forhandsvisning';
+import { LADDA_OM_FLODE } from './_regelverk';
 
 /**
- * Frågorna till kunden, överst i Granska (/api/admin/kundfragor). AI:n skriver
+ * Frågorna till kunden, med knappen Frågor i Flöde (/api/admin/kundfragor). AI:n skriver
  * dem när körningen är klar; här läser byrån igenom, ändrar eller tar bort och
  * trycker Skicka. Svaren kommer in här och köpen konteras om av sig själva.
  */
@@ -24,8 +24,8 @@ const DATUM = new Intl.DateTimeFormat('sv-SE', { day: 'numeric', month: 'short',
 const VISAS = 4;
 const kr = new Intl.NumberFormat('sv-SE', { maximumFractionDigits: 2 });
 const TYP: Record<Fragetyp, string> = { val: 'Alternativ', text: 'Egen text', datum: 'Datum', fil: 'Foto eller fil' };
-const lugn = 'bg-white border border-slate-300 hover:border-slate-400 text-slate-800 text-xs font-medium px-3 py-1.5 rounded-lg disabled:opacity-40';
-const lank = 'text-xs text-slate-500 hover:text-slate-900 disabled:opacity-40';
+const lugn = 'bg-white border border-slate-300 hover:border-slate-400 text-slate-800 text-sm font-medium px-3 py-1.5 rounded-lg disabled:opacity-40';
+const lank = 'text-sm text-slate-600 hover:text-slate-900 disabled:opacity-40';
 const falt = 'w-full border border-slate-300 rounded-lg px-3 py-1.5 text-sm text-slate-900 bg-white';
 
 async function anrop(method: string, body?: unknown, query = '') {
@@ -73,7 +73,7 @@ function Kopen({ f, data }: { f: Kundfraga; data: Data }) {
   );
 }
 
-function Andra({ f, onKlar }: { f: Kundfraga; onKlar: (sparad: boolean) => void }) {
+function Andra({ f, onKlar, onOsparat }: { f: Kundfraga; onKlar: (sparad: boolean) => void; onOsparat: (osparat: boolean) => void }) {
   const [fraga, setFraga] = useState(f.fraga);
   const [forklaring, setForklaring] = useState(f.forklaring ?? '');
   const [typ, setTyp] = useState<Fragetyp>(f.fraga ? f.typ : 'val');
@@ -81,6 +81,13 @@ function Andra({ f, onKlar }: { f: Kundfraga; onKlar: (sparad: boolean) => void 
   const [generell, setGenerell] = useState(f.generell);
   const [fel, setFel] = useState('');
   const [sparar, setSparar] = useState(false);
+  const nu = JSON.stringify([fraga, forklaring, typ, alternativ, generell]);
+  const [fore] = useState(nu);
+  const osparat = nu !== fore;
+  useEffect(() => {
+    onOsparat(osparat);
+    return () => onOsparat(false);
+  }, [onOsparat, osparat]);
   const satt = (i: number, a: Partial<Kundfraga['alternativ'][number]>) => setAlternativ(alternativ.map((x, n) => (n === i ? { ...x, ...a } : x)));
   async function spara() {
     setSparar(true);
@@ -109,11 +116,11 @@ function Andra({ f, onKlar }: { f: Kundfraga; onKlar: (sparad: boolean) => void 
             </div>
           ))}
           {alternativ.length < 6 && <button type="button" onClick={() => setAlternativ([...alternativ, { text: '' }])} className={lank}>+ Alternativ</button>}
-          <p className="text-xs text-slate-400">”Skriv ett eget svar” och ”Jag vet inte” finns alltid.</p>
+          <p className="text-xs text-slate-500">”Skriv ett eget svar” och ”Jag vet inte” finns alltid.</p>
         </div>
       )}
       {(typ === 'val' || typ === 'text') && f.kalla !== 'betalning' && (
-        <label className="flex items-center gap-2 text-xs text-slate-600">
+        <label className="flex items-center gap-2 text-sm text-slate-700">
           <input type="checkbox" checked={generell} onChange={(e) => setGenerell(e.target.checked)} /> Svaret gäller kunden framöver, inte bara köpen här
         </label>
       )}
@@ -126,33 +133,57 @@ function Andra({ f, onKlar }: { f: Kundfraga; onKlar: (sparad: boolean) => void 
   );
 }
 
-export function Kundfragor({ userId, uppdaterad, onAndrad }: { userId: string; /** Ändras när Flöde laddats om. */ uppdaterad: unknown; onAndrad: () => void }) {
-  const [data, setData] = useState<Data | null>(null);
+/** Kundens frågor. Hämtas av sidan, så att antalet kan stå på knappen och svaren följs även när rutan är stängd. */
+export function useKundfragor(userId: string | null) {
+  const [svar, setSvar] = useState<{ userId: string; data: Data | null; fel: string } | null>(null);
+  const nu = useRef(userId);
+  useEffect(() => { nu.current = userId; }, [userId]);
+  const ladda = useCallback(async () => {
+    if (!userId) return;
+    // Ett svar som kommer efter att man bytt kund kastas
+    const satt = (s: (fore: Data | null) => { data: Data | null; fel: string }) => {
+      if (nu.current === userId) setSvar((f) => ({ userId, ...s(f?.userId === userId ? f.data : null) }));
+    };
+    try {
+      const data = await anrop('GET', undefined, `?userId=${encodeURIComponent(userId)}`);
+      satt(() => ({ data, fel: '' }));
+    } catch (err) { satt((data) => ({ data, fel: err instanceof Error ? err.message : String(err) })); }
+  }, [userId]);
+  useEffect(() => { ladda(); }, [ladda]);
+
+  const aktuellt = svar?.userId === userId ? svar : null;
+  const data = aktuellt?.data ?? null;
+  // Medan svaren bokförs: titta till det då och då. Flödet laddar i sin tur om frågorna
+  const konteras = !!data?.fragor.some((f) => f.status === 'besvarad' && !f.behandlad_at);
+  useEffect(() => {
+    if (!konteras) return;
+    const t = setInterval(() => window.dispatchEvent(new Event(LADDA_OM_FLODE)), 20_000);
+    return () => clearInterval(t);
+  }, [konteras]);
+
+  return {
+    data, fel: aktuellt?.fel ?? '', ladda,
+    /** Frågor att skicka, och svar som inte gick att bokföra. */
+    attGora: data?.fragor.filter((f) => f.status === 'forslag' || (f.status === 'besvarad' && !!f.behandling_fel)).length ?? 0,
+  };
+}
+
+export function Kundfragor({ userId, fragor: { data, fel: laddfel, ladda }, onOsparat, onVisa }: {
+  userId: string;
+  fragor: ReturnType<typeof useKundfragor>;
+  onOsparat: (osparat: boolean) => void;
+  /** Visa som kunden. Den täcker hela fönstret, så sidan visar den. */
+  onVisa: () => void;
+}) {
   const [andrar, setAndrar] = useState<string | null>(null);
   const [arbetar, setArbetar] = useState('');
   const [fel, setFel] = useState('');
   const [skickat, setSkickat] = useState('');
-  const [visar, setVisar] = useState(false);
-  const stang = useCallback(() => setVisar(false), []);
-
-  const ladda = useCallback(async () => {
-    try { setData(await anrop('GET', undefined, `?userId=${encodeURIComponent(userId)}`)); }
-    catch (err) { setFel(err instanceof Error ? err.message : String(err)); }
-  }, [userId]);
-  useEffect(() => { ladda(); }, [ladda, uppdaterad]);
 
   const forslag = data?.fragor.filter((f) => f.status === 'forslag') ?? [];
   const skickade = data?.fragor.filter((f) => f.status === 'skickad') ?? [];
   const svar = (data?.fragor.filter((f) => f.status === 'besvarad') ?? []).sort((a, b) => (b.besvarad_at ?? '').localeCompare(a.besvarad_at ?? ''));
   const hoppade = data?.fragor.filter((f) => f.status === 'hoppad') ?? [];
-  const konteras = svar.some((f) => !f.behandlad_at);
-
-  // Medan svaren bokförs: titta till det då och då
-  useEffect(() => {
-    if (!konteras) return;
-    const t = setInterval(() => { ladda(); onAndrad(); }, 20_000);
-    return () => clearInterval(t);
-  }, [konteras, ladda, onAndrad]);
 
   async function kor(namn: string, gor: () => Promise<unknown>) {
     setArbetar(namn);
@@ -167,39 +198,37 @@ export function Kundfragor({ userId, uppdaterad, onAndrad }: { userId: string; /
   });
   const taBort = (id: string) => kor(id, () => anrop('DELETE', undefined, `?id=${id}`));
 
-  if (!data) return fel ? <p className="text-sm text-orange-700 mb-4">{fel}</p> : null;
-  if (!data.fragor.length && !fel) return null;
+  if (!data) return <p className={`px-5 py-4 text-sm ${laddfel ? 'text-orange-700' : 'text-slate-600'}`}>{laddfel || 'Laddar…'}</p>;
+  if (!data.fragor.length && !fel && !laddfel) return <p className="px-5 py-4 text-sm text-slate-600">Inga frågor till kunden just nu.</p>;
 
   const dagar = data.utskick?.skickad_at ? Math.floor((Date.now() - Date.parse(data.utskick.skickad_at)) / 86_400_000) : 0;
   const paminnelser = data.utskick?.paminnelser ?? 0;
-  const andra = (f: Kundfraga) => <Andra f={f} onKlar={(sparad) => { setAndrar(null); if (sparad) ladda(); }} />;
+  const andra = (f: Kundfraga) => <Andra f={f} onOsparat={onOsparat} onKlar={(sparad) => { setAndrar(null); if (sparad) ladda(); }} />;
   const hopfalld = (titel: string, antal: number, oppen: boolean, barn: React.ReactNode) => (
     <details open={oppen} className="group border-t border-slate-200 pt-2.5">
-      <summary className="cursor-pointer select-none list-none flex items-center gap-2 text-xs font-medium text-slate-700">
-        <span className="text-slate-400 transition group-open:rotate-90">▸</span>{titel}<span className="font-normal text-slate-400 tabular-nums">{antal}</span>
+      <summary className="cursor-pointer select-none list-none flex items-center gap-2 py-0.5 text-sm font-medium text-slate-800">
+        <span className="text-slate-400 transition group-open:rotate-90">▸</span>{titel}<span className="font-normal text-slate-500 tabular-nums">{antal}</span>
       </summary>
       <ul className="mt-2 divide-y divide-slate-200">{barn}</ul>
     </details>
   );
 
   return (
-    <section className="bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 space-y-3 mb-4">
+    <section className="px-5 py-4 space-y-3">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <h3 className="font-medium text-slate-900 text-sm">Frågor till kunden</h3>
-        <span className="text-xs text-slate-500 mr-auto">
-          {forslag.length ? `${forslag.length} att skicka` : skickade.length ? 'Väntar på svar' : ''}
-        </span>
-        {forslag.length + skickade.length > 0 && <button type="button" onClick={() => setVisar(true)} disabled={!!andrar} className={lugn}>Visa som kunden</button>}
+        <h3 className="font-medium text-slate-900 mr-auto">
+          {forslag.length ? `${forslag.length} ${forslag.length === 1 ? 'fråga' : 'frågor'} att skicka` : skickade.length ? 'Väntar på svar från kunden' : 'Inget att skicka'}
+        </h3>
+        {forslag.length + skickade.length > 0 && <button type="button" onClick={onVisa} disabled={!!andrar} className={lugn}>Visa som kunden</button>}
         {forslag.length > 0 && (
           <button onClick={skicka} disabled={!!arbetar || !!andrar}
-            className="bg-slate-900 hover:bg-slate-800 text-white text-xs font-medium px-4 py-1.5 rounded-lg disabled:opacity-40">
+            className="bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium px-4 py-1.5 rounded-lg disabled:opacity-40">
             {arbetar === 'skicka' ? 'Skickar…' : 'Skicka till kunden'}
           </button>
         )}
       </div>
-      {visar && <Forhandsvisning userId={userId} onStang={stang} />}
-      {skickat && <p className="text-xs text-emerald-700">{skickat}</p>}
-      {(fel || data.utskick?.fel) && <p className="text-xs text-orange-700">{fel || data.utskick?.fel}</p>}
+      {skickat && <p role="status" className="text-sm text-emerald-700">{skickat}</p>}
+      {(fel || laddfel || data.utskick?.fel) && <p className="text-sm text-orange-700">{fel || laddfel || data.utskick?.fel}</p>}
 
       {forslag.length > 0 && (
         <ul className="divide-y divide-slate-200 border-t border-slate-200">
@@ -209,14 +238,14 @@ export function Kundfragor({ userId, uppdaterad, onAndrad }: { userId: string; /
                 <div className="flex items-start gap-3">
                   <div className="min-w-0 flex-1 space-y-1.5">
                     <Kopen f={f} data={data} />
-                    <p className="text-sm font-medium text-slate-900">{f.fraga}</p>
+                    <p className="text-base font-medium text-slate-900">{f.fraga}</p>
                     {f.forklaring && <p className="text-sm text-slate-600">{f.forklaring}</p>}
                     {f.alternativ.length > 0 ? (
                       <p className="flex flex-wrap gap-1">
-                        {f.alternativ.map((a) => <span key={a.text} title={a.folj ? `Följdfråga: ${a.folj}` : undefined} className="text-xs bg-white border border-slate-200 rounded-md px-2 py-0.5 text-slate-700">{a.text}{a.folj ? ' …' : ''}</span>)}
+                        {f.alternativ.map((a) => <span key={a.text} title={a.folj ? `Följdfråga: ${a.folj}` : undefined} className="text-sm bg-white border border-slate-300 rounded-md px-2 py-0.5 text-slate-800">{a.text}{a.folj ? ' …' : ''}</span>)}
                       </p>
-                    ) : <p className="text-xs text-slate-600">Svarar med {TYP[f.typ].toLowerCase()}</p>}
-                    {f.bakgrund && <p className="text-xs text-slate-400">{f.bakgrund}{f.generell ? ' Svaret sparas på kunden.' : ''}</p>}
+                    ) : <p className="text-sm text-slate-600">Svarar med {TYP[f.typ].toLowerCase()}</p>}
+                    {f.bakgrund && <p className="text-sm text-slate-500">{f.bakgrund}{f.generell ? ' Svaret sparas på kunden.' : ''}</p>}
                   </div>
                   <span className="flex gap-3 shrink-0">
                     <button onClick={() => setAndrar(f.id)} disabled={!!arbetar} className={lank}>Ändra</button>
@@ -241,9 +270,9 @@ export function Kundfragor({ userId, uppdaterad, onAndrad }: { userId: string; /
       {svar.length > 0 && hopfalld('Svar från kunden', svar.length, true, svar.slice(0, 30).map((f) => (
         <li key={f.id} className="py-2">
           <div className="mb-1.5"><Kopen f={f} data={data} /></div>
-          <p className="text-xs text-slate-500">{f.fraga}</p>
-          <p className="text-sm text-slate-900 break-words">{svarText(f.svar)}</p>
-          <p className="text-xs text-slate-400">
+          <p className="text-sm text-slate-600">{f.fraga}</p>
+          <p className="text-base text-slate-900 break-words">{svarText(f.svar)}</p>
+          <p className="text-sm text-slate-500">
             {f.besvarad_at && DAG.format(new Date(f.besvarad_at))} · {f.behandling_fel ? <span className="text-orange-700">{f.behandling_fel}</span>
               : !f.behandlad_at ? 'Bokförs av sig själv' : f.svar?.typ === 'vet_ej' ? 'Kunden vet inte, avgör själv' : f.svar?.typ === 'ej_betald' ? 'Vi frågar igen om en månad' : 'Behandlat'}
           </p>

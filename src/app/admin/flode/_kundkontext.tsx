@@ -54,7 +54,7 @@ export function KundKontext({ personKey }: { personKey: string }) {
     <div className="bg-white border border-slate-200 rounded-xl text-sm">
       <div className="flex items-center gap-2 px-4 py-3 border-b border-slate-200">
         <h3 className="font-medium text-slate-900 mr-auto">Kundkontext</h3>
-        <Link href={`${personkort}#kontext`} className="text-xs text-blue-700 hover:underline">Ändra</Link>
+        <Link href={`${personkort}#kontext`} className="text-sm text-blue-700 hover:underline">Ändra</Link>
       </div>
 
       <div className="px-4 py-3 space-y-1 border-b border-slate-100 text-slate-600">
@@ -64,23 +64,23 @@ export function KundKontext({ personKey }: { personKey: string }) {
       </div>
 
       <section className="px-4 py-3 border-b border-slate-100">
-        <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1">Verksamhet</h4>
+        <h4 className="font-semibold text-slate-900 mb-1">Verksamhet</h4>
         {person.verksamhet
           ? <p className="text-slate-800 whitespace-pre-wrap break-words leading-relaxed">{person.verksamhet}</p>
-          : <p className="text-slate-400">Ingen beskrivning ifylld.</p>}
+          : <p className="text-slate-500">Ingen beskrivning ifylld.</p>}
       </section>
 
       <dl className="px-4 py-3 border-b border-slate-100 space-y-1.5">
         {rader.map(([namn, varde]) => (
           <div key={namn} className="flex gap-3">
             <dt className="text-slate-500 w-36 shrink-0">{namn}</dt>
-            <dd className={varde ? 'text-slate-900' : 'text-slate-400'}>{varde ?? 'Inte valt'}</dd>
+            <dd className={varde ? 'text-slate-900' : 'text-slate-500'}>{varde ?? 'Inte valt'}</dd>
           </div>
         ))}
       </dl>
 
       <section className="px-4 py-3">
-        <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2">Senaste händelser</h4>
+        <h4 className="font-semibold text-slate-900 mb-2">Senaste händelser</h4>
         {events.length ? (
           <ul className="space-y-2">
             {events.slice(0, HISTORIK).map((e, i) => (
@@ -88,14 +88,14 @@ export function KundKontext({ personKey }: { personKey: string }) {
                 <span className={`w-2 h-2 mt-1.5 rounded-full shrink-0 ${EVENT_STYLE[e.type]?.dot ?? 'bg-slate-300'}`} />
                 <div className="min-w-0">
                   <p className={`truncate ${e.bad ? 'text-red-600' : 'text-slate-800'}`}>{e.title}</p>
-                  <p className="text-[11px] text-slate-400">{EVENT_STYLE[e.type]?.label ?? e.type} · {fullDate(e.at)}</p>
+                  <p className="text-[13px] text-slate-500">{EVENT_STYLE[e.type]?.label ?? e.type} · {fullDate(e.at)}</p>
                 </div>
               </li>
             ))}
           </ul>
         ) : <p className="text-slate-400">Inget registrerat.</p>}
         {events.length > HISTORIK && (
-          <Link href={`${personkort}#kontext`} className="block mt-2 text-xs text-blue-700 hover:underline">Hela historiken →</Link>
+          <Link href={`${personkort}#kontext`} className="block mt-2 text-sm text-blue-700 hover:underline">Hela historiken →</Link>
         )}
       </section>
     </div>

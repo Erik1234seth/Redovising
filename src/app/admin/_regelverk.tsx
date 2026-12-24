@@ -9,8 +9,8 @@ import type { KontoData, LeverantorData, Post, RegelData, Slag } from '@/lib/reg
  * från nästa körning (@/lib/regelverk).
  */
 
-/** Skickas till fönstret när regelverket ändrats från knapparna i Flöde, så att det öppna flödet läser om det. */
-export const REGELVERK_ANDRAT = 'admin:regelverk-andrat';
+/** Skickas till fönstret när något ändrats från knapparna i Flöde (regelverket, kundens svar), så att det öppna flödet laddas om. */
+export const LADDA_OM_FLODE = 'admin:ladda-om-flode';
 /** Frågan innan osparad text kastas. */
 export const slangOsparat = () => window.confirm('Du har inte sparat. Stäng ändå?');
 

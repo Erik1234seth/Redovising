@@ -154,10 +154,10 @@ function CodeGate({ onUnlock }: { onUnlock: () => void }) {
 }
 
 /** Sidor med lista till vänster och detaljer till höger behöver hela bredden. */
-const BREDA = ['/admin/kalender', '/admin/flode'];
+const BREDA = ['/admin/kalender'];
 
 /** Sidor som tar hela fönstrets bredd. */
-const HELA_FONSTRET = ['/admin/inkorg', '/admin/medarbetare'];
+const HELA_FONSTRET = ['/admin/inkorg', '/admin/medarbetare', '/admin/flode'];
 
 /** Sidor som är en egen app, som inkorgen och chatten med medarbetaren: hela fönstret under menyn, utan marginaler. */
 const APPAR = ['/admin/inkorg', '/admin/medarbetare'];

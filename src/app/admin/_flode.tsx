@@ -6,8 +6,7 @@ import Link from 'next/link';
 import { angivenOmvand, avdragsprocent, momsI, momsText, redigerbaraRader, utanMomsbelopp, type Momsdel, type Omvand } from '@/lib/kontering/momsdelar';
 import { kr } from './_verifikationer';
 import { BETALKONTON, harUtgaendeMoms } from '@regelverk/konton';
-import { Kundfragor } from './_kundfragor';
-import { REGELVERK_ANDRAT, RegelverkRuta } from './_regelverk';
+import { LADDA_OM_FLODE, RegelverkRuta } from './_regelverk';
 import type { Slag } from '@/lib/regelverk';
 import { FONSTER, fonstretI, type Fonster } from '@/lib/kontering/omgang/svarstid';
 import type { Banktransaktion } from '@/lib/betalningar/bankrader';
@@ -23,11 +22,13 @@ import type { Banktransaktion } from '@/lib/betalningar/bankrader';
  *   Transaktioner — klart: gröna, godkända, ändrade och de som fanns förut,
  *                   och det gamla flödets transaktioner i filer som aldrig
  *                   körts i Flöde (märkta "Gamla flödet")
- *   Granska       — det som behöver kollas, med mejlutkastet till kunden överst
+ *   Granska       — det som behöver kollas
  *   Övrigt        — filer som inte blev transaktioner
  *   Underlag      — alla filer, där enskilda kan köras om
  *
- * Varje transaktion och fil är ett kort som fälls ut när man klickar på det:
+ * Varje transaktion och fil är en rad som fälls ut när man klickar på den.
+ * Ihopfälld visar den bara det man behöver för att hitta rätt (Radhuvud), så att
+ * sidan är lugn att sitta i länge. I det utfällda ligger resten:
  * AI:ns resonemang, verifikationen och åtgärderna (anteckna och kör om,
  * redigera, radera) ligger där. Servern skickar bara det senaste svaret för
  * varje fil (`utanOmkorda`), så korten kan slås ihop över körningarna.
@@ -191,6 +192,10 @@ const SVARSTIDER: { id: Fonster | null; namn: string; rabatt?: string; title: st
     id, namn: f.namn, rabatt: `−${Math.round(f.rabatt * 100)} %`, title: `Svar inom ungefär ${f.namn}, ${Math.round(f.rabatt * 100)} % billigare`,
   })),
 ];
+/** En lista: en vit ruta med rader i, i stället för en ram runt varje. */
+const LISTA = 'bg-white border border-slate-200 rounded-xl overflow-hidden divide-y divide-slate-200';
+const KNAPP = 'border border-slate-300 bg-white hover:border-slate-400 text-slate-800 text-sm font-medium px-3.5 py-2 rounded-lg disabled:opacity-40';
+const RUBRIK = 'text-sm font-semibold text-slate-900 mb-1.5';
 const TID = new Intl.DateTimeFormat('sv-SE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 const MODELL_NAMN: Record<string, string> = { 'gpt-6.2-sol': 'GPT-6.2 Sol', 'gpt-6.1-sol': 'GPT-6.1 Sol', 'gpt-6-astra': 'GPT-6 Astra', 'claude-opus-5-5': 'Claude Opus 5.5' };
 const SORT: Record<string, string> = { underlag: 'Underlag', kontoutdrag: 'Kontoutdrag', verifikationer: 'Redan bokfört', ovrigt: 'Övrigt', komplement: 'Komplement' };
@@ -337,8 +342,8 @@ const omslutning = (v: Pick<Verif, 'rader'>) => Math.round(v.rader.reduce((s, r)
 const KALLA: Record<string, string> = { ai: 'Flöde', sie: 'SIE', manuell: 'Manuell', zettle: 'Zettle', shopify: 'Shopify' };
 const VER_SIDA = 100;
 
-/** Granska: allt, det som väntar på mer information, eller det som byrån själv ska avgöra. */
-type GranskaVy = 'alla' | 'pending' | 'avgora';
+/** Granska: det byrån själv ska avgöra, det som väntar på information, och fakturor som väntar på betalningen. */
+type GranskaVy = 'avgora' | 'pending' | 'betalning';
 
 /** Byråns egna anteckningar, efter transaktionens id. Bara för byrån — AI:n läser dem inte. */
 const Egna = createContext<Record<string, string>>({});
@@ -364,7 +369,13 @@ const Atgarder = createContext<{
   radera: (plats: Plats) => Promise<void>;
 } | null>(null);
 
-export function Flode({ userId, personKey }: { userId: string; /** Personkortets nyckel, för länken till arkivet. */ personKey?: string | null }) {
+export function Flode({ userId, personKey, onLaddad }: {
+  userId: string;
+  /** Personkortets nyckel, för länken till arkivet. */
+  personKey?: string | null;
+  /** När flödet laddats om: då kan AI:n ha skrivit nya frågor till kunden. */
+  onLaddad?: () => void;
+}) {
   const [underlag, setUnderlag] = useState<Underlag[] | null>(null);
   const [attKora, setAttKora] = useState<string[]>([]);
   const [rader, setRader] = useState<Provrad[]>([]);
@@ -377,7 +388,7 @@ export function Flode({ userId, personKey }: { userId: string; /** Personkortets
   /** Det i regelverket som är öppet för ändring. */
   const [regelverk, setRegelverk] = useState<{ slag: Slag; nyckel: string; underlagId?: string } | null>(null);
   const oppnaRegelverk = useCallback((slag: Slag, nyckel: string, underlagId?: string) => setRegelverk({ slag, nyckel, underlagId }), []);
-  const [granskaVy, setGranskaVy] = useState<GranskaVy>('alla');
+  const [granskaVy, setGranskaVy] = useState<GranskaVy | null>(null);
   const [laddfel, setLaddfel] = useState('');
   const [flik, setFlik] = useState<Flik | null>(null);
   const [sok, setSok] = useState('');
@@ -438,13 +449,14 @@ export function Flode({ userId, personKey }: { userId: string; /** Personkortets
     } catch (err) {
       setLaddfel(err instanceof Error ? err.message : String(err));
     }
-  }, [userId]);
+    onLaddad?.();
+  }, [userId, onLaddad]);
 
   useEffect(() => { ladda(); }, [ladda]);
-  // Regler och konton kan ändras med knapparna till höger om flödet
+  // Regler, konton och kundens svar kan ändra flödet från knapparna till höger
   useEffect(() => {
-    window.addEventListener(REGELVERK_ANDRAT, ladda);
-    return () => window.removeEventListener(REGELVERK_ANDRAT, ladda);
+    window.addEventListener(LADDA_OM_FLODE, ladda);
+    return () => window.removeEventListener(LADDA_OM_FLODE, ladda);
   }, [ladda]);
 
   // Så länge något väntar frågar sidan efter svaret
@@ -626,34 +638,34 @@ export function Flode({ userId, personKey }: { userId: string; /** Personkortets
   const [hanterade, setHanterade] = useState<Record<string, string | null>>({});
   const [hanterar, setHanterar] = useState('');
 
-  // Till arkivet: två klick när filen redan gett transaktioner, eftersom de tas bort
-  const [arkiverar, setArkiverar] = useState('');
-  const [bekraftaArkiv, setBekraftaArkiv] = useState('');
-  const tillArkivet = useCallback(async (id: string) => {
-    setArkiverar(id);
+  // Till arkivet och Radera frågar en gång till, eftersom det som bokförts från filerna försvinner
+  const [arkiverar, setArkiverar] = useState(false);
+  const [raderar, setRaderar] = useState(false);
+  const [bekrafta, setBekrafta] = useState<'' | 'arkiv' | 'radera'>('');
+  useEffect(() => { setBekrafta(''); }, [valda]);
+  const flyttaTillArkivet = useCallback(async (ids: string[]) => {
+    setArkiverar(true);
     setStartfel('');
     try {
-      const res = await fetch('/api/admin/underlag', {
-        method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id, sortering: 'ovrigt' }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || 'Filen kunde inte flyttas till arkivet');
-      setValda((l) => l.filter((x) => x !== id));
-      setBekraftaArkiv('');
-      await ladda();
+      for (const id of ids) {
+        const res = await fetch('/api/admin/underlag', {
+          method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id, sortering: 'ovrigt' }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || 'Filen kunde inte flyttas till arkivet');
+        setValda((l) => l.filter((x) => x !== id));
+      }
     } catch (err) {
       setStartfel(err instanceof Error ? err.message : String(err));
       throw err;
     } finally {
-      setArkiverar('');
+      await ladda();
+      setArkiverar(false);
     }
   }, [ladda]);
+  const tillArkivet = useCallback((id: string) => flyttaTillArkivet([id]), [flyttaTillArkivet]);
 
-  // Radera: två klick, eftersom filen och det som bokförts från den försvinner för gott.
-  // `rad` är filen vars rad frågar; utan den frågar knappen för de markerade.
-  const [raderar, setRaderar] = useState(false);
-  const [bekraftaRadera, setBekraftaRadera] = useState<{ ids: string[]; rad?: string } | null>(null);
   async function raderaFiler(ids: string[]) {
     setRaderar(true);
     setStartfel('');
@@ -664,8 +676,7 @@ export function Flode({ userId, personKey }: { userId: string; /** Personkortets
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || 'Filerna kunde inte raderas');
-      setValda((l) => l.filter((x) => !ids.includes(x)));
-      setBekraftaRadera(null);
+      setValda([]);
       await ladda();
     } catch (err) {
       setStartfel(err instanceof Error ? err.message : String(err));
@@ -696,19 +707,19 @@ export function Flode({ userId, personKey }: { userId: string; /** Personkortets
     }
   }
 
-  async function markeraHanterad(id: string) {
-    setHanterar(id);
+  async function markeraHanterade(ids: string[]) {
+    setHanterar('alla');
     setStartfel('');
     try {
       const res = await fetch('/api/admin/kontering-prov', {
         method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ userId, hanterad: { underlagIds: [id] } }),
+        body: JSON.stringify({ userId, hanterad: { underlagIds: ids } }),
       });
       const data = await res.json();
       if (data.error) throw new Error(data.error);
       const fore = (data.fore ?? []) as { id: string; flode_at: string | null }[];
       setHanterade((h) => ({ ...h, ...Object.fromEntries(fore.map((f) => [f.id, f.flode_at])) }));
-      setValda((l) => l.filter((x) => x !== id));
+      setValda((l) => l.filter((x) => !ids.includes(x)));
       await ladda();
     } catch (err) {
       setStartfel(err instanceof Error ? err.message : String(err));
@@ -830,14 +841,6 @@ export function Flode({ userId, personKey }: { userId: string; /** Personkortets
     return [g.beskrivning, g.motpart, f[0]?.namn, String(g.belopp), ...gamlaKonton(g)].some((x) => x?.toLowerCase().includes(q));
   };
   const arPending = (r: Rad) => r.some((p) => !arKlar(p.t) && !!p.t.transaktionId && !!pending[p.t.transaktionId]);
-  const pendingRader = granskaRader.filter(arPending);
-  const visadeGranska = granskaRader.filter((r) => granskaVy === 'alla' || (granskaVy === 'pending') === arPending(r));
-  const VYER: { id: GranskaVy; namn: string; antal: number }[] = [
-    { id: 'alla', namn: 'Alla', antal: antal(granskaRader) },
-    { id: 'pending', namn: 'Väntar på information', antal: antal(pendingRader) },
-    { id: 'avgora', namn: 'Att avgöra', antal: antal(granskaRader) - antal(pendingRader) },
-  ];
-
   const filer = (underlag ?? []).filter((u) => u.sortering !== 'ovrigt' && (!filsok || [u.file_name, u.namn].some((x) => x?.toLowerCase().includes(filsok.toLowerCase()))));
   const nyaSet = new Set(attKora);
   const antalIArkivet = (underlag ?? []).filter((u) => u.sortering === 'ovrigt').length;
@@ -865,13 +868,30 @@ export function Flode({ userId, personKey }: { userId: string; /** Personkortets
     return q.split(/\s+/).every((w) => hay.includes(w));
   };
 
-  const FLIKAR: { id: Flik; namn: string; antal: number; farg: string; av?: string }[] = [
-    { id: 'verifikationer', namn: 'Preliminära verifikationer', antal: (verifs?.length ?? 0) + utanVer.length + gamlaUtanVer.length, farg: 'bg-emerald-100 text-emerald-800' },
-    { id: 'granska', namn: 'Granska', antal: antal(granskaRader) + vantarInfo.length + granskaFiler.length, farg: 'bg-amber-100 text-amber-800' },
-    { id: 'ovrigt', namn: 'Utan verifikationer', antal: utanTransaktioner.length, farg: 'bg-slate-100 text-slate-600' },
-    { id: 'underlag', namn: 'Underlag', antal: attKora.length, farg: 'bg-blue-100 text-blue-800' },
+  // Granska i tre delar, så att det som byrån kan göra något åt inte blandas med det som väntar på andra
+  const granskaDelar: Record<GranskaVy, Rad[]> = {
+    avgora: granskaRader.filter((r) => !arPending(r) && passar(r)),
+    pending: granskaRader.filter((r) => arPending(r) && passar(r)),
+    betalning: vantarRader.filter(passar),
+  };
+  const filerAttGranska = granskaFiler.filter((f) => !q || f.namn.toLowerCase().includes(q));
+  const utanFraga = granskaDelar.pending.flat().filter((p) => { const i = pending[p.t.transaktionId ?? '']; return !!i && !i.svar && !i.fragaSkickad && !i.utkast; }).length;
+  const VYER: { id: GranskaVy; namn: string; antal: number; om?: string; tom: string }[] = [
+    { id: 'avgora', namn: 'Att avgöra', antal: antal(granskaDelar.avgora) + filerAttGranska.length, tom: 'Inget att avgöra.' },
+    { id: 'pending', namn: 'Väntar på information', antal: antal(granskaDelar.pending), tom: 'Inget väntar på information.',
+      om: `Här saknas en uppgift. Vet du den kan du öppna raden och godkänna eller redigera själv. ${utanFraga ? `${utanFraga} av ${antal(granskaDelar.pending)} har ingen fråga till kunden än. ` : ''}Frågorna ligger under knappen Frågor.` },
+    { id: 'betalning', namn: 'Väntar på betalning', antal: antal(granskaDelar.betalning), tom: 'Inga fakturor väntar på betalning.',
+      om: 'Du behöver inte göra något. Fakturorna bokförs när betalningen syns i banken eller kunden svarar. De som är obetalda vid årsskiftet tas upp på 1500 eller 2440 den 31 december.' },
+  ];
+  const nuVy = VYER.find((v) => v.id === granskaVy) ?? VYER.find((v) => v.antal > 0) ?? VYER[0];
+
+  const FLIKAR: { id: Flik; namn: string; antal: number; av?: string }[] = [
+    { id: 'verifikationer', namn: 'Preliminära verifikationer', antal: (verifs?.length ?? 0) + utanVer.length + gamlaUtanVer.length },
+    { id: 'granska', namn: 'Granska', antal: antal(granskaRader) + vantarInfo.length + granskaFiler.length },
+    { id: 'ovrigt', namn: 'Utan verifikationer', antal: utanTransaktioner.length },
+    { id: 'underlag', namn: 'Underlag', antal: attKora.length },
     // Grå tills banken hämtats, och när kunden inte kopplat någon bank
-    { id: 'bank', namn: 'Bank', antal: 0, farg: '', av: !bank ? 'Hämtar banken…' : !bank.kopplad ? (bank.fel ? `Kunde inte läsa banken: ${bank.fel}` : 'Kunden har inte kopplat sin bank') : undefined },
+    { id: 'bank', namn: 'Bank', antal: 0, av: !bank ? 'Hämtar banken…' : !bank.kopplad ? (bank.fel ? `Kunde inte läsa banken: ${bank.fel}` : 'Kunden har inte kopplat sin bank') : undefined },
   ];
 
   const filterRad = (
@@ -905,9 +925,9 @@ export function Flode({ userId, personKey }: { userId: string; /** Personkortets
         <div className="flex gap-5 sm:gap-6 mb-4 -mx-4 px-4 sm:mx-0 sm:px-0 overflow-x-auto [scrollbar-width:none] shadow-[inset_0_-1px_0_#e2e8f0]">
           {FLIKAR.map((f) => (
             <button key={f.id} onClick={() => setFlik(f.id)} disabled={!!f.av} title={f.av}
-              className={`shrink-0 whitespace-nowrap py-2.5 text-sm border-b-2 transition flex items-center gap-1.5 ${f.av ? 'border-transparent text-slate-300 cursor-not-allowed' : vald === f.id ? 'border-slate-900 text-slate-900 font-medium' : 'border-transparent text-slate-500 hover:text-slate-800'}`}>
+              className={`shrink-0 whitespace-nowrap py-2.5 text-[15px] border-b-2 transition flex items-baseline gap-1.5 ${f.av ? 'border-transparent text-slate-300 cursor-not-allowed' : vald === f.id ? 'border-slate-900 text-slate-900 font-medium' : 'border-transparent text-slate-600 hover:text-slate-900'}`}>
               {f.namn}
-              {f.antal > 0 && <span className={`text-xs rounded-full px-2 py-px tabular-nums ${f.farg}`}>{f.id === 'underlag' ? `${f.antal} nya` : f.antal}</span>}
+              {f.antal > 0 && <span className="text-[13px] font-normal text-slate-500 tabular-nums">{f.id === 'underlag' ? `${f.antal} nya` : f.antal}</span>}
             </button>
           ))}
         </div>
@@ -937,7 +957,7 @@ export function Flode({ userId, personKey }: { userId: string; /** Personkortets
             </div>
             {nyVer && (
               <div className="bg-white border border-blue-300 rounded-xl px-4 py-4 mb-3 shadow-sm">
-                <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-2">Ny verifikation</h4>
+                <h4 className={RUBRIK}>Ny verifikation</h4>
                 <AndraVer userId={userId} onStang={() => setNyVer(false)} onSparad={async () => { setNyVer(false); await ladda(); }}
                   v={{ id: '', kalla: 'manuell', underlagId: null, transaktionId: null, betalning: false, serie: 'M', nummer: '', datum: new Date().toISOString().slice(0, 10), text: '', summa: 0, balanserad: true, filnamn: null,
                     rader: [{ konto: '', kontonamn: '', belopp: 0, text: '' }, { konto: '', kontonamn: '', belopp: 0, text: '' }] }} />
@@ -946,11 +966,11 @@ export function Flode({ userId, personKey }: { userId: string; /** Personkortets
             {/* Det som inte är bokfört står överst. Innan verifikationerna hämtats går det inte att veta vad det är. */}
             {verifs !== null && (utanVer.length > 0 || gamlaUtanVer.length > 0) && (
               <div className="mb-6">
-                <h3 className="text-sm font-medium text-slate-700 mb-2">Inte bokförda än <span className="text-xs font-normal text-slate-400">— klara i Flöde men utan verifikation</span></h3>
+                <h3 className={RUBRIK}>Inte bokförda än <span className="font-normal text-slate-500">(klara i Flöde men utan verifikation)</span></h3>
                 <Lista rader={utanVer.filter(passar)} gamla={gamlaUtanVer.filter(passarGammal)} tom="Inget matchar sökningen." />
               </div>
             )}
-            {verifs !== null && utanVer.length + gamlaUtanVer.length > 0 && <h3 className="text-sm font-medium text-slate-700 mb-2">Bokförda</h3>}
+            {verifs !== null && utanVer.length + gamlaUtanVer.length > 0 && <h3 className={RUBRIK}>Bokförda</h3>}
             {verifs === null
               ? <p className="text-slate-500 text-sm">Hämtar verifikationerna…</p>
               : <VerLista verifs={verifs.filter(passarVer)} postPerTx={postPerTx} onAndrad={ladda}
@@ -960,51 +980,39 @@ export function Flode({ userId, personKey }: { userId: string; /** Personkortets
 
         {vald === 'granska' && (
           <>
-            <Kundfragor userId={userId} uppdaterad={rader} onAndrad={ladda} />
-            {granskaFiler.length > 0 && (
-              <div className="mb-4">
-                <h3 className="text-sm font-semibold text-slate-800 mb-2">
-                  Filer att titta på <span className="font-normal text-slate-500">{granskaFiler.length}</span>
-                </h3>
-                <div className="space-y-2">{granskaFiler.map((f) => <FilKort key={f.id} fil={f} />)}</div>
-              </div>
-            )}
             {granskaRader.length + vantarRader.length > 0 && filterRad}
-            {vantarRader.length > 0 && (
-              <div className="mb-6">
-                <h3 className="text-sm font-semibold text-slate-800 mb-1">Väntar på betalning <span className="font-normal text-slate-500">{vantarInfo.length}</span> <span className="text-xs font-normal text-slate-400">— kontantmetoden: fakturan bokförs den dag den betalas</span></h3>
-                <p className="text-xs text-slate-500 mb-2">
-                  Bokförs när betalningen syns i banken eller kunden svarar. Frågan till kunden ligger överst
-                  {vantarInfo.some((v) => v.fragad) ? ` — ${vantarInfo.filter((v) => v.fragad).length} av ${vantarInfo.length} har kunden fått frågan om` : ''}.
-                  {' '}Är fakturan obetald vid årsskiftet tas den upp på 1500/2440 den 31 december.
-                </p>
-                <Lista rader={vantarRader.filter(passar)} tom="Inget matchar sökningen." />
-              </div>
-            )}
-            {vantarRader.length > 0 && granskaRader.length > 0 && <h3 className="text-sm font-semibold text-slate-800 mb-2">Att granska <span className="font-normal text-slate-500">{antal(granskaRader)}</span></h3>}
-            {pendingRader.length > 0 && (
-              <div className="flex flex-wrap gap-1.5 mb-3">
-                {VYER.map((v) => (
-                  <button key={v.id} onClick={() => setGranskaVy(v.id)}
-                    className={`text-xs rounded-full px-3 py-1 border transition ${granskaVy === v.id ? 'bg-slate-900 border-slate-900 text-white' : 'bg-white border-slate-300 text-slate-700 hover:border-slate-400'}`}>
-                    {v.namn} <span className="tabular-nums opacity-70">{v.antal}</span>
+            {VYER.some((v) => v.id !== nuVy.id && v.antal > 0) && (
+              <div role="group" aria-label="Visa" className="inline-flex rounded-lg bg-slate-200/70 p-1 mb-3">
+                {VYER.filter((v) => v.antal > 0 || v.id === nuVy.id).map((v) => (
+                  <button key={v.id} type="button" onClick={() => setGranskaVy(v.id)} aria-pressed={nuVy.id === v.id}
+                    className={`text-sm rounded-md px-3.5 py-1.5 transition ${nuVy.id === v.id ? 'bg-white text-slate-900 font-medium shadow-sm' : 'text-slate-600 hover:text-slate-900'}`}>
+                    {v.namn} <span className="ml-0.5 font-normal text-slate-500 tabular-nums">{v.antal}</span>
                   </button>
                 ))}
               </div>
             )}
-            {(granskaRader.length > 0 || !vantarRader.length) && (
-              <Lista rader={visadeGranska.filter(passar)} granska
-                tom={!granskaRader.length ? 'Inget att granska.' : visadeGranska.length ? 'Inget matchar sökningen.' : granskaVy === 'pending' ? 'Inget väntar på information.' : 'Inget att avgöra.'} />
+            {nuVy.om && nuVy.antal > 0 && <p className="text-sm text-slate-600 mb-3 max-w-[75ch]">{nuVy.om}</p>}
+            {nuVy.id === 'avgora' && filerAttGranska.length > 0 && (
+              <div className="mb-5">
+                <h3 className={RUBRIK}>Filer att titta på</h3>
+                <div className={LISTA}>{filerAttGranska.map((f) => <FilKort key={f.id} fil={f} />)}</div>
+              </div>
+            )}
+            {(granskaDelar[nuVy.id].length > 0 || !nuVy.antal) && (
+              <>
+                {nuVy.id === 'avgora' && filerAttGranska.length > 0 && <h3 className={RUBRIK}>Transaktioner</h3>}
+                <Lista key={nuVy.id} rader={granskaDelar[nuVy.id]} granska={nuVy.id !== 'betalning'} tom={q || period.fran ? 'Inget matchar sökningen.' : nuVy.tom} />
+              </>
             )}
             {(kontroller.length > 0 || anteckningar.length > 0) && (
-              <details className="mt-4 text-sm bg-slate-50 border border-slate-200 rounded-xl group">
-                <summary className="px-4 py-2.5 font-medium text-slate-700 cursor-pointer select-none list-none flex items-center gap-2">
-                  <span className="text-slate-400 transition group-open:rotate-90">▸</span>
-                  Modellens anteckningar
-                  <span className="text-xs font-normal text-slate-400">{kontroller.length + anteckningar.length}</span>
+              <details className="mt-6 text-sm group">
+                <summary className="py-1 text-slate-600 hover:text-slate-900 cursor-pointer select-none list-none flex items-center gap-2">
+                  <span className="text-slate-500 transition group-open:rotate-90">▸</span>
+                  AI:ns anteckningar om underlagen
+                  <span className="text-slate-500 tabular-nums">{kontroller.length + anteckningar.length}</span>
                 </summary>
-                <ul className="px-4 pb-3 pl-9 space-y-1 list-disc">
-                  {kontroller.map((k, i) => <li key={`k${i}`} className="text-amber-700">{k}</li>)}
+                <ul className="pt-1 pl-9 space-y-1.5 list-disc max-w-[90ch]">
+                  {kontroller.map((k, i) => <li key={`k${i}`} className="text-amber-800">{k}</li>)}
                   {anteckningar.map((a, i) => <li key={`a${i}`} className="text-slate-700">{a}</li>)}
                 </ul>
               </details>
@@ -1013,10 +1021,9 @@ export function Flode({ userId, personKey }: { userId: string; /** Personkortets
         )}
 
         {vald === 'ovrigt' && (
-          <div className="space-y-2">
-            {utanTransaktioner.map((f) => <FilKort key={f.id} fil={f} />)}
-            {!utanTransaktioner.length && <Tomt text="Alla underlag gav verifikationer." />}
-          </div>
+          utanTransaktioner.length
+            ? <div className={LISTA}>{utanTransaktioner.map((f) => <FilKort key={f.id} fil={f} />)}</div>
+            : <Tomt text="Alla underlag gav verifikationer." />
         )}
 
         {vald === 'underlag' && (
@@ -1024,130 +1031,112 @@ export function Flode({ userId, personKey }: { userId: string; /** Personkortets
             onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDragOver(true); } }}
             onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDragOver(false); }}
             onDrop={(e) => { if (!e.dataTransfer.files.length) return; e.preventDefault(); setDragOver(false); laddaUpp([...e.dataTransfer.files]); }}>
-            <div className="flex flex-wrap items-center gap-2 px-4 py-3 border-b border-slate-200">
+            <div className="flex items-center gap-2 px-4 py-3 border-b border-slate-200">
               <input value={filsok} onChange={(e) => setFilsok(e.target.value)} placeholder="Sök filnamn"
-                className="flex-1 min-w-48 border border-slate-300 rounded-lg px-3 py-1.5 text-sm text-slate-900 bg-white" />
-              <div role="radiogroup" aria-label="Svarstid" className="flex rounded-lg bg-slate-100 p-0.5">
-                {SVARSTIDER.map((s) => (
-                  <button key={s.namn} type="button" role="radio" aria-checked={svarstid === s.id} title={s.title} disabled={startar} onClick={() => setSvarstid(s.id)}
-                    className={`text-sm px-2.5 py-1 rounded-md whitespace-nowrap transition ${svarstid === s.id ? 'bg-white text-slate-900 font-medium shadow-sm' : 'text-slate-600 hover:text-slate-900'}`}>
-                    {s.namn}{s.rabatt && <span className="ml-1 text-xs font-normal text-emerald-700">{s.rabatt}</span>}
-                  </button>
-                ))}
-              </div>
-              <button onClick={korValda} disabled={!valda.length || startar}
-                className="border border-blue-600 text-blue-700 text-sm font-medium px-3 py-1.5 rounded-lg disabled:opacity-40">
-                {startar ? 'Skickar…' : valda.length ? `Kör om ${valda.length} valda` : 'Kör om valda'}
-              </button>
-              {bekraftaRadera && !bekraftaRadera.rad ? (
-                <span className="flex items-center gap-2 text-sm">
-                  <button type="button" disabled={raderar} onClick={() => raderaFiler(bekraftaRadera.ids)}
-                    className="bg-red-600 hover:bg-red-700 text-white font-medium px-3 py-1.5 rounded-lg disabled:opacity-40">
-                    {raderar ? 'Raderar…' : `Ja, radera ${bekraftaRadera.ids.length} ${bekraftaRadera.ids.length === 1 ? 'fil' : 'filer'}`}
-                  </button>
-                  <button type="button" onClick={() => setBekraftaRadera(null)} className="text-slate-500 hover:underline">Avbryt</button>
-                </span>
-              ) : (
-                <button type="button" disabled={!valda.length || raderar} title="Raderar filerna och det som bokförts från dem"
-                  onClick={() => setBekraftaRadera({ ids: [...valda] })}
-                  className="border border-red-300 text-red-700 text-sm font-medium px-3 py-1.5 rounded-lg disabled:opacity-40">
-                  {valda.length ? `Radera ${valda.length} valda` : 'Radera valda'}
-                </button>
-              )}
+                className="flex-1 min-w-48 border border-slate-300 rounded-lg px-3 py-2 text-sm text-slate-900 bg-white" />
               <input ref={filInput} type="file" multiple className="hidden" onChange={(e) => laddaUpp([...(e.target.files ?? [])])} />
-              <button type="button" disabled={!!laddarUpp} onClick={() => filInput.current?.click()} title="Eller dra och släpp filer här"
-                className="bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium px-3 py-1.5 rounded-lg disabled:opacity-40">
+              <button type="button" disabled={!!laddarUpp} onClick={() => filInput.current?.click()} title="Eller dra och släpp filer här" className={KNAPP}>
                 {laddarUpp ? `Laddar upp${laddarUpp}` : '+ Ladda upp'}
               </button>
-              {startfel && <span className="text-sm text-red-600 basis-full whitespace-pre-line">{startfel}</span>}
-              {antalIArkivet > 0 && personKey && (
-                <Link href={`/admin/person/${encodeURIComponent(personKey)}#filer`} className="text-xs text-blue-700 hover:underline basis-full">
-                  {antalIArkivet} {antalIArkivet === 1 ? 'fil' : 'filer'} som inte hör till bokföringen ligger i personkortets arkiv →
-                </Link>
-              )}
             </div>
+            {startfel && <p className="px-4 py-2.5 text-sm text-red-700 whitespace-pre-line border-b border-slate-200">{startfel}</p>}
             {filer.length > 0 && (() => {
               // Markerar alla som syns, alltså de som matchar sökningen
               const allaValda = filer.every((u) => valda.includes(u.id));
               const ids = new Set(filer.map((u) => u.id));
+              const nya = filer.filter((u) => nyttFranKunden(u) || nyaSet.has(u.id)).map((u) => u.id);
+              const markerade = (underlag ?? []).filter((u) => valda.includes(u.id));
+              const tx = markerade.reduce((n, u) => n + u.transaktioner, 0);
+              const klarbara = markerade.filter((u) => nyttFranKunden(u) || nyaSet.has(u.id)).map((u) => u.id);
+              // Appens filer skapas om av synken — de tas bort i appen
+              const raderbara = markerade.filter((u) => u.sortering_orsak !== 'Skapat av kunden i appen').map((u) => u.id);
+              const upptagen = startar || arkiverar || raderar || !!hanterar;
+              const filord = (n: number) => `${n} ${n === 1 ? 'fil' : 'filer'}`;
+              const medTx = tx ? ` och ${tx} ${tx === 1 ? 'transaktion' : 'transaktioner'}` : '';
               return (
-                <label className="flex items-center gap-3 px-4 py-2 text-sm font-medium text-slate-700 bg-slate-50 border-b border-slate-200 cursor-pointer select-none">
-                  <input type="checkbox" checked={allaValda} className="accent-blue-600"
-                    onChange={() => setValda((l) => (allaValda ? l.filter((id) => !ids.has(id)) : [...new Set([...l, ...ids])]))} />
-                  {allaValda ? 'Avmarkera alla' : 'Markera alla'}
-                  <span className="text-xs font-normal text-slate-400">{filer.length} {filsok ? 'som matchar sökningen' : 'underlag'}</span>
-                </label>
+                <div className={`flex flex-wrap items-center gap-x-3 gap-y-2 min-h-[57px] px-4 py-2.5 text-sm border-b border-slate-200 ${valda.length ? 'bg-sky-50' : 'bg-slate-50'}`}>
+                  <label className="flex items-center gap-3 font-medium text-slate-800 cursor-pointer select-none">
+                    <input type="checkbox" checked={allaValda} className="w-4 h-4 accent-blue-600"
+                      onChange={() => setValda((l) => (allaValda ? l.filter((id) => !ids.has(id)) : [...new Set([...l, ...ids])]))} />
+                    {valda.length ? `${valda.length} markerade` : 'Markera alla'}
+                  </label>
+                  {!valda.length ? (
+                    <>
+                      {nya.length > 0 && nya.length < filer.length && (
+                        <button type="button" onClick={() => setValda(nya)} className="text-blue-700 hover:underline">Markera {nya.length === 1 ? 'den nya' : `de ${nya.length} nya`}</button>
+                      )}
+                      <span className="ml-auto text-slate-500">Markera filer för att köra om, flytta eller radera dem</span>
+                    </>
+                  ) : bekrafta ? (
+                    <span className="ml-auto flex items-center gap-3">
+                      <span className="text-slate-800">
+                        {bekrafta === 'arkiv' ? `Flytta ${filord(valda.length)} till arkivet?${tx ? ` ${tx} ${tx === 1 ? 'transaktion' : 'transaktioner'} tas bort.` : ''}`
+                          : raderbara.length < valda.length ? `Radera ${filord(raderbara.length)}? De som kunden skapat i appen tas bort där och ligger kvar.` : `Radera ${filord(valda.length)}${medTx} för gott?`}
+                      </span>
+                      <button type="button" disabled={upptagen} onClick={() => (bekrafta === 'arkiv' ? flyttaTillArkivet(valda).catch(() => {}) : raderaFiler(raderbara))}
+                        className="bg-red-600 hover:bg-red-700 text-white text-sm font-medium px-3.5 py-2 rounded-lg disabled:opacity-40">
+                        {arkiverar ? 'Flyttar…' : raderar ? 'Raderar…' : bekrafta === 'arkiv' ? 'Ja, flytta' : 'Ja, radera'}
+                      </button>
+                      <button type="button" onClick={() => setBekrafta('')} className="text-slate-600 hover:underline">Avbryt</button>
+                    </span>
+                  ) : (
+                    <span className="ml-auto flex flex-wrap items-center gap-2">
+                      <button type="button" disabled={upptagen || !raderbara.length} onClick={() => setBekrafta('radera')} title={raderbara.length ? 'Raderar filerna och det som bokförts från dem' : 'Kunden har skapat dem i appen. De tas bort där.'}
+                        className="text-slate-700 hover:text-red-700 px-2 py-2 disabled:opacity-40">Radera</button>
+                      <button type="button" disabled={upptagen} onClick={() => (tx ? setBekrafta('arkiv') : flyttaTillArkivet(valda).catch(() => {}))}
+                        title="Hör inte till bokföringen. Flyttas till personkortets arkiv, och det som lästs ut tas bort." className="text-slate-700 hover:text-slate-950 px-2 py-2 disabled:opacity-40">{arkiverar ? 'Flyttar…' : 'Till arkivet'}</button>
+                      {klarbara.length > 0 && (
+                        <button type="button" disabled={upptagen} onClick={() => markeraHanterade(klarbara)} title="Räknas som körda utan att köras"
+                          className="text-slate-700 hover:text-slate-950 px-2 py-2 disabled:opacity-40">{hanterar ? 'Sparar…' : 'Räkna som klara'}</button>
+                      )}
+                      <span role="radiogroup" aria-label="Svarstid" className="flex rounded-lg bg-slate-200/70 p-1 ml-2">
+                        {SVARSTIDER.map((v) => (
+                          <button key={v.namn} type="button" role="radio" aria-checked={svarstid === v.id} title={v.title} disabled={upptagen} onClick={() => setSvarstid(v.id)}
+                            className={`text-sm px-2.5 py-1 rounded-md whitespace-nowrap transition ${svarstid === v.id ? 'bg-white text-slate-900 font-medium shadow-sm' : 'text-slate-600 hover:text-slate-900'}`}>
+                            {v.namn}{v.rabatt && <span className="ml-1 font-normal text-slate-500">{v.rabatt}</span>}
+                          </button>
+                        ))}
+                      </span>
+                      <button type="button" onClick={korValda} disabled={upptagen} className="bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium px-3.5 py-2 rounded-lg disabled:opacity-40">
+                        {startar ? 'Skickar…' : `Kör om ${valda.length}`}
+                      </button>
+                    </span>
+                  )}
+                </div>
               );
             })()}
             <ul className="divide-y divide-slate-100">
               {filer.map((u) => (
                 <li key={u.id}>
-                  <label className={`flex items-center gap-3 px-4 py-2.5 text-sm cursor-pointer ${valda.includes(u.id) ? 'bg-blue-50' : 'hover:bg-slate-50'}`}>
-                    <input type="checkbox" checked={valda.includes(u.id)} className="accent-blue-600"
+                  <label className={`grid grid-cols-[auto_minmax(0,1fr)_10rem_8rem_7rem] items-center gap-x-4 px-4 py-3 text-sm cursor-pointer ${valda.includes(u.id) ? 'bg-sky-50' : 'hover:bg-slate-50'}`}>
+                    <input type="checkbox" checked={valda.includes(u.id)} className="w-4 h-4 accent-blue-600"
                       onChange={(e) => setValda((l) => (e.target.checked ? [...l, u.id] : l.filter((id) => id !== u.id)))} />
-                    <a href={filLank(u.id)} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} title={u.namn ? `Kundens filnamn: ${u.file_name}` : undefined} className={`text-blue-700 hover:underline truncate ${senastesUnderlag.has(u.id) ? 'font-bold' : ''}`}>{visningsnamn(u)}</a>
-                    {u.del_av && <span className="text-slate-400 text-xs">sida</span>}
-                    <span className="ml-auto flex items-center gap-3 shrink-0">
-                      {u.transaktioner > 0 && <span className="text-xs text-slate-400 tabular-nums">{u.transaktioner} tx</span>}
-                      {/* Appens filer skapas om av synken — de tas bort i appen */}
-                      {u.sortering_orsak !== 'Skapat av kunden i appen' && (bekraftaRadera?.rad === u.id ? (
-                        <span className="flex items-center gap-2 text-xs">
-                          <button type="button" disabled={raderar} onClick={(e) => { e.preventDefault(); e.stopPropagation(); raderaFiler([u.id]); }}
-                            className="font-medium text-red-700 hover:underline disabled:opacity-40">
-                            {raderar ? 'Raderar…' : u.transaktioner > 0 ? `Ja, radera med ${u.transaktioner} tx` : 'Ja, radera'}
-                          </button>
-                          <button type="button" onClick={(e) => { e.preventDefault(); e.stopPropagation(); setBekraftaRadera(null); }}
-                            className="text-slate-500 hover:underline">Avbryt</button>
-                        </span>
-                      ) : (
-                        <button type="button" disabled={raderar} title="Raderar filen och det som bokförts från den"
-                          onClick={(e) => { e.preventDefault(); e.stopPropagation(); setBekraftaRadera({ ids: [u.id], rad: u.id }); }}
-                          className="text-xs text-slate-500 hover:text-red-700 hover:underline disabled:opacity-40">Radera</button>
-                      ))}
-                      {bekraftaArkiv === u.id ? (
-                        <span className="flex items-center gap-2 text-xs">
-                          <button type="button" disabled={!!arkiverar} onClick={(e) => { e.preventDefault(); e.stopPropagation(); tillArkivet(u.id).catch(() => {}); }}
-                            className="font-medium text-red-700 hover:underline disabled:opacity-40">
-                            {arkiverar === u.id ? 'Flyttar…' : `Ja, ta bort ${u.transaktioner} tx`}
-                          </button>
-                          <button type="button" onClick={(e) => { e.preventDefault(); e.stopPropagation(); setBekraftaArkiv(''); }}
-                            className="text-slate-500 hover:underline">Avbryt</button>
-                        </span>
-                      ) : (
-                        <button type="button" disabled={!!arkiverar}
-                          title="Inget underlag för bokföringen — flytta till personkortets arkiv. Det som lästs ut ur filen tas bort."
-                          onClick={(e) => { e.preventDefault(); e.stopPropagation(); if (u.transaktioner > 0) setBekraftaArkiv(u.id); else tillArkivet(u.id).catch(() => {}); }}
-                          className="text-xs text-slate-500 hover:text-slate-800 hover:underline disabled:opacity-40">
-                          {arkiverar === u.id ? 'Flyttar…' : 'Till arkivet'}
-                        </button>
-                      )}
-                      {u.id in hanterade && (
-                        <span className="text-xs text-slate-500">
-                          Räknas som körd ·{' '}
-                          <button type="button" disabled={hanterar === u.id} onClick={(e) => { e.preventDefault(); e.stopPropagation(); angraHanterad(u.id); }}
-                            className="text-blue-700 hover:underline disabled:opacity-40">Ångra</button>
-                        </span>
-                      )}
-                      {(nyttFranKunden(u) || nyaSet.has(u.id)) && (
-                        <button type="button" disabled={hanterar === u.id} title="Räkna som körd utan att köra den"
-                          onClick={(e) => { e.preventDefault(); e.stopPropagation(); markeraHanterad(u.id); }}
-                          className="text-xs font-medium text-slate-600 border border-slate-300 hover:border-emerald-500 hover:text-emerald-700 rounded-full px-2 py-px disabled:opacity-40">
-                          {hanterar === u.id ? '…' : '✓ Klar'}
-                        </button>
-                      )}
-                      {vantarSvar.has(u.id)
-                        ? <span className="text-xs font-medium text-blue-800 bg-blue-100 rounded-full px-2 py-px">Väntar på svar</span>
-                        : nyttFranKunden(u)
-                        ? <span className="text-xs font-medium text-amber-800 bg-amber-100 rounded-full px-2 py-px">Nytt från kunden</span>
-                        : nyaSet.has(u.id)
-                          ? <span className="text-xs font-medium text-blue-800 bg-blue-100 rounded-full px-2 py-px">Ny</span>
-                          : <span className="text-xs text-slate-400">{TID.format(new Date(u.created_at))}</span>}
+                    <span className="flex items-baseline gap-2 min-w-0">
+                      <a href={filLank(u.id)} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} title={u.namn ? `Kundens filnamn: ${u.file_name}` : 'Öppna filen'}
+                        className={`truncate text-[15px] text-slate-900 hover:text-blue-700 hover:underline ${senastesUnderlag.has(u.id) ? 'font-semibold' : ''}`}>{visningsnamn(u)}</a>
+                      {u.del_av && <span className="text-slate-500 shrink-0">sida</span>}
                     </span>
+                    <span>
+                      {u.id in hanterade ? (
+                        <span className="text-slate-600">Klar{' '}
+                          <button type="button" disabled={!!hanterar} onClick={(e) => { e.preventDefault(); e.stopPropagation(); angraHanterad(u.id); }} className="text-blue-700 hover:underline disabled:opacity-40">Ångra</button>
+                        </span>
+                      ) : vantarSvar.has(u.id) ? <span className="text-slate-600">Väntar på svar</span>
+                        : nyttFranKunden(u) ? <span className="font-medium text-blue-700">Nytt från kunden</span>
+                        : nyaSet.has(u.id) && <span className="font-medium text-blue-700">Ny</span>}
+                    </span>
+                    <span className="text-right text-slate-600 tabular-nums">{u.transaktioner > 0 && `${u.transaktioner} ${u.transaktioner === 1 ? 'transaktion' : 'transaktioner'}`}</span>
+                    <span className="text-right text-slate-600 tabular-nums">{DAG.format(new Date(u.created_at))}</span>
                   </label>
                 </li>
               ))}
               {!filer.length && <li className="px-4 py-4 text-sm text-slate-500">Inga underlag.</li>}
             </ul>
+            {antalIArkivet > 0 && personKey && (
+              <Link href={`/admin/person/${encodeURIComponent(personKey)}#filer`} className="block px-4 py-3 text-sm text-blue-700 hover:underline border-t border-slate-200">
+                {antalIArkivet} {antalIArkivet === 1 ? 'fil' : 'filer'} som inte hör till bokföringen ligger i personkortets arkiv
+              </Link>
+            )}
           </div>
         )}
 
@@ -1167,23 +1156,44 @@ export function Flode({ userId, personKey }: { userId: string; /** Personkortets
   );
 }
 
-/** Pending-märket: att transaktionen väntar på information, och om frågan skickats till kunden. */
-function PendingMarke({ info }: { info: PendingInfo }) {
-  const gammal = !!info.fragaSkickad && dagar(info.fragaSkickad) >= 7;
+/** Var frågan till kunden står, i en mening. Att transaktionen väntar säger fliken den ligger i. */
+function fragelage(info: PendingInfo): string | null {
+  const dagarSedan = info.fragaSkickad ? dagar(info.fragaSkickad) : 0;
+  const lage = info.svar ? `Kunden svarade: ${info.svar}`
+    : info.fragaSkickad ? `Frågan skickades ${DAGEN.format(new Date(info.fragaSkickad))}${dagarSedan >= 7 ? `, inget svar på ${dagarSedan} dagar` : ''}`
+    : info.utkast ? 'Frågan är inte skickad än' : null;
+  return info.provadAt ? `${lage ? `${lage}. ` : ''}Prövad igen ${DAGEN.format(new Date(info.provadAt))}` : lage;
+}
+
+/**
+ * Raden som syns ihopfälld, lika i alla listor: datum, vad det är, belopp och
+ * högst en knapp. Allt annat ligger i det utfällda.
+ */
+function Radhuvud({ datum, titel, ny, belopp, knapp, medKnapp, oppen, onKlick, children }: {
+  datum: string | null;
+  titel: string;
+  /** Med i den senaste körningen: fet, som olästa mejl. */
+  ny?: boolean;
+  belopp: React.ReactNode;
+  knapp?: React.ReactNode;
+  /** Håller plats för knappen, så att beloppen står i samma kolumn även på rader utan. */
+  medKnapp?: boolean;
+  oppen: boolean;
+  onKlick: () => void;
+  /** Raderna under titeln. */
+  children?: React.ReactNode;
+}) {
   return (
-    <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-      <span className="font-medium text-sky-800 bg-sky-100 rounded-full px-2 py-px whitespace-nowrap">Väntar på information</span>
-      {info.svar ? (
-        <span className="text-slate-700">Kunden svarade: {info.svar}</span>
-      ) : info.fragaSkickad ? (
-        <span className={`whitespace-nowrap ${gammal ? 'text-orange-700' : 'text-slate-600'}`}>
-          ✉ Fråga skickad {DAGEN.format(new Date(info.fragaSkickad))}{gammal ? ` · ${dagar(info.fragaSkickad)} dagar utan svar` : ''}
-        </span>
-      ) : (
-        <span className="text-slate-500 whitespace-nowrap">{info.utkast ? 'Frågan är inte skickad än' : 'Ingen fråga skickad'}</span>
-      )}
-      {info.provadAt && <span className="text-slate-400 whitespace-nowrap">Prövad igen {DAGEN.format(new Date(info.provadAt))}</span>}
-    </span>
+    <div role="button" tabIndex={0} aria-expanded={oppen} onClick={onKlick} onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onKlick(); } }}
+      className={`grid gap-x-4 items-start px-5 py-3.5 cursor-pointer select-none transition ${medKnapp ? 'grid-cols-[5.5rem_minmax(0,1fr)_auto_6rem]' : 'grid-cols-[5.5rem_minmax(0,1fr)_auto]'} ${oppen ? 'bg-sky-50' : 'hover:bg-slate-50'}`}>
+      <span className="text-sm leading-6 tabular-nums text-slate-600">{datum || 'Utan datum'}</span>
+      <div className="min-w-0">
+        <p className={`text-[15px] leading-6 truncate text-slate-900 ${ny ? 'font-semibold' : ''}`}>{titel || 'Okänt'}</p>
+        <div className="text-sm leading-5 text-slate-600 space-y-0.5">{children}</div>
+      </div>
+      <span className="text-[15px] leading-6 tabular-nums text-right whitespace-nowrap text-slate-900">{belopp}</span>
+      {medKnapp && <span className="flex justify-end">{knapp}</span>}
+    </div>
   );
 }
 
@@ -1194,7 +1204,7 @@ function Banktransaktioner({ transaktionId }: { transaktionId: string | null | u
   const rader = alla[transaktionId] ?? [];
   return (
     <div className="pt-1">
-      <p className="text-xs text-slate-500">{rader.length > 1 ? `${rader.length} banktransaktioner` : 'Banktransaktion'}</p>
+      <p className="text-slate-500">{rader.length > 1 ? `${rader.length} banktransaktioner` : 'Banktransaktion'}</p>
       {rader.length ? (
         <ul className="space-y-0.5">
           {rader.map((r) => (
@@ -1202,13 +1212,13 @@ function Banktransaktioner({ transaktionId }: { transaktionId: string | null | u
               <span className="tabular-nums">{r.datum}</span>
               {' · '}{r.motpart || r.text || 'Ingen text'}
               {' · '}<span className="tabular-nums whitespace-nowrap">{r.belopp > 0 ? '+' : '−'}{kr.format(Math.abs(r.belopp))} {r.valuta === 'SEK' ? 'kr' : r.valuta}</span>
-              <span className="block text-xs text-slate-400">
+              <span className="block text-sm text-slate-500">
                 {[r.motpart && r.text.toLowerCase() !== r.motpart.toLowerCase() ? r.text : '', r.konto, r.osaker ? 'osäker matchning' : ''].filter(Boolean).join(' · ')}
               </span>
             </li>
           ))}
         </ul>
-      ) : <p className="text-xs text-slate-400">Ingen kopplad</p>}
+      ) : <p className="text-slate-500">Ingen kopplad</p>}
     </div>
   );
 }
@@ -1219,11 +1229,13 @@ function VerLista({ verifs, postPerTx, onAndrad, tom }: { verifs: Verif[]; postP
   const [visa, setVisa] = useState(VER_SIDA);
   if (!verifs.length) return <Tomt text={tom} />;
   return (
-    <div className="space-y-2">
-      {verifs.slice(0, visa).map((v) => (
-        <VerKort key={v.id} v={v} post={v.transaktionId ? postPerTx.get(v.transaktionId) : undefined}
-          oppen={oppen === v.id} onKlick={() => setOppen((o) => (o === v.id ? null : v.id))} onAndrad={onAndrad} />
-      ))}
+    <div>
+      <div className={LISTA}>
+        {verifs.slice(0, visa).map((v) => (
+          <VerKort key={v.id} v={v} post={v.transaktionId ? postPerTx.get(v.transaktionId) : undefined}
+            oppen={oppen === v.id} onKlick={() => setOppen((o) => (o === v.id ? null : v.id))} onAndrad={onAndrad} />
+        ))}
+      </div>
       {verifs.length > visa && (
         <button onClick={() => setVisa((n) => n + VER_SIDA)} className="w-full text-sm text-blue-700 hover:underline py-2">
           Visa {Math.min(VER_SIDA, verifs.length - visa)} till ({verifs.length - visa} kvar)
@@ -1267,49 +1279,36 @@ function VerKort({ v, post, oppen, onKlick, onAndrad }: { v: Verif; post?: Post;
   }
 
   return (
-    <div className={`bg-white border rounded-xl transition ${oppen ? 'border-blue-300 shadow-sm' : 'border-slate-200 hover:border-slate-300'}`}>
-      <div role="button" tabIndex={0} onClick={onKlick} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onKlick(); } }}
-        className="px-4 py-3 cursor-pointer select-none">
-        <div className="flex items-baseline gap-2 sm:gap-3">
-          <span className={`text-xs tabular-nums sm:w-20 shrink-0 ${post?.ny ? 'font-bold text-slate-900' : 'text-slate-500'}`}>{v.datum || 'utan datum'}</span>
-          <span className="text-xs tabular-nums text-slate-400 sm:w-14 shrink-0">{v.serie}{v.nummer}</span>
-          <span className={`truncate ${post?.ny ? 'font-bold text-slate-950' : 'text-slate-700'}`}>{titel || '—'}</span>
-          <span className="ml-auto tabular-nums text-slate-900 whitespace-nowrap">{kr.format(omslutning(v))} kr</span>
-        </div>
-        <div className="flex items-center gap-2 mt-1 text-sm">
-          <span className="hidden sm:block w-20 shrink-0" />
-          <span className={`text-xs rounded-full px-2 py-px ${v.kalla === 'ai' ? 'bg-blue-50 text-blue-800' : 'bg-slate-100 text-slate-600'}`}>{kalla}</span>
-          {v.betalning && <span className="text-xs text-slate-500">Betalning</span>}
-          {!v.balanserad && <span className="text-xs text-red-600">Går inte jämnt ut</span>}
-          {t?.andrad && <span className="text-xs text-emerald-700">✎ Ändrad</span>}
-          <span className="text-slate-500 text-xs truncate">
-            {v.rader.filter((r) => !/^(19|26)/.test(r.konto)).slice(0, 2).map((r) => `${r.konto} ${r.kontonamn}`).join(' · ')}
-          </span>
-          {filer[0] && <span className="hidden sm:block ml-auto text-xs text-slate-400 truncate max-w-[40%]">{filer[0].namn}{filer.length > 1 && <span className="ml-1 text-slate-500">+{filer.length - 1}</span>}</span>}
-        </div>
-      </div>
+    <div>
+      <Radhuvud datum={v.datum} titel={titel} ny={post?.ny} belopp={`${kr.format(omslutning(v))} kr`} oppen={oppen} onKlick={onKlick}>
+        <p className="truncate">
+          {[`${v.serie}${v.nummer}`, v.rader.filter((r) => !/^(19|26)/.test(r.konto)).slice(0, 2).map((r) => `${r.konto} ${r.kontonamn}`).join(', '),
+            v.kalla !== 'ai' && `från ${kalla}`, v.betalning && 'betalning', t?.andrad && 'ändrad'].filter(Boolean).join(' · ')}
+        </p>
+        {!v.balanserad && <p className="text-red-700">Går inte jämnt ut</p>}
+      </Radhuvud>
 
       {oppen && (
-        <div className="border-t border-slate-200 px-4 py-4 space-y-4 text-sm">
+        <div className="px-5 py-5 space-y-5 text-sm leading-6">
           {lage === 'andra' ? (
             <AndraVer v={v} onStang={() => setLage('')} onSparad={async () => { setLage(''); await onAndrad(); }} />
           ) : (
-            <div className="grid gap-4 md:grid-cols-2">
+            <div className="grid gap-x-10 gap-y-5 lg:grid-cols-2">
               <section>
-                <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1">Verifikation {v.serie}{v.nummer}</h4>
+                <h4 className={RUBRIK}>Verifikation {v.serie}{v.nummer}</h4>
                 {v.text && v.text !== titel && <p className="text-slate-600 mb-1">{v.text}</p>}
                 <VerRader rader={v.rader} underlagId={post?.underlagId} />
               </section>
               <section className="text-slate-600 space-y-1">
                 {k && (
                   <>
-                    <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1">Vad det gäller</h4>
+                    <h4 className={RUBRIK}>Vad det gäller</h4>
                     <p className="text-slate-700 leading-relaxed">{k.motivering}</p>
                   </>
                 )}
                 {filer.length > 0 && (
                   <div className="pt-1">
-                    <p className="text-xs text-slate-500">{filer.length === 1 ? 'Underlag' : `${filer.length} underlag`}</p>
+                    <p className="text-slate-500">{filer.length === 1 ? 'Underlag' : `${filer.length} underlag`}</p>
                     <ul className="space-y-0.5">
                       {filer.map((f) => <li key={f.id}><a href={filLank(f.id)} target="_blank" rel="noreferrer" className="text-blue-700 hover:underline break-all">{f.namn}</a></li>)}
                     </ul>
@@ -1322,20 +1321,20 @@ function VerKort({ v, post, oppen, onKlick, onAndrad }: { v: Verif; post?: Post;
           {t && k && lage !== 'andra' && <Beslutslogg t={t} fil={filer[0]} v={v} />}
 
           {lage === 'anteckna' && post && <Anteckna post={post} onStang={() => setLage('')} />}
-          {fel && <p className="text-xs text-red-600">{fel}</p>}
+          {fel && <p className="text-sm text-red-600">{fel}</p>}
 
           {!lage && (
-            <div className="flex flex-wrap items-center gap-2 pt-1">
-              <button onClick={() => setLage('andra')} className="border border-slate-300 hover:border-slate-400 text-slate-800 text-xs font-medium px-3 py-1.5 rounded-lg">Ändra</button>
-              {post && <button onClick={() => setLage('anteckna')} className="border border-slate-300 hover:border-slate-400 text-slate-800 text-xs font-medium px-3 py-1.5 rounded-lg">Anteckna och kör om</button>}
-              <button onClick={() => setLage('radera')} className="ml-auto text-xs font-medium text-red-600 hover:text-red-700 px-2">Radera</button>
+            <div className="flex flex-wrap items-center gap-2.5 pt-4 border-t border-slate-200">
+              <button onClick={() => setLage('andra')} className={KNAPP}>Ändra</button>
+              {post && <button onClick={() => setLage('anteckna')} className={KNAPP}>Anteckna och kör om</button>}
+              <button onClick={() => setLage('radera')} className="ml-auto text-sm text-slate-600 hover:text-red-700 px-2">Radera</button>
             </div>
           )}
           {lage === 'radera' && (
             <div className="flex flex-wrap items-center gap-3 rounded-lg bg-red-50 border border-red-200 px-3 py-2">
-              <span className="text-red-800 text-xs flex-1">Verifikationen tas bort ur bokföringen{post && !v.betalning ? ', med transaktionen Flöde läste ut' : ''}. Det går inte att ångra.</span>
-              <button onClick={radera} disabled={raderar} className="text-xs font-medium text-white bg-red-600 hover:bg-red-700 px-3 py-1.5 rounded-lg disabled:opacity-40">{raderar ? 'Raderar…' : 'Ja, radera'}</button>
-              <button onClick={() => setLage('')} className="text-xs text-slate-600 hover:underline">Avbryt</button>
+              <span className="text-red-800 text-sm flex-1">Verifikationen tas bort ur bokföringen{post && !v.betalning ? ', med transaktionen Flöde läste ut' : ''}. Det går inte att ångra.</span>
+              <button onClick={radera} disabled={raderar} className="text-sm font-medium text-white bg-red-600 hover:bg-red-700 px-3 py-1.5 rounded-lg disabled:opacity-40">{raderar ? 'Raderar…' : 'Ja, radera'}</button>
+              <button onClick={() => setLage('')} className="text-sm text-slate-600 hover:underline">Avbryt</button>
             </div>
           )}
         </div>
@@ -1371,6 +1370,8 @@ function medBetalningen(t: Tx, v: Verif | undefined, bank: Banktransaktion[]): L
   return plats < 0 ? [...logg, nytt] : logg.flatMap((l, i) => (i === plats ? [nytt] : vantade(l) ? [] : [l]));
 }
 
+const LOGG_NYCKEL = 'flode-beslutslogg';
+
 /**
  * AI:ns beslut ett för ett: det som stod på underlaget, vad det ledde till, och
  * kontot och reglerna det bygger på. Regeln fälls ut när man klickar på den.
@@ -1383,6 +1384,8 @@ function Beslutslogg({ t, fil, v }: { t: Tx; fil?: { id: string; namn: string };
   const oppna = useContext(OppnaRegelverk);
   /** Regeln som är utfälld, som "steg:regel". */
   const [oppen, setOppen] = useState('');
+  /** Loggen är lång och öppnas vid behov. Den som vill ha den framme öppnar den en gång, sedan står den öppen. */
+  const [visas, setVisas] = useState(() => { try { return localStorage.getItem(LOGG_NYCKEL) === 'oppen'; } catch { return false; } });
   const k = t.kontering!;
   const logg = medBetalningen(t, v, (t.transaktionId && bankrader?.[t.transaktionId]) || []);
   if (!logg.length && !k.regler.length && !t.antaganden) return null;
@@ -1391,7 +1394,7 @@ function Beslutslogg({ t, fil, v }: { t: Tx; fil?: { id: string; namn: string };
     const nyckel = `${i}:${id}`;
     return (
       <button key={id} type="button" onClick={() => setOppen(oppen === nyckel ? '' : nyckel)} aria-expanded={oppen === nyckel}
-        className={`text-xs rounded-full px-2 py-0.5 border whitespace-nowrap ${oppen === nyckel ? 'bg-blue-600 border-blue-600 text-white' : 'bg-white border-slate-300 text-slate-600 hover:border-blue-400 hover:text-blue-700'}`}>
+        className={`text-sm rounded-full px-2 py-0.5 border whitespace-nowrap ${oppen === nyckel ? 'bg-blue-600 border-blue-600 text-white' : 'bg-white border-slate-300 text-slate-600 hover:border-blue-400 hover:text-blue-700'}`}>
         {id}
       </button>
     );
@@ -1399,7 +1402,7 @@ function Beslutslogg({ t, fil, v }: { t: Tx; fil?: { id: string; namn: string };
   const regeltext = (i: number, ids: string[]) => ids.filter((id) => oppen === `${i}:${id}`).map((id) => {
     const r = regler[id === 'Leverantörsdatabasen' ? t.vat_nummer.replace(/\s/g, '') : id];
     return (
-      <div key={id} className="mt-2 rounded-lg bg-blue-50 px-3 py-2 text-xs text-slate-700 leading-relaxed">
+      <div key={id} className="mt-2 rounded-lg bg-blue-50 px-3 py-2 text-sm text-slate-700 leading-relaxed">
         <p className="font-medium text-slate-800">{id}{r?.villkor && `: ${r.villkor}`}</p>
         <p className="mt-0.5 whitespace-pre-line">{r?.regel ?? 'Texten finns inte längre i regelverket.'}</p>
         {r && <button type="button" onClick={() => oppna(r.slag, r.nyckel, fil?.id)} className="mt-1.5 font-medium text-blue-700 hover:underline">Ändra</button>}
@@ -1408,25 +1411,28 @@ function Beslutslogg({ t, fil, v }: { t: Tx; fil?: { id: string; namn: string };
   });
 
   return (
-    <div>
-      <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1">
-        {logg.length ? 'AI:ns beslutslogg' : 'AI:ns regler'}{t.andrad && <span className="font-normal normal-case tracking-normal"> — så tänkte AI:n innan ni ändrade</span>}
-      </h4>
+    <details open={visas} className="group"
+      onToggle={(e) => { const o = e.currentTarget.open; setVisas(o); try { localStorage.setItem(LOGG_NYCKEL, o ? 'oppen' : 'stangd'); } catch { /* bara för den här gången */ } }}>
+      <summary className="w-fit cursor-pointer select-none list-none flex items-center gap-2 py-1 font-medium text-blue-700 hover:underline">
+        <span className="text-slate-400 transition group-open:rotate-90" aria-hidden>▸</span>
+        {logg.length ? 'Så tänkte AI:n, steg för steg' : 'Reglerna AI:n följde'}{t.andrad ? ' (innan ni ändrade)' : ''}
+      </summary>
+      <div className="pt-2">
       {logg.length > 0 ? (
         <ol className="border border-slate-200 rounded-lg divide-y divide-slate-200">
           {logg.map((l, i) => (
             <li key={i} className="px-3 py-2.5">
               <div className="grid gap-x-4 gap-y-1.5 md:grid-cols-[5rem_minmax(0,1fr)_minmax(0,1fr)_12.5rem]">
-                <p className="text-xs font-medium text-slate-500 md:pt-0.5">{i + 1}. {l.steg}</p>
+                <p className="text-sm font-medium text-slate-500 md:pt-0.5">{i + 1}. {l.steg}</p>
                 <div>
                   <p className="text-slate-800">{l.uppgift}</p>
                   {l.kalla === 'Underlaget' && fil
-                    ? <a href={filLank(fil.id)} target="_blank" rel="noreferrer" className="text-xs text-blue-700 hover:underline">Underlaget</a>
-                    : <p className="text-xs text-slate-500">{l.kalla}</p>}
+                    ? <a href={filLank(fil.id)} target="_blank" rel="noreferrer" className="text-sm text-blue-700 hover:underline">Underlaget</a>
+                    : <p className="text-sm text-slate-500">{l.kalla}</p>}
                 </div>
                 <p className="text-slate-700">{l.beslut}</p>
                 <div className="flex flex-wrap items-start content-start gap-1">
-                  {l.konto && <KontoLank konto={l.konto} underlagId={fil?.id} className="text-xs text-left rounded-lg bg-slate-100 text-slate-800 px-2 py-0.5">{l.konto} {kontoplan[l.konto]}</KontoLank>}
+                  {l.konto && <KontoLank konto={l.konto} underlagId={fil?.id} className="text-sm text-left rounded-lg bg-slate-100 text-slate-800 px-2 py-0.5">{l.konto} {kontoplan[l.konto]}</KontoLank>}
                   {knappar(i, l.regler)}
                 </div>
               </div>
@@ -1440,8 +1446,9 @@ function Beslutslogg({ t, fil, v }: { t: Tx; fil?: { id: string; namn: string };
           {regeltext(0, k.regler)}
         </>
       )}
-      {t.antaganden && <p className="text-slate-500 mt-1.5">Antaganden: {t.antaganden}</p>}
-    </div>
+      {t.antaganden && <p className="text-slate-600 mt-1.5">Antaganden: {t.antaganden}</p>}
+      </div>
+    </details>
   );
 }
 
@@ -1454,12 +1461,12 @@ function KontoLank({ konto, underlagId, className = '', children }: { konto: str
 }
 
 /** Raderna med debet och kredit i var sin kolumn, och summan under. */
-function VerRader({ rader, underlagId }: { rader: Verif['rader']; /** Filen Flöde bokförde dem från. */ underlagId?: string }) {
+function VerRader({ rader, underlagId }: { rader: { konto: string; kontonamn: string; belopp: number }[]; /** Filen Flöde bokförde dem från. */ underlagId?: string }) {
   const debet = rader.reduce((s, r) => s + (r.belopp > 0 ? r.belopp : 0), 0);
   const kredit = rader.reduce((s, r) => s + (r.belopp < 0 ? -r.belopp : 0), 0);
   return (
-    <table className="w-full text-xs tabular-nums text-slate-700">
-      <thead><tr className="text-slate-400"><th className="text-left font-normal pr-3">Konto</th><th /><th className="text-right font-normal pr-3">Debet</th><th className="text-right font-normal">Kredit</th></tr></thead>
+    <table className="w-full tabular-nums text-slate-700 [&_td]:py-0.5">
+      <thead><tr className="text-slate-500"><th className="text-left font-normal pr-3">Konto</th><th /><th className="text-right font-normal pr-3">Debet</th><th className="text-right font-normal">Kredit</th></tr></thead>
       <tbody>
         {rader.map((r, i) => (
           <tr key={i}>
@@ -1520,12 +1527,12 @@ function AndraVer({ v, userId, onStang, onSparad }: { v: Verif; /** Ny verifikat
         <input value={text} onChange={(e) => setText(e.target.value)} placeholder="Text, t.ex. vad affären gäller" className={`${falt} flex-1 min-w-48`} />
       </div>
       <table className="w-full text-sm">
-        <thead><tr className="text-xs text-slate-400"><th className="text-left font-normal">Konto</th><th className="hidden sm:table-cell" /><th className="text-right font-normal">Debet</th><th className="text-right font-normal">Kredit</th><th /></tr></thead>
+        <thead><tr className="text-sm text-slate-500"><th className="text-left font-normal">Konto</th><th className="hidden sm:table-cell" /><th className="text-right font-normal">Debet</th><th className="text-right font-normal">Kredit</th><th /></tr></thead>
         <tbody>
           {rader.map((r, i) => (
             <tr key={i}>
               <td className="py-0.5 pr-2 w-20 sm:w-24"><input value={r.konto} onChange={(e) => satt(i, { konto: e.target.value })} inputMode="numeric" className={`${falt} w-full sm:w-20 tabular-nums`} /></td>
-              <td className="hidden sm:table-cell py-0.5 pr-2 text-xs text-slate-500 truncate">{namn.get(r.konto.trim()) ?? ''}</td>
+              <td className="hidden sm:table-cell py-0.5 pr-2 text-sm text-slate-500 truncate">{namn.get(r.konto.trim()) ?? ''}</td>
               <td className="py-0.5 pr-2 sm:w-32"><input value={r.debet} onChange={(e) => satt(i, { debet: e.target.value, kredit: e.target.value ? '' : r.kredit })} inputMode="decimal" className={`${falt} w-full sm:w-28 text-right tabular-nums`} /></td>
               <td className="py-0.5 pr-2 sm:w-32"><input value={r.kredit} onChange={(e) => satt(i, { kredit: e.target.value, debet: e.target.value ? '' : r.debet })} inputMode="decimal" className={`${falt} w-full sm:w-28 text-right tabular-nums`} /></td>
               <td className="py-0.5 w-6"><button type="button" onClick={() => setRader((l) => l.filter((_, j) => j !== i))} title="Ta bort raden" className="text-slate-400 hover:text-red-600">×</button></td>
@@ -1534,15 +1541,15 @@ function AndraVer({ v, userId, onStang, onSparad }: { v: Verif; /** Ny verifikat
         </tbody>
       </table>
       <div className="flex flex-wrap items-center gap-3">
-        <button type="button" onClick={() => setRader((l) => [...l, { konto: '', debet: '', kredit: '' }])} className="text-xs text-blue-700 hover:underline">+ Rad</button>
-        {ifylld && <span className={`text-xs ${diff ? 'text-red-600' : 'text-emerald-700'}`}>{diff ? `Skiljer ${kr.format(Math.abs(diff))} kr` : 'Går jämnt ut'}</span>}
+        <button type="button" onClick={() => setRader((l) => [...l, { konto: '', debet: '', kredit: '' }])} className="text-sm text-blue-700 hover:underline">+ Rad</button>
+        {ifylld && <span className={`text-sm ${diff ? 'text-red-600' : 'text-emerald-700'}`}>{diff ? `Skiljer ${kr.format(Math.abs(diff))} kr` : 'Går jämnt ut'}</span>}
         <span className="ml-auto flex items-center gap-2">
-          <button onClick={onStang} className="text-xs text-slate-600 hover:underline">Avbryt</button>
-          <button onClick={spara} disabled={sparar || diff !== 0 || !ifylld} className="text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 px-3 py-1.5 rounded-lg disabled:opacity-40">{sparar ? 'Sparar…' : 'Spara'}</button>
+          <button onClick={onStang} className="text-sm text-slate-600 hover:underline">Avbryt</button>
+          <button onClick={spara} disabled={sparar || diff !== 0 || !ifylld} className="text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 px-3 py-1.5 rounded-lg disabled:opacity-40">{sparar ? 'Sparar…' : 'Spara'}</button>
         </span>
       </div>
-      {fel && <p className="text-xs text-red-600">{fel}</p>}
-      {v.kalla === 'ai' && <p className="text-xs text-slate-400">Körs filen om i Flöde ersätts verifikationen med det Flöde kommer fram till.</p>}
+      {fel && <p className="text-sm text-red-600">{fel}</p>}
+      {v.kalla === 'ai' && <p className="text-sm text-slate-500">Körs filen om i Flöde ersätts verifikationen med det Flöde kommer fram till.</p>}
     </div>
   );
 }
@@ -1551,7 +1558,7 @@ function Tomt({ text }: { text: string }) {
   return <p className="bg-white border border-dashed border-slate-300 rounded-xl px-4 py-8 text-center text-sm text-slate-500">{text}</p>;
 }
 
-/** Korten, ett i taget utfällt. Möjliga dubbletter står ihop i en ruta. */
+/** Raderna, en i taget utfälld. Möjliga dubbletter står ihop. */
 function Lista({ rader, gamla = [], granska = false, tom }: { rader: Rad[]; gamla?: GammalPost[]; granska?: boolean; tom: string }) {
   const [oppen, setOppen] = useState<string | null>(null);
   if (!rader.length && !gamla.length) return <Tomt text={tom} />;
@@ -1564,9 +1571,9 @@ function Lista({ rader, gamla = [], granska = false, tom }: { rader: Rad[]; gaml
     ...rader.map((r) => ({
       datum: r[0].t.datum ?? '',
       el: r.length === 1 ? kort(r[0]) : (
-        <div key={r[0].nyckel} className="rounded-xl border border-dashed border-amber-400 bg-amber-50/60 p-2 space-y-2">
-          <p className="px-2 pt-0.5 text-xs font-medium text-amber-800">Möjlig dubblett — {r.length} rader som kan vara samma affär</p>
-          {r.map(kort)}
+        <div key={r[0].nyckel}>
+          <p className="px-5 py-2 text-sm font-medium text-amber-900 bg-amber-50">Möjlig dubblett: de här {r.length} raderna kan vara samma affär</p>
+          <div className="divide-y divide-slate-100">{r.map(kort)}</div>
         </div>
       ),
     })),
@@ -1575,7 +1582,7 @@ function Lista({ rader, gamla = [], granska = false, tom }: { rader: Rad[]; gaml
       el: <GammalKort key={`gammal|${p.g.id}`} post={p} oppen={oppen === `gammal|${p.g.id}`} onKlick={() => vaxla(`gammal|${p.g.id}`)} />,
     })),
   ].sort((a, b) => b.datum.localeCompare(a.datum));
-  return <div className="space-y-2">{kortlista.map((k) => k.el)}</div>;
+  return <div className={LISTA}>{kortlista.map((k) => k.el)}</div>;
 }
 
 /**
@@ -1603,58 +1610,36 @@ function GammalKort({ post: { g, filer }, oppen, onKlick }: { post: GammalPost; 
   }
 
   return (
-    <div className={`bg-white border rounded-xl transition ${oppen ? 'border-blue-300 shadow-sm' : 'border-slate-200 hover:border-slate-300'}`}>
-      <div role="button" tabIndex={0} onClick={onKlick} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onKlick(); } }}
-        className="px-4 py-3 cursor-pointer select-none">
-        <div className="flex items-baseline gap-2 sm:gap-3">
-          <span className="text-xs tabular-nums sm:w-20 shrink-0 text-slate-500">{g.datum ?? 'utan datum'}</span>
-          <span className="truncate text-slate-700">{g.motpart || g.beskrivning || '—'}</span>
-          <Belopp t={g} />
-        </div>
-        <div className="flex items-center gap-2 mt-1 text-sm">
-          <span className="hidden sm:block w-20 shrink-0" />
-          <span className="text-xs font-medium text-violet-800 bg-violet-100 rounded-full px-2 py-px whitespace-nowrap" title="Läst av det gamla flödet, före Flöde">Gamla flödet</span>
-          {konton.length ? (
-            <>
-              <Prick omdome={g.bokfort.length || g.vald ? 'gron' : g.forslag[0]?.omdome} />
-              <span className="text-slate-700 truncate">{konton.join(', ')}</span>
-              <span className="text-slate-400 text-xs whitespace-nowrap">{status}</span>
-            </>
-          ) : (
-            <span className="text-slate-400 text-xs">Inte konterad</span>
-          )}
-          {g.dublett && <span className="text-xs text-amber-700 whitespace-nowrap">Dubblett</span>}
-          {egen && <AnteckningsMarke text={egen} />}
-          <span className="hidden sm:block ml-auto text-xs text-slate-400 truncate max-w-[40%]">
-            {filer[0]?.namn}{filer.length > 1 && <span className="ml-1 text-slate-500">+{filer.length - 1}</span>}
-          </span>
-        </div>
-      </div>
+    <div>
+      <Radhuvud datum={g.datum} titel={g.motpart || g.beskrivning || ''} belopp={<Belopp t={g} />} oppen={oppen} onKlick={onKlick}>
+        <p className="truncate">{[konton.length ? `${konton.join(', ')}${status ? ` (${status.toLowerCase()})` : ''}` : 'Inte konterad', 'från det gamla flödet', g.dublett && 'dubblett'].filter(Boolean).join(' · ')}</p>
+        {egen && !oppen && <p className="truncate">Anteckning: {egen}</p>}
+      </Radhuvud>
       {oppen && (
-        <div className="border-t border-slate-200 px-4 py-4 space-y-4 text-sm">
+        <div className="px-5 py-5 space-y-5 text-sm leading-6">
           <p className="text-slate-600">
             Läst av det gamla flödet och aldrig körd i Flöde. Kör om filen här för att få den konterad, dubblettkollad och bokförd som de andra.
           </p>
           <div className="grid gap-4 md:grid-cols-2">
             <section>
-              <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1">Kontering i gamla flödet</h4>
+              <h4 className={RUBRIK}>Kontering i gamla flödet</h4>
               {g.bokfort.length > 0 && <p className="text-slate-700">Bokförd på {g.bokfort.join(', ')}</p>}
               {g.vald && <p className="text-slate-700">Byråns val: {g.vald}</p>}
               {g.forslag.map((f, i) => (
                 <p key={i} className="flex items-center gap-2 text-slate-700">
                   <Prick omdome={f.omdome} />
                   {f.konto ?? 'Inget konto'}{f.momssats !== null ? ` · ${f.momssats} % moms` : ''}
-                  <span className="text-xs text-slate-400">{MODELL_NAMN[f.modell] ?? f.modell}</span>
+                  <span className="text-sm text-slate-500">{MODELL_NAMN[f.modell] ?? f.modell}</span>
                 </p>
               ))}
-              {!konton.length && <p className="text-slate-400 text-xs">Inte konterad</p>}
+              {!konton.length && <p className="text-slate-500 text-sm">Inte konterad</p>}
             </section>
             <section className="text-slate-600 space-y-0.5">
-              <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1">Uppgifter</h4>
+              <h4 className={RUBRIK}>Uppgifter</h4>
               {g.beskrivning && <p>{g.beskrivning}</p>}
               {g.moms ? <p>Moms {kr.format(g.moms)}</p> : null}
               <div className="pt-1">
-                <p className="text-xs text-slate-500">{filer.length === 1 ? 'Underlag' : `${filer.length} underlag`}</p>
+                <p className="text-sm text-slate-500">{filer.length === 1 ? 'Underlag' : `${filer.length} underlag`}</p>
                 <ul className="space-y-0.5">
                   {filer.map((f) => (
                     <li key={f.id}><a href={filLank(f.id)} target="_blank" rel="noreferrer" className="text-blue-700 hover:underline break-all">{f.namn}</a></li>
@@ -1668,13 +1653,13 @@ function GammalKort({ post: { g, filer }, oppen, onKlick }: { post: GammalPost; 
           {skriver && <EgenAnteckning transaktionId={g.id} onStang={() => setSkriver(false)} />}
           {!skriver && (
             <div className="flex flex-wrap items-center gap-2 pt-1">
-              <button onClick={korOm} disabled={startar} className="border border-slate-300 hover:border-slate-400 text-slate-800 text-xs font-medium px-3 py-1.5 rounded-lg disabled:opacity-40">
+              <button onClick={korOm} disabled={startar} className={KNAPP}>
                 {startar ? 'Skickar…' : 'Kör filen i Flöde'}
               </button>
-              <button onClick={() => setSkriver(true)} className="border border-slate-300 hover:border-slate-400 text-slate-800 text-xs font-medium px-3 py-1.5 rounded-lg">
+              <button onClick={() => setSkriver(true)} className={KNAPP}>
                 {egen ? 'Ändra anteckning' : 'Anteckning'}
               </button>
-              {fel && <span className="text-xs text-red-600">{fel}</span>}
+              {fel && <span className="text-sm text-red-600">{fel}</span>}
             </div>
           )}
         </div>
@@ -1690,8 +1675,8 @@ function Prick({ omdome }: { omdome: string | undefined }) {
 
 function Belopp({ t }: { t: Pick<Tx, 'riktning' | 'belopp' | 'valuta'> }) {
   return (
-    <span className={`ml-auto tabular-nums font-medium whitespace-nowrap ${t.riktning === 'in' ? 'text-emerald-700' : 'text-slate-900'}`}>
-      {t.riktning === 'in' ? '+' : '−'}{kr.format(t.belopp)}{t.valuta !== 'SEK' ? ` ${t.valuta}` : ''}
+    <span className={t.riktning === 'in' && t.belopp ? 'text-emerald-700' : 'text-slate-900'}>
+      {!t.belopp ? '' : t.riktning === 'in' ? '+' : '−'}{kr.format(t.belopp)}{t.valuta !== 'SEK' ? ` ${t.valuta}` : ''}
     </span>
   );
 }
@@ -1717,63 +1702,35 @@ function TxKort({ post: p, granska, oppen, onKlick }: { post: Post; granska: boo
     try { await a.godkann(p.plats, val); } catch (err) { setGodkannFel(err instanceof Error ? err.message : String(err)); } finally { setSparar(false); }
   }
 
+  const kontona = k ? new Set([k.konto, ...(k.momsdelar ?? []).map((d) => d.konto)].filter(Boolean)).size : 0;
   return (
-    <div className={`bg-white border rounded-xl transition ${oppen ? 'border-blue-300 shadow-sm' : granska ? 'border-amber-300 hover:border-amber-400' : 'border-slate-200 hover:border-slate-300'}`}>
-      <div role="button" tabIndex={0} onClick={onKlick} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onKlick(); } }}
-        className="px-4 py-3 cursor-pointer select-none">
-        <div className="flex items-baseline gap-2 sm:gap-3">
-          <span className={`text-xs tabular-nums sm:w-20 shrink-0 ${p.ny ? 'font-bold text-slate-900' : 'text-slate-500'}`}>{t.datum ?? 'utan datum'}</span>
-          <span className={`truncate ${p.ny ? 'font-bold text-slate-950' : 'font-normal text-slate-700'}`}>{t.motpart || t.beskrivning || '—'}</span>
-          <Belopp t={t} />
-        </div>
-        <div className="flex items-center gap-2 mt-1 text-sm">
-          <span className="hidden sm:block w-20 shrink-0" />
-          {kopplad ? (
-            <span className="text-slate-400 text-xs">Fanns redan i bokföringen</span>
-          ) : (
-            <>
-              <Prick omdome={t.godkand || t.andrad ? 'gron' : k?.omdome} />
-              <span className="text-slate-700 truncate">{k?.konto ? `${k.konto} ${k.kontonamn}` : <span className="text-red-600">Inget konto</span>}</span>
-              {k && <span className="text-slate-400 text-xs whitespace-nowrap">{momsText(k.momssats, k.momsdelar, k.omvand)}</span>}
-              {t.godkand && <span className="text-xs text-emerald-700">✓ Godkänd</span>}
-              {t.andrad && <span className="text-xs text-emerald-700">✎ Ändrad</span>}
-              {!granska && t.omkord?.lost && <span className="text-xs text-emerald-700 whitespace-nowrap">Löst med kundens svar</span>}
-            </>
-          )}
-          {egen && <AnteckningsMarke text={egen} />}
-          <span className="hidden sm:block ml-auto text-xs text-slate-400 truncate max-w-[40%]">
-            {p.filnamn}{p.filer.length > 1 && <span className="ml-1 text-slate-500">+{p.filer.length - 1}</span>}
-          </span>
-        </div>
-        {vantar && (
-          <div className="flex items-center gap-3 mt-2">
-            <span className="hidden sm:block w-20 shrink-0" />
-            <PendingMarke info={vantar} />
-          </div>
-        )}
-        {(fraga || kanGodkanna) && (
-          <div className="flex items-center gap-3 mt-2 text-sm">
-            <span className="hidden sm:block w-20 shrink-0" />
-            {fraga && <span className="text-amber-800 text-xs flex-1 line-clamp-2">{fraga}</span>}
-            {/* Pending väntar på information: Godkänn finns i det utfällda kortet, bredvid Redigera */}
-            {vantar && <span className="ml-auto text-xs font-medium text-sky-800 bg-sky-100 rounded-lg px-3 py-1">Pending</span>}
-            {kanGodkanna && !vantar && (
-              <button onClick={(e) => { e.stopPropagation(); godkann(true); }} disabled={sparar}
-                className="ml-auto text-xs font-medium text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg px-3 py-1 disabled:opacity-40">
-                {sparar ? 'Sparar…' : 'Godkänn'}
-              </button>
-            )}
-          </div>
-        )}
-        {godkannFel && <p className="mt-1 text-xs text-red-600">{godkannFel}</p>}
-      </div>
+    <div>
+      <Radhuvud datum={t.datum} titel={t.motpart || t.beskrivning || ''} ny={p.ny} belopp={<Belopp t={t} />} oppen={oppen} onKlick={onKlick} medKnapp={(granska || kanGodkanna) && !vantar}
+        knapp={kanGodkanna && !vantar && !oppen && (
+          <button type="button" onClick={(e) => { e.stopPropagation(); godkann(true); }} disabled={sparar}
+            className="-my-0.5 text-sm font-medium text-emerald-800 bg-white border border-emerald-600 hover:bg-emerald-600 hover:text-white rounded-lg px-3 py-1 disabled:opacity-40">
+            {sparar ? 'Sparar…' : 'Godkänn'}
+          </button>
+        )}>
+        <p className="truncate">
+          {kopplad ? 'Fanns redan i bokföringen' : [
+            k?.konto ? `${k.konto} ${k.kontonamn}${kontona > 1 ? ` och ${kontona - 1} ${kontona === 2 ? 'konto' : 'konton'} till` : ''}` : 'Inget konto valt',
+            k?.konto && kontona < 2 && (k.momssats || k.omvand ? `${momsText(k.momssats, k.momsdelar, k.omvand)} moms` : 'utan moms'),
+            t.godkand && 'godkänd', t.andrad && 'ändrad', !granska && t.omkord?.lost && 'löst med kundens svar',
+          ].filter(Boolean).join(' · ')}
+        </p>
+        {!oppen && fraga && <p className="text-amber-800 line-clamp-2">{fraga}</p>}
+        {vantar && fragelage(vantar) && <p>{fragelage(vantar)}</p>}
+        {egen && !oppen && <p className="truncate">Anteckning: {egen}</p>}
+        {godkannFel && <p className="text-red-700">{godkannFel}</p>}
+      </Radhuvud>
       {oppen && <TxDetaljer post={p} onAngra={t.godkand ? () => godkann(false) : undefined}
-        onGodkann={vantar && kanGodkanna ? () => godkann(true) : undefined} sparar={sparar} />}
+        onGodkann={kanGodkanna ? () => godkann(true) : undefined} sparar={sparar} />}
     </div>
   );
 }
 
-/** Det utfällda kortet: AI:ns resonemang, verifikationen och åtgärderna. */
+/** Det utfällda: vad som ska avgöras, bokföringen och underlaget, och sist åtgärderna. */
 function TxDetaljer({ post: p, onAngra, onGodkann, sparar }: { post: Post; onAngra?: () => void; onGodkann?: () => void; sparar: boolean }) {
   const a = useContext(Atgarder)!;
   const { t, gammal } = p;
@@ -1788,98 +1745,87 @@ function TxDetaljer({ post: p, onAngra, onGodkann, sparar }: { post: Post; onAng
   const nyaKonton = k ? [...new Set([k.konto, ...(k.momsdelar ?? []).map((d) => d.konto)].filter((x): x is string => !!x))] : [];
   const skiljer = !!gammal && gamla.length > 0 && !!k?.konto && !nyaKonton.some((n) => gamla.includes(n));
   const flaggor = (k?.flaggor ?? []).filter((f) => f.typ !== 'saknas');
+  const betalvag = k?.motkonto ? `${motkontoText(k.motkonto)} (${k.motkonto})`
+    : !t.uppgifter?.betalt_via ? '' : t.uppgifter.betalt_via !== 'privat' ? 'Företagskontot' : t.riktning === 'in' ? 'Till privat konto' : 'Betalt privat';
 
   return (
-    <div className="border-t border-slate-200 px-4 py-4 space-y-4 text-sm">
-      {t.kopplad && <p className={kopplad ? 'text-slate-600' : 'text-amber-700'}>{t.kopplad}</p>}
-
-      {k && (
-        <section>
-          {k.motivering && <p className="text-slate-800 leading-relaxed mb-3">{k.motivering}</p>}
-          <Beslutslogg t={t} fil={p.filer[0]} />
-          {t.omkord && (
-            <p className="text-slate-500 mt-1">
-              Bokförd igen med kundens svar {DAGEN.format(new Date(t.omkord.at))}{t.omkord.lost ? ' — det räckte, och den bokfördes.' : ' — det räckte inte än.'}
-            </p>
-          )}
-        </section>
-      )}
-
-      {!arKlar(t) && (t.preliminara?.length ?? 0) > 0 && (
-        <section>
-          <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1">Preliminära konton</h4>
-          <ul className="space-y-0.5">
-            {t.preliminara!.map((pk) => (
-              <li key={pk.konto} className="text-slate-700">
-                <span className="font-medium text-slate-800">{pk.konto} {pk.kontonamn}</span>
-                {pk.nar && <span className="text-slate-500"> — {pk.nar}</span>}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+    <div className="px-5 py-5 space-y-5 text-sm leading-6 bg-white">
+      {t.kopplad && <p className={kopplad ? 'text-slate-600' : 'text-amber-800'}>{t.kopplad}</p>}
 
       {(flaggor.length > 0 || t.saknas.length > 0 || t.dublett.status !== 'unik' || t.fel) && (
-        <section className="space-y-1">
-          {t.fel && <p className="text-red-600">{t.fel}</p>}
-          {flaggor.map((f, i) => <p key={i} className={f.allvar === 'stopp' ? 'text-red-600' : 'text-amber-700'}>{f.text}</p>)}
-          {t.saknas.map((s, i) => <p key={`s${i}`} className="text-amber-700">Saknas: {s.vad} — {s.varfor}</p>)}
+        <section className="rounded-lg bg-amber-50 px-4 py-3 space-y-1 text-amber-950 max-w-[90ch]">
+          {t.fel && <p className="text-red-700">{t.fel}</p>}
+          {flaggor.map((f, i) => <p key={i} className={f.allvar === 'stopp' ? 'text-red-700' : ''}>{f.text}</p>)}
+          {t.saknas.map((s, i) => <p key={`s${i}`}><span className="font-medium">Saknas: {s.vad}.</span> {s.varfor}</p>)}
           {t.dublett.status !== 'unik' && (
-            <p className={t.dublett.status === 'dublett' ? 'text-red-600' : 'text-amber-700'}>
+            <p className={t.dublett.status === 'dublett' ? 'text-red-700' : ''}>
               {t.dublett.status === 'dublett' ? 'Dubblett' : 'Kanske dubblett'} av {t.dublett.refText || 'okänd rad'}: {t.dublett.motivering}
             </p>
           )}
         </section>
       )}
 
-      <div className="grid gap-4 md:grid-cols-2">
+      {k?.motivering && <p className="text-[15px] text-slate-900 max-w-[80ch]">{k.motivering}</p>}
+      {t.omkord && (
+        <p className="text-slate-600">
+          Bokförd igen med kundens svar {DAGEN.format(new Date(t.omkord.at))}{t.omkord.lost ? '. Det räckte, och den bokfördes.' : '. Det räckte inte än.'}
+        </p>
+      )}
+
+      <div className="grid gap-x-10 gap-y-5 lg:grid-cols-2">
         <section>
-          <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1">Bokföring</h4>
-          {k?.konto && (
-            <div className="flex flex-wrap items-center gap-2 mb-1">
-              <KontoLank konto={k.konto} underlagId={p.underlagId} className="font-medium text-slate-800">{k.konto} {k.kontonamn}</KontoLank>
-              <span className="text-slate-500">{momsText(k.momssats, k.momsdelar, k.omvand)}</span>
-              {k.motkonto && <span className="text-xs rounded-full bg-violet-50 text-violet-700 px-2 py-0.5">{motkontoText(k.motkonto)} ({k.motkonto})</span>}
-              {!k.motkonto && !!t.uppgifter?.betalt_via && <span className="text-xs rounded-full bg-violet-50 text-violet-700 px-2 py-0.5">{t.uppgifter.betalt_via === 'privat' ? (t.riktning === 'in' ? 'Till privat konto' : 'Betalt privat') : 'Företagskontot'}</span>}
-            </div>
-          )}
+          <h4 className={RUBRIK}>Bokföring</h4>
           {t.verifikation ? (
             <>
-              {t.faktura && <div className="text-xs text-slate-500 mt-1">Fakturan {t.faktura.datum}</div>}
-              <Rader rader={t.verifikation} />
+              {t.faktura && <p className="text-slate-600">Fakturan {t.faktura.datum}</p>}
+              <VerRader rader={t.verifikation} underlagId={p.underlagId} />
             </>
-          ) : !kopplad && <p className="text-slate-400 text-xs">Ingen verifikation än</p>}
+          ) : (
+            <>
+              {k?.konto && <p><KontoLank konto={k.konto} underlagId={p.underlagId} className="text-slate-900">{k.konto} {k.kontonamn}</KontoLank></p>}
+              {!kopplad && <p className="text-slate-500">Ingen verifikation än</p>}
+            </>
+          )}
           {t.faktura && (
             <>
-              <div className="text-xs text-slate-500 mt-2">Betalningen {t.faktura.betalning.datum}</div>
-              <Rader rader={t.faktura.betalning.rader} />
+              <p className="text-slate-600 mt-3">Betalningen {t.faktura.betalning.datum}</p>
+              <VerRader rader={t.faktura.betalning.rader} underlagId={p.underlagId} />
             </>
           )}
+          {k?.konto && <p className="mt-1.5 text-slate-600">{[nyaKonton.length < 2 && `Moms ${momsText(k.momssats, k.momsdelar, k.omvand)}`, betalvag].filter(Boolean).join(' · ')}</p>}
+          {!arKlar(t) && (t.preliminara?.length ?? 0) > 0 && (
+            <div className="mt-4">
+              <h4 className={RUBRIK}>Kan också bli</h4>
+              <ul>
+                {t.preliminara!.map((pk) => (
+                  <li key={pk.konto}><span className="text-slate-900">{pk.konto} {pk.kontonamn}</span>{pk.nar && <span className="text-slate-600">: {pk.nar}</span>}</li>
+                ))}
+              </ul>
+            </div>
+          )}
         </section>
-        <section className="text-slate-600 space-y-0.5">
-          <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-1">Uppgifter</h4>
-          {t.beskrivning && <p>{t.beskrivning}</p>}
-          {t.moms ? <p>Moms {kr.format(t.moms)}</p> : null}
-          {t.kronor && t.valuta !== 'SEK' && <p>= {kr.format(t.kronor.belopp)} kr (kurs {t.kronor.kurs})</p>}
-          {t.vat_nummer && <p>VAT {t.vat_nummer}</p>}
-          <div className="pt-1">
-            <p className="text-xs text-slate-500">{p.filer.length === 1 ? 'Underlag' : `${p.filer.length} underlag`}</p>
-            <ul className="space-y-0.5">
-              {p.filer.map((f) => (
-                <li key={f.id}><a href={filLank(f.id)} target="_blank" rel="noreferrer" className="text-blue-700 hover:underline break-all">{f.namn}</a></li>
-              ))}
-            </ul>
-          </div>
+        <section className="text-slate-700">
+          <h4 className={RUBRIK}>{p.filer.length === 1 ? 'Underlag' : `${p.filer.length} underlag`}</h4>
+          <ul>
+            {p.filer.map((f) => (
+              <li key={f.id}><a href={filLank(f.id)} target="_blank" rel="noreferrer" className="text-blue-700 hover:underline break-words">{f.namn}</a></li>
+            ))}
+          </ul>
+          {t.beskrivning && <p className="mt-1.5">{t.beskrivning}</p>}
+          {t.moms ? <p>Moms på underlaget {kr.format(t.moms)}</p> : null}
+          {t.kronor && t.valuta !== 'SEK' && <p>{kr.format(t.kronor.belopp)} kr (kurs {t.kronor.kurs})</p>}
+          {t.vat_nummer && <p>VAT-nummer {t.vat_nummer}</p>}
           <Banktransaktioner transaktionId={t.transaktionId} />
           {gammal && (
-            <p className={skiljer ? 'text-amber-700' : 'text-slate-500'}>
-              Förut: {gamla.join(', ') || 'inte konterad'}{skiljer ? ' — skiljer sig' : ''}
+            <p className={skiljer ? 'text-amber-800' : ''}>
+              Förut bokförd på {gamla.join(', ') || 'inget konto'}{skiljer ? ', det skiljer sig' : ''}
             </p>
           )}
-          {t.anteckning && <p className="text-slate-500">Din anteckning: {t.anteckning}</p>}
+          {t.anteckning && <p className="whitespace-pre-line">Anteckning: {t.anteckning}</p>}
         </section>
       </div>
 
+      {k && <Beslutslogg t={t} fil={p.filer[0]} />}
       {egen && lage !== 'redigera' && lage !== 'egen' && <EgenAnteckningText text={egen} />}
 
       {lage === 'anteckna' && <Anteckna post={p} onStang={() => setLage('')} />}
@@ -1888,39 +1834,21 @@ function TxDetaljer({ post: p, onAngra, onGodkann, sparar }: { post: Post; onAng
       {lage === 'radera' && <Radera plats={p.plats} radera={a.radera} onStang={() => setLage('')} />}
 
       {!lage && (
-        <div className="flex flex-wrap items-center gap-2 pt-1">
-          <button onClick={() => setLage('anteckna')} className="border border-slate-300 hover:border-slate-400 text-slate-800 text-xs font-medium px-3 py-1.5 rounded-lg">Anteckna och kör om</button>
-          {kanRedigera && <button onClick={() => setLage('redigera')} className="border border-slate-300 hover:border-slate-400 text-slate-800 text-xs font-medium px-3 py-1.5 rounded-lg">Redigera</button>}
-          {!kanRedigera && t.transaktionId && <button onClick={() => setLage('egen')} className="border border-slate-300 hover:border-slate-400 text-slate-800 text-xs font-medium px-3 py-1.5 rounded-lg">{egen ? 'Ändra anteckning' : 'Anteckning'}</button>}
+        <div className="flex flex-wrap items-center gap-2.5 pt-4 border-t border-slate-200">
           {onGodkann && (
             <button onClick={onGodkann} disabled={sparar}
-              className="text-xs font-medium text-white bg-emerald-600 hover:bg-emerald-700 px-3 py-1.5 rounded-lg disabled:opacity-40">
+              className="text-sm font-medium text-white bg-emerald-600 hover:bg-emerald-700 px-5 py-2 rounded-lg disabled:opacity-40">
               {sparar ? 'Sparar…' : 'Godkänn'}
             </button>
           )}
-          {onAngra && <button onClick={onAngra} disabled={sparar} className="text-xs text-slate-500 hover:text-slate-800 px-2 disabled:opacity-40">Ångra godkännandet</button>}
-          {kanRadera && <button onClick={() => setLage('radera')} className="ml-auto text-xs font-medium text-red-600 hover:text-red-700 px-2">Radera</button>}
+          {kanRedigera && <button onClick={() => setLage('redigera')} className={KNAPP}>Redigera</button>}
+          <button onClick={() => setLage('anteckna')} className={KNAPP}>Anteckna och kör om</button>
+          {!kanRedigera && t.transaktionId && <button onClick={() => setLage('egen')} className={KNAPP}>{egen ? 'Ändra anteckning' : 'Anteckning'}</button>}
+          {onAngra && <button onClick={onAngra} disabled={sparar} className="text-sm text-slate-600 hover:text-slate-900 px-2 disabled:opacity-40">Ångra godkännandet</button>}
+          {kanRadera && <button onClick={() => setLage('radera')} className="ml-auto text-sm text-slate-600 hover:text-red-700 px-2">Radera</button>}
         </div>
       )}
     </div>
-  );
-}
-
-/** En verifikations rader, debet och kredit. */
-function Rader({ rader }: { rader: { konto: string; kontonamn: string; belopp: number }[] }) {
-  return (
-    <table className="text-xs tabular-nums text-slate-700">
-      <tbody>
-        {rader.map((r, i) => (
-          <tr key={i}>
-            <td className="pr-3">{r.konto}</td>
-            <td className="pr-3">{r.kontonamn}</td>
-            <td className="pr-3 text-right">{r.belopp > 0 ? kr.format(r.belopp) : ''}</td>
-            <td className="text-right">{r.belopp < 0 ? kr.format(-r.belopp) : ''}</td>
-          </tr>
-        ))}
-      </tbody>
-    </table>
   );
 }
 
@@ -1946,12 +1874,12 @@ function Anteckna({ post: p, onStang }: { post: Post; onStang: () => void }) {
       <textarea autoFocus value={text} onChange={(e) => setText(e.target.value)} rows={2}
         placeholder="Vad ska AI:n veta? T.ex. ”Det här är ett privat köp”"
         className="w-full border border-slate-300 rounded-lg px-2 py-1.5 text-sm text-slate-900 bg-white" />
-      <div className="flex flex-wrap items-center gap-3 text-xs">
+      <div className="flex flex-wrap items-center gap-3 text-sm">
         <button onClick={kor} disabled={!text.trim() || startar} className="bg-blue-600 text-white font-medium px-3 py-1.5 rounded-lg disabled:opacity-40">
           {startar ? 'Skickar…' : 'Kör om med anteckningen'}
         </button>
         <button onClick={onStang} className="text-slate-500 hover:text-slate-800">Avbryt</button>
-        <span className="text-slate-400">Hela filen körs om.</span>
+        <span className="text-slate-500">Hela filen körs om.</span>
         {fel && <span className="text-red-600">{fel}</span>}
       </div>
     </div>
@@ -2072,7 +2000,7 @@ function Redigera({ post: p, onStang }: { post: Post; onStang: () => void }) {
     }
   }
   const falt = 'min-w-0 border border-slate-300 rounded-lg px-2 py-1 text-sm text-slate-900 bg-white';
-  const etikett = 'flex flex-col gap-0.5 text-xs text-slate-500';
+  const etikett = 'flex flex-col gap-0.5 text-sm text-slate-500';
   const momsbredd = rader.some((r) => r.val === 'manuell') ? '10rem' : '6rem';
   const kolumner = { gridTemplateColumns: flera ? `5.5rem minmax(0,1fr) ${momsbredd} minmax(0,1fr) 1.5rem` : `5.5rem ${momsbredd} minmax(0,1fr)` };
   return (
@@ -2085,7 +2013,7 @@ function Redigera({ post: p, onStang }: { post: Post; onStang: () => void }) {
           onChange={(e) => { satt('belopp')(e); if (!flera) setRader((l) => l.map((r) => ({ ...r, moms: '' }))); }} className={`${falt} tabular-nums`} /></label>
         <div className="col-span-2 space-y-1">
           <datalist id="flode-konton">{Object.entries(kontoplan).map(([konto, namn]) => <option key={konto} value={konto}>{namn}</option>)}</datalist>
-          <div className="grid gap-2 text-xs text-slate-500" style={kolumner} aria-hidden>
+          <div className="grid gap-2 text-sm text-slate-500" style={kolumner} aria-hidden>
             <span>Konto</span>{flera && <span>Belopp inkl. moms</span>}<span>Moms</span><span>Moms kr</span>
           </div>
           {rader.map((r, i) => {
@@ -2101,7 +2029,7 @@ function Redigera({ post: p, onStang }: { post: Post; onStang: () => void }) {
                       title={delAvMomsen(r) ? 'Så stor del av momsen på 25 % dras av. Resten läggs på kontot.' : undefined}>
                       {MOMSVAL.map(([v, namn]) => <option key={v} value={v}>{namn}</option>)}
                     </select>
-                    {r.val === 'manuell' && <><input aria-label="Procent av momsen" autoFocus={!r.procent} inputMode="decimal" value={r.procent} onChange={sattRad(i, 'procent')} className={`${falt} w-12 tabular-nums`} /><span className="text-xs text-slate-500">%</span></>}
+                    {r.val === 'manuell' && <><input aria-label="Procent av momsen" autoFocus={!r.procent} inputMode="decimal" value={r.procent} onChange={sattRad(i, 'procent')} className={`${falt} w-12 tabular-nums`} /><span className="text-sm text-slate-500">%</span></>}
                   </div>
                   <input aria-label="Moms kr" inputMode="decimal" value={utan ? '' : r.moms} placeholder={raknad} disabled={utan}
                     // Skrivs kronorna in för hand gäller de, inte procenten
@@ -2109,7 +2037,7 @@ function Redigera({ post: p, onStang }: { post: Post; onStang: () => void }) {
                     className={`${falt} tabular-nums disabled:bg-slate-100`} />
                   {flera && <button type="button" onClick={() => taBort(i)} aria-label={`Ta bort ${r.konto || 'kontot'}`} title="Ta bort" className="text-slate-400 hover:text-red-600">×</button>}
                 </div>
-                {kontoplan[r.konto.trim()] && <p className="text-xs text-slate-500 truncate">{kontoplan[r.konto.trim()]}</p>}
+                {kontoplan[r.konto.trim()] && <p className="text-sm text-slate-500 truncate">{kontoplan[r.konto.trim()]}</p>}
               </div>
             );
           })}
@@ -2118,11 +2046,11 @@ function Redigera({ post: p, onStang }: { post: Post; onStang: () => void }) {
           <div>
             <div className="grid gap-2 items-center" style={{ gridTemplateColumns: '5.5rem minmax(0,1fr)' }}>
               <input aria-label="Betalkonto" list="flode-betalkonton" inputMode="numeric" value={f.motkonto} onChange={satt('motkonto')} placeholder="1930" className={`${falt} tabular-nums`} />
-              <span className="text-xs text-slate-500 tabular-nums">Betalkonto{total > 0 ? ` · ${t.riktning === 'ut' ? '−' : '+'}${kr.format(total)}` : ''}</span>
+              <span className="text-sm text-slate-500 tabular-nums">Betalkonto{total > 0 ? ` · ${t.riktning === 'ut' ? '−' : '+'}${kr.format(total)}` : ''}</span>
             </div>
-            {kontoplan[motkonto] && <p className="text-xs text-slate-500 truncate">{kontoplan[motkonto]}</p>}
+            {kontoplan[motkonto] && <p className="text-sm text-slate-500 truncate">{kontoplan[motkonto]}</p>}
           </div>
-          <div className="flex flex-wrap items-center gap-3 text-xs pt-1">
+          <div className="flex flex-wrap items-center gap-3 text-sm pt-1">
             <button type="button" onClick={laggTill} className="font-medium text-blue-700 hover:underline">+ Lägg till konto</button>
             {momsfel && <span className="text-amber-700">{momsfel}</span>}
             {betalfel && <span className="text-amber-700">{betalfel}</span>}
@@ -2134,7 +2062,7 @@ function Redigera({ post: p, onStang }: { post: Post; onStang: () => void }) {
           <textarea value={egen} onChange={(e) => setEgen(e.target.value)} rows={2} className={falt} placeholder="T.ex. Kolla med kunden i januari" />
         </label>
       </div>
-      <div className="flex flex-wrap items-center gap-3 text-xs">
+      <div className="flex flex-wrap items-center gap-3 text-sm">
         <button onClick={spara} disabled={sparar || (!bokforingAndrad && !egenAndrad) || (bokforingAndrad && !(garIhop && !momsfel && !betalfel))} className="bg-blue-600 text-white font-medium px-3 py-1.5 rounded-lg disabled:opacity-40">
           {sparar ? 'Sparar…' : bokforingAndrad ? 'Spara och bokför' : 'Spara'}
         </button>
@@ -2145,16 +2073,11 @@ function Redigera({ post: p, onStang }: { post: Post; onStang: () => void }) {
   );
 }
 
-/** Märket på ett ihopfällt kort som har en egen anteckning. Texten syns när man håller över det. */
-function AnteckningsMarke({ text }: { text: string }) {
-  return <span title={text} className="text-xs text-slate-600 bg-slate-100 rounded-full px-2 py-px whitespace-nowrap">Anteckning</span>;
-}
-
 /** Den egna anteckningen i det utfällda kortet. */
 function EgenAnteckningText({ text }: { text: string }) {
   return (
     <section className="rounded-lg bg-slate-50 border border-slate-200 px-3 py-2">
-      <h4 className="text-xs font-semibold text-slate-500 uppercase tracking-wide mb-0.5">Egen anteckning</h4>
+      <h4 className={RUBRIK}>Egen anteckning</h4>
       <p className="text-slate-700 whitespace-pre-wrap">{text}</p>
     </section>
   );
@@ -2180,12 +2103,12 @@ function EgenAnteckning({ transaktionId, onStang }: { transaktionId: string; onS
   }
   return (
     <div className="space-y-2 rounded-lg border border-blue-200 bg-blue-50/40 p-3">
-      <label className="flex flex-col gap-0.5 text-xs text-slate-500">
+      <label className="flex flex-col gap-0.5 text-sm text-slate-500">
         Egen anteckning — bara för dig, AI:n läser den inte
         <textarea autoFocus value={text} onChange={(e) => setText(e.target.value)} rows={2} placeholder="T.ex. Kolla med kunden i januari"
           className="border border-slate-300 rounded-lg px-2 py-1 text-sm text-slate-900 bg-white" />
       </label>
-      <div className="flex flex-wrap items-center gap-3 text-xs">
+      <div className="flex flex-wrap items-center gap-3 text-sm">
         <button onClick={spara} disabled={sparar || text.trim() === fore.trim()} className="bg-blue-600 text-white font-medium px-3 py-1.5 rounded-lg disabled:opacity-40">
           {sparar ? 'Sparar…' : 'Spara'}
         </button>
@@ -2205,7 +2128,7 @@ function Radera({ plats, radera, onStang }: { plats: Plats; radera: (p: Plats) =
     try { await radera(plats); } catch (err) { setFel(err instanceof Error ? err.message : String(err)); setRaderar(false); }
   }
   return (
-    <div className="flex flex-wrap items-center gap-3 rounded-lg border border-red-200 bg-red-50 p-3 text-xs">
+    <div className="flex flex-wrap items-center gap-3 rounded-lg border border-red-200 bg-red-50 p-3 text-sm">
       <span className="text-red-800">Transaktionen och dess verifikation tas bort ur bokföringen.</span>
       <button onClick={kor} disabled={raderar} className="bg-red-600 text-white font-medium px-3 py-1.5 rounded-lg disabled:opacity-40">{raderar ? 'Raderar…' : 'Ja, radera'}</button>
       <button onClick={onStang} disabled={raderar} className="text-slate-500 hover:text-slate-800">Avbryt</button>
@@ -2232,28 +2155,27 @@ function FilKort({ fil: f }: { fil: OvrigFil }) {
     try { await a.korOmFil(f.id); } catch (err) { setFel(err instanceof Error ? err.message : String(err)); } finally { setStartar(false); }
   }
   return (
-    <div className={`bg-white border rounded-xl ${oppen ? 'border-blue-300 shadow-sm' : f.varning ? 'border-amber-300' : 'border-slate-200 hover:border-slate-300'}`}>
-      <div role="button" tabIndex={0} onClick={() => setOppen((o) => !o)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOppen((o) => !o); } }}
-        className="flex items-center gap-3 px-4 py-3 cursor-pointer select-none text-sm">
-        <span className="text-slate-400" aria-hidden>▤</span>
-        <span className={`truncate ${f.ny ? 'font-bold text-slate-950' : 'font-normal text-slate-700'}`}>{f.namn}</span>
-        <span className={`ml-auto text-xs rounded-full px-2 py-px whitespace-nowrap ${f.varning ? 'bg-amber-100 text-amber-800' : 'bg-slate-100 text-slate-600'}`}>{f.typ}</span>
+    <div>
+      <div role="button" tabIndex={0} aria-expanded={oppen} onClick={() => setOppen((o) => !o)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOppen((o) => !o); } }}
+        className={`flex items-baseline gap-4 px-5 py-3.5 cursor-pointer select-none ${oppen ? 'bg-sky-50' : 'hover:bg-slate-50'}`}>
+        <span className={`truncate text-[15px] text-slate-900 ${f.ny ? 'font-semibold' : ''}`}>{f.namn}</span>
+        <span className={`ml-auto text-sm whitespace-nowrap ${f.varning ? 'text-amber-800' : 'text-slate-600'}`}>{f.typ}</span>
       </div>
       {oppen && (
-        <div className="border-t border-slate-200 px-4 py-3 space-y-3 text-sm">
+        <div className="px-5 py-4 space-y-3 text-sm leading-6">
           <p className={f.varning ? 'text-amber-800' : 'text-slate-700'}>{f.orsak || 'Ingen förklaring.'}</p>
           <div className="flex flex-wrap items-center gap-2">
-            <a href={filLank(f.id)} target="_blank" rel="noreferrer" className="border border-slate-300 hover:border-slate-400 text-slate-800 text-xs font-medium px-3 py-1.5 rounded-lg">Öppna filen</a>
+            <a href={filLank(f.id)} target="_blank" rel="noreferrer" className={KNAPP}>Öppna filen</a>
             {f.kanKoras !== false && (
-              <button onClick={korOm} disabled={startar} className="border border-slate-300 hover:border-slate-400 text-slate-800 text-xs font-medium px-3 py-1.5 rounded-lg disabled:opacity-40">
+              <button onClick={korOm} disabled={startar} className={KNAPP}>
                 {startar ? 'Skickar…' : 'Kör om filen'}
               </button>
             )}
             <button onClick={tillArkivet} disabled={arkiverar} title="Inget underlag för bokföringen — flytta till personkortets arkiv. Det som lästs ut ur filen tas bort."
-              className="border border-slate-300 hover:border-slate-400 text-slate-800 text-xs font-medium px-3 py-1.5 rounded-lg disabled:opacity-40">
+              className={KNAPP}>
               {arkiverar ? 'Flyttar…' : 'Till arkivet'}
             </button>
-            {fel && <span className="text-xs text-red-600">{fel}</span>}
+            {fel && <span className="text-sm text-red-600">{fel}</span>}
           </div>
         </div>
       )}
@@ -2302,7 +2224,7 @@ function BankFlik({ bank }: { bank: Bankdata }) {
   return (
     <div>
       {bank.kopplingar.map((k, i) => (
-        <p key={i} className={`mb-2 text-xs ${k.fel || k.status !== 'aktiv' ? 'text-amber-800' : 'text-slate-500'}`}>
+        <p key={i} className={`mb-2 text-sm ${k.fel || k.status !== 'aktiv' ? 'text-amber-800' : 'text-slate-500'}`}>
           {k.bank}{k.status !== 'aktiv' ? ` · ${k.status}` : ''}
           {k.giltigTill ? ` · medgivandet gäller till ${DAG.format(new Date(k.giltigTill))}` : ''}
           {k.senastSynkad ? ` · senast hämtad ${TID.format(new Date(k.senastSynkad))}` : ''}
@@ -2323,12 +2245,12 @@ function BankFlik({ bank }: { bank: Bankdata }) {
           {aren.map((a) => <option key={a} value={a}>{a}</option>)}
         </select>
       </div>
-      <p className="mb-2 text-xs text-slate-500 tabular-nums">
+      <p className="mb-2 text-sm text-slate-500 tabular-nums">
         {rader.length.toLocaleString('sv-SE')} transaktioner · in {kr.format(inSumma)} kr · ut {kr.format(utSumma)} kr
       </p>
       <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto">
         <table className="w-full text-sm">
-          <thead className="text-xs text-slate-500 border-b border-slate-200">
+          <thead className="text-sm text-slate-500 border-b border-slate-200">
             <tr>
               <th className="text-left font-medium px-4 py-2 whitespace-nowrap">Datum</th>
               <th className="text-left font-medium px-2 py-2">Motpart och text</th>
@@ -2345,9 +2267,9 @@ function BankFlik({ bank }: { bank: Bankdata }) {
                 <td className="px-4 py-2 whitespace-nowrap tabular-nums text-slate-600">{t.datum}</td>
                 <td className="px-2 py-2 text-slate-900">
                   {t.motpart && <span className="font-medium">{t.motpart}</span>}
-                  {t.motpart && text && <span className="text-slate-400"> · </span>}
+                  {t.motpart && text && <span className="text-slate-500"> · </span>}
                   {text && <span className="text-slate-600">{text}</span>}
-                  {!t.motpart && !text && <span className="text-slate-400">Ingen text</span>}
+                  {!t.motpart && !text && <span className="text-slate-500">Ingen text</span>}
                 </td>
                 {flera && <td className="px-2 py-2 text-slate-500 whitespace-nowrap">{kontonamn.get(t.konto) ?? ''}</td>}
                 <td className={`px-4 py-2 text-right tabular-nums whitespace-nowrap ${t.belopp > 0 ? 'text-emerald-700' : 'text-slate-900'}`}>
