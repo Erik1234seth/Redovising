@@ -17,14 +17,14 @@ export interface Anropsinfo {
 
 /**
  * Dollar per miljon tokens, listpriser 2026-11-07. Claudes cache skrivs alltid
- * med 1 timmes livstid (se ./kontering/modeller). "lang" är OpenAIs påslag för
+ * med 1 timmes livstid (se ./kontering/modeller), OpenAIs med 30 minuters. "lang" är OpenAIs påslag för
  * långa prompter: över gränsen kostar hela anropet mer, indata dubbelt och
  * svaret en och en halv gång.
  */
 const PRISER: Record<string, { indata: number; cacheLast: number; cacheSkriv?: number; utdata: number; lang?: { over: number; indata: number; utdata: number } }> = {
-  'gpt-6.2-sol': { indata: 2, cacheLast: 0.1, utdata: 10, lang: { over: 272_000, indata: 2, utdata: 1.5 } },
-  'gpt-6.1-sol': { indata: 2, cacheLast: 0.1, utdata: 10, lang: { over: 272_000, indata: 2, utdata: 1.5 } },
-  'gpt-6-luna': { indata: 0.1, cacheLast: 0.01, utdata: 0.5 },
+  'gpt-6.2-sol': { indata: 2, cacheLast: 0.1, cacheSkriv: 2.5, utdata: 10, lang: { over: 272_000, indata: 2, utdata: 1.5 } },
+  'gpt-6.1-sol': { indata: 2, cacheLast: 0.1, cacheSkriv: 2.5, utdata: 10, lang: { over: 272_000, indata: 2, utdata: 1.5 } },
+  'gpt-6-luna': { indata: 0.1, cacheLast: 0.01, cacheSkriv: 0.125, utdata: 0.5 },
   'text-embedding-3-small': { indata: 0.02, cacheLast: 0, utdata: 0 },
   'claude-opus-5-5': { indata: 4, cacheLast: 0.2, cacheSkriv: 8, utdata: 20 },
   'claude-sonnet-5-5': { indata: 2, cacheLast: 0.1, cacheSkriv: 4, utdata: 10 },
@@ -82,16 +82,17 @@ async function spara(anrop: Anropsinfo, modell: string, t: Tokens, pris?: number
 
 const tal = (x: unknown) => (typeof x === 'number' && Number.isFinite(x) ? x : 0);
 
-/** Chat Completions och Responses kallar fälten olika, och båda räknar cachen som del av indata. */
+/** Chat Completions och Responses kallar fälten olika, och båda räknar det som lästs ur och skrivits till cachen som del av indata. */
 function openaiTokens(
   usage: Record<string, any> | null | undefined, // eslint-disable-line @typescript-eslint/no-explicit-any
   extra: { webbsokningar?: number; kodmiljoer?: number },
 ): Tokens {
   const cacheLast = tal(usage?.prompt_tokens_details?.cached_tokens ?? usage?.input_tokens_details?.cached_tokens);
+  const cacheSkrivet = tal(usage?.prompt_tokens_details?.cache_write_tokens ?? usage?.input_tokens_details?.cache_write_tokens);
   return {
-    indata: Math.max(0, tal(usage?.prompt_tokens ?? usage?.input_tokens) - cacheLast),
+    indata: Math.max(0, tal(usage?.prompt_tokens ?? usage?.input_tokens) - cacheLast - cacheSkrivet),
     cacheLast,
-    cacheSkrivet: 0,
+    cacheSkrivet,
     utdata: tal(usage?.completion_tokens ?? usage?.output_tokens),
     tankande: tal(usage?.completion_tokens_details?.reasoning_tokens ?? usage?.output_tokens_details?.reasoning_tokens),
     webbsokningar: extra.webbsokningar ?? 0,

@@ -8,7 +8,7 @@
  */
 import { createServerClient } from '../src/lib/supabase-server';
 import { laddaRegelverk, tabell } from '../regelverk/las';
-import { MODELL, SCHEMA, instruktion, type Svar } from '../src/lib/kontering/omgang/anrop';
+import { MODELL, SCHEMA, instruktion, regelmeddelande, type Svar } from '../src/lib/kontering/omgang/anrop';
 import { korSokverktyg, sokverktyg } from '../src/lib/kontering/leverantorsdatabas';
 import { betalvag, medBetalvag } from '../src/lib/kontering/betalsatt';
 import { planeradeVerifikationer, prova, type Transaktion } from '../src/lib/kontering/kontera';
@@ -49,13 +49,13 @@ KUNDENS TRANSAKTIONER: det som redan är bokfört framgår av ärendet.`;
 Ärendet återger ett underlag i korthet. Underlaget är giltigt och fullständigt: det ärendet inte nämner, som datum, parternas namn och nummer, finns på det och är i sin ordning. Sätt datum till 2026-06-15 om inget annat framgår. Behandla filen som underlaget och bokför det som återstår.
 
 ${underlag}`;
-  const input: unknown[] = [{ role: 'user', content: [{ type: 'input_text', text: kund }, { type: 'input_text', text: 'UNDERLAGEN (1 filer):' }, { type: 'input_text', text: arende }] }];
+  const input: unknown[] = [regelmeddelande(instruktionen), { role: 'user', content: [{ type: 'input_text', text: kund }, { type: 'input_text', text: 'UNDERLAGEN (1 filer):' }, { type: 'input_text', text: arende }] }];
   for (let vanda = 1; ; vanda++) {
     const res = await fetch('https://api.openai.com/v1/responses', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.OPENAI_API_KEY}` },
       body: JSON.stringify({
-        model: MODELL, store: false, reasoning: { effort: 'high' }, instructions: instruktionen, prompt_cache_key: 'kontrollfall', max_output_tokens: 32_000,
+        model: MODELL, store: false, reasoning: { effort: 'high' }, prompt_cache_key: 'kontrollfall', max_output_tokens: 32_000,
         text: { format: { type: 'json_schema', name: 'omgang', strict: true, schema: SCHEMA } },
         tools: [sokverktyg()], tool_choice: vanda > 3 ? 'none' : 'auto', include: ['reasoning.encrypted_content'], input,
       }),

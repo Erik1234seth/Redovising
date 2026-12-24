@@ -12,7 +12,7 @@ import { sokverktyg } from '../leverantorsdatabas';
  * momskonton och omvänd moms bokför koden (../kontera).
  *
  * Ordningen i anropet: instruktionen med regler och kontoplan först (lika för
- * alla kunder, så att det kan cachas), sedan kunden, sist underlagen.
+ * alla kunder, så att den cachas), sedan kunden, sist underlagen.
  */
 
 export const MODELL = 'gpt-6.2-sol';
@@ -232,18 +232,26 @@ export function ordna(kund: string, alla: Indatafil[]): (string | Indatafil)[] {
   ];
 }
 
+/**
+ * Instruktionen som första meddelande, med en cachepunkt efter. Den får inte ligga
+ * i fältet `instructions`: från GPT-6.2 cachas det aldrig, och reglerna betalades
+ * till fullt pris i varje anrop (developers.openai.com/api/docs/guides/prompt-caching).
+ */
+export const regelmeddelande = (text: string) => ({
+  role: 'developer', content: [{ type: 'input_text', text, prompt_cache_breakpoint: { mode: 'explicit' } }],
+});
+
 /** Det som är lika i alla vändor av samma anrop. */
 const grund = () => ({
   model: MODELL,
   reasoning: { effort: 'high' },
-  instructions: instruktion(),
   text: { format: { type: 'json_schema', name: 'omgang', strict: true, schema: SCHEMA } },
   tools: [sokverktyg()],
   max_output_tokens: MAX_UTDATA,
   prompt_cache_key: 'kontering-omgang',
 });
 
-/** Nästa vända: svaren på sökningarna. AI:n har kvar filerna och tänkandet från förra. `sista`: inga fler sökningar. */
+/** Nästa vända: svaren på sökningarna. AI:n har kvar reglerna, filerna och tänkandet från förra. `sista`: inga fler sökningar. */
 export const byggFortsattning = (forra: string, svar: { id: string; svar: string }[], sista: boolean): object => ({
   ...grund(),
   previous_response_id: forra,
@@ -263,7 +271,7 @@ export function byggKropp(kund: string, alla: Indatafil[]): object {
         : { type: 'input_text', text: i.text },
     ];
   });
-  return { ...grund(), input: [{ role: 'user', content }] };
+  return { ...grund(), input: [regelmeddelande(instruktion()), { role: 'user', content }] };
 }
 
 /** Ungefär så många tokens instruktionen med regler och kontoplan är. */
