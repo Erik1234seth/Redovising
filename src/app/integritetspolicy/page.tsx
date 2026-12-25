@@ -10,7 +10,7 @@ export const metadata: Metadata = {
   alternates: { canonical: 'https://enklabokslut.se/integritetspolicy' },
 };
 
-const LAST_UPDATED = '5 juli 2026';
+const LAST_UPDATED = '25 december 2026';
 
 function Section({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
   return (
@@ -126,7 +126,8 @@ export default function IntegritetspolicyPage() {
               ['Supabase', 'databas, inloggning och säker lagring av data.'],
               ['Stripe', 'hantering av betalningar och prenumerationer.'],
               ['Resend', 'utskick av transaktions- och systemmejl.'],
-              ['OpenAI', 'AI-driven hjälp och support i tjänsten.'],
+              ['OpenAI', 'AI som läser av och hjälper oss att bokföra kvitton, fakturor och andra underlag, tolkar dina svar på våra frågor och hjälper till med support.'],
+              ['Anthropic', 'AI som hjälper oss att bokföra underlag.'],
               ['Vercel', 'drift och hosting av webbplatsen och applikationen.'],
               ['Google Analytics', 'webbstatistik och analys (endast med ditt samtycke).'],
             ].map(([name, body]) => (
@@ -154,7 +155,7 @@ export default function IntegritetspolicyPage() {
           <p>Vi sparar dina personuppgifter så länge det behövs för det ändamål de samlades in för:</p>
           <ul className="space-y-2.5">
             {[
-              ['Kontouppgifter', 'så länge du har ett aktivt konto hos oss. När du avslutar kontot raderas eller anonymiseras uppgifterna, om vi inte är skyldiga att spara dem enligt lag.'],
+              ['Kontouppgifter', 'så länge du har ett aktivt konto hos oss. När du avslutar kontot raderas eller anonymiseras uppgifterna inom 30 dagar, om vi inte är skyldiga att spara dem enligt lag.'],
               ['Räkenskapsinformation', 'i minst 7 år efter räkenskapsårets utgång enligt bokföringslagen.'],
               ['Uppgifter för kundkännedom', 'i minst 5 år enligt penningtvättslagen.'],
               ['Supportärenden och kommunikation', 'så länge det behövs för att hantera ärendet och en rimlig tid därefter.'],

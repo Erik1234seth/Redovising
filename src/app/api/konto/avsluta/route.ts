@@ -12,7 +12,8 @@ import { createServerClient } from '@/lib/supabase-server';
  * POST { orsak? }            ärende i admin och notis till oss
  *
  * Ingenting raderas här: räkenskapsinformation ska sparas i sju år, och
- * uppdraget ska avslutas enligt villkoren. Byrån gör det från personkortet.
+ * uppdraget ska avslutas enligt villkoren. Byrån gör det från personkortet
+ * inom 30 dagar och mejlar kunden, som appen lovar.
  */
 const TITEL = 'Avsluta kundens konto';
 const refFor = (userId: string) => `avsluta-konto:${userId}`;
@@ -54,7 +55,7 @@ export async function POST(request: Request) {
     const mejl = profil?.email ?? user.email ?? '';
     const falt = {
       beskrivning: [
-        'Kunden har begärt i mobilappen att kontot ska avslutas. Hör av dig, stäm av fakturan och om kunden vill ha ut sin bokföring, och avsluta sedan kontot. Räkenskapsinformationen ska sparas i sju år.',
+        'Kunden har avslutat sitt konto i mobilappen. Ta bort kontot inom 30 dagar och mejla kunden när det är klart: det har vi lovat i appen, och Apple kräver det. Stäm av fakturan, och skicka bokföringen om kunden bett om den. Räkenskapsinformationen ska sparas i sju år.',
         orsak && `Kundens kommentar: ${orsak}`,
       ].filter(Boolean).join('\n\n'),
       datum: new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Stockholm' }),
@@ -80,7 +81,7 @@ export async function POST(request: Request) {
           <h2 style="color:#0a233d;">En kund vill avsluta sitt konto</h2>
           <p><strong>Namn:</strong> ${html(profil?.full_name ?? '—')}<br><strong>Mejl:</strong> ${html(mejl)}<br><strong>Telefon:</strong> ${html(profil?.phone ?? '—')}</p>
           ${orsak ? `<p><strong>Kommentar:</strong> ${html(orsak).replace(/\n/g, '<br>')}</p>` : ''}
-          <p style="font-size:13px;color:#64748b;">Begärt i mobilappen. Inget är raderat. Ligger som ärende i admin.</p>`,
+          <p style="font-size:13px;color:#64748b;">Begärt i mobilappen. Inget är raderat än: ta bort kontot inom 30 dagar och mejla kunden när det är klart. Ligger som ärende i admin.</p>`,
       });
       if (mejlFel) throw new Error(mejlFel.message);
     } catch (err) {
