@@ -357,9 +357,21 @@ export default function Home() {
             "@context": "https://schema.org",
             "@type": "ProfessionalService",
             "name": "Enkla Bokslut",
-            "description": "Professionell årsredovisning och bokslut för enskilda firmor.",
+            "description": "Bokföring, moms, bokslut, NE-bilaga och deklaration för enskilda firmor. 399 kr/mån exkl. moms, 4 788 kr för hela året. Allt ingår.",
             "url": "https://enklabokslut.se",
             "priceRange": "399 kr/mån",
+            "makesOffer": {
+              "@type": "Offer",
+              "name": "Bokföring, moms, bokslut, NE-bilaga och deklaration för enskild firma",
+              "url": "https://enklabokslut.se/priser",
+              "priceSpecification": {
+                "@type": "UnitPriceSpecification",
+                "price": 399,
+                "priceCurrency": "SEK",
+                "unitCode": "MON",
+                "valueAddedTaxIncluded": false,
+              },
+            },
             "areaServed": { "@type": "Country", "name": "Sverige" },
             "founder": { "@type": "Person", "name": "Erik Seth" },
           })

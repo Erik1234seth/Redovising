@@ -13,9 +13,15 @@ const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
 // /l/font?kit=…&skey=…-adresser som Turbopack i Next 16.1 inte klarar ("queries have exactly one entry").
 const plusJakarta = Plus_Jakarta_Sans({ subsets: ["latin"], variable: "--font-plus-jakarta" });
 
+// Priset står tidigt i både titeln och beskrivningen: Google klipper titeln vid
+// ungefär 60 tecken och beskrivningen vid ungefär 155, så det som står sist syns inte.
+const TITEL = 'Bokföring & bokslut för enskild firma 399 kr/mån | Enkla Bokslut';
+const BESKRIVNING =
+  'Vi sköter bokföring, moms, bokslut, NE-bilaga och deklaration för din enskilda firma. 399 kr/mån exkl. moms, 4 788 kr för hela året. Allt ingår.';
+
 export const metadata: Metadata = {
-  title: "Enkla Bokslut - Årsredovisning & Bokslut för Enskild Firma | NE-bilaga",
-  description: "Professionell årsredovisning och bokslut för enskilda firmor. Vi hjälper dig med NE-bilaga, förenklat årsbokslut och komplett redovisning från 399 kr/mån. Snabb leverans och experthjälp för enskild näringsidkare.",
+  title: TITEL,
+  description: BESKRIVNING,
   keywords: [
     "årsredovisning",
     "bokslut",
@@ -49,21 +55,21 @@ export const metadata: Metadata = {
     locale: 'sv_SE',
     url: 'https://enklabokslut.se',
     siteName: 'Enkla Bokslut',
-    title: 'Enkla Bokslut - Årsredovisning & Bokslut för Enskild Firma',
-    description: 'Professionell årsredovisning och bokslut för enskilda firmor. NE-bilaga, förenklat årsbokslut och deklaration från 399 kr/mån. Snabb leverans.',
+    title: TITEL,
+    description: BESKRIVNING,
     images: [
       {
         url: '/loggautantext.png',
         width: 1200,
         height: 630,
-        alt: 'Enkla Bokslut - Årsredovisning för Enskild Firma',
+        alt: 'Enkla Bokslut',
       },
     ],
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'Enkla Bokslut - Årsredovisning & Bokslut för Enskild Firma',
-    description: 'Professionell årsredovisning och bokslut för enskilda firmor. NE-bilaga från 399 kr/mån. Snabb leverans.',
+    title: TITEL,
+    description: BESKRIVNING,
     images: ['/loggautantext.png'],
   },
   icons: {

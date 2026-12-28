@@ -10,7 +10,7 @@ import { BRAND } from '@/components/Logo';
 
 const TITEL = 'Så fungerar det | Enkla Bokslut';
 const BESKRIVNING =
-  'Du mejlar in kvitton, fakturor och kontoutdrag. Vi bokför, gör momsen, årsbokslutet och NE-bilagan och lämnar in deklarationen till Skatteverket. För enskilda firmor utan anställda.';
+  'Mejla in kvitton, fakturor och kontoutdrag. Vi sköter bokföring, moms, bokslut, NE-bilaga och deklaration för din enskilda firma. 399 kr/mån exkl. moms.';
 const URL = 'https://enklabokslut.se/sa-fungerar-det';
 
 export const metadata: Metadata = {
