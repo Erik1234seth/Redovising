@@ -24,6 +24,8 @@ export const KUNDFORDRAN = '1500';
 /** Det Stripe är skyldig kunden: avgiften de drog före utbetalningen, tills deras faktura bokförs. */
 export const KORTINLOSARE = '1580';
 export const LEVERANTORSSKULD = '2440';
+/** Vår egen avgift hos kunden (src/lib/avgift). */
+export const AVGIFTSKONTO = '6500';
 
 /** Konton som en affär kan betalas eller avräknas mot, och hur det visas i Flöde. */
 export const BETALKONTON: Record<string, string> = {
@@ -155,7 +157,7 @@ export function momsdag(konton: string[], uppgifter: Record<string, unknown> | n
 
 /** Konton koden bokför på. De går inte att ta bort på /admin/regelverk, och saknas något stoppas inläsningen (las.ts). */
 export const KODENS_KONTON = [...new Set([
-  ...Object.keys(BETALKONTON), KREDITKORT, KUNDFORDRAN, LEVERANTORSSKULD,
+  ...Object.keys(BETALKONTON), KREDITKORT, KUNDFORDRAN, LEVERANTORSSKULD, AVGIFTSKONTO,
   ...Object.values(MOMS_UT), MOMS_IN, ...Object.values(OMVAND_UT), OMVAND_IN_UTLAND, OMVAND_IN_SVERIGE,
   ...Object.keys(IMPORTMOMS), ...Object.keys(KOPPLINGAR),
 ])];

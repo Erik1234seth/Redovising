@@ -14,6 +14,7 @@ import { raknaOmTillKronor } from '../kronor';
 import { angivenOmvand, momsI, redigerbaraRader, slaIhopDelar, utanMomsbelopp, type Momsdel, type Omvand } from '../momsdelar';
 import { KREDITKORT, omvandFor, utanMoms } from '@regelverk/konton';
 import { kontonamn, laddaRegelverk, slaUppKonto } from '@regelverk/las';
+import { AVGIFT } from '@/lib/avgift/bokfor';
 import { matchaBetalningar } from '@/lib/betalningar/kor';
 import { korSokverktyg } from '../leverantorsdatabas';
 import { synkaAppdata } from '@/lib/underlag/appdata';
@@ -80,11 +81,12 @@ export async function underlagAttKora(supabase: SupabaseClient, userId: string, 
   await synkaAppdata(supabase, userId).catch((err) =>
     console.error(`[flode] appdata för ${userId}:`, err instanceof Error ? err.message : err));
   const { data, error } = await supabase.from('bokforing_underlag')
-    .select('id, file_name, mime_type, sortering, del_av, flode_at, kund_svar_at, verifikationer_inlagda_at')
+    .select('id, file_name, mime_type, sortering, del_av, flode_at, kund_svar_at, verifikationer_inlagda_at, source')
     .eq('user_id', userId).limit(5000);
   if (error) throw new Error(`Kunde inte läsa underlagen: ${error.message}`);
   const kandidater = (data ?? []).filter((u) =>
     (!u.sortering || u.sortering === 'underlag')
+    && u.source !== AVGIFT // bokförs av sig själv (@/lib/avgift)
     && (alla || !u.del_av)
     && !u.verifikationer_inlagda_at
     && kanSkickas(u)
@@ -123,6 +125,11 @@ export async function startaProv(
 ): Promise<string> {
   await laddaRegelverk(supabase, { nytt: true });
   underlagIds = await medSidor(supabase, userId, underlagIds);
+  // Vår egen avgift bokförs av sig själv (@/lib/avgift), även om filen valts
+  const { data: avgifter, error: aFel } = await supabase.from('bokforing_underlag').select('id').eq('user_id', userId).eq('source', AVGIFT).limit(1000);
+  if (aFel) throw new Error(`Kunde inte läsa underlagen: ${aFel.message}`);
+  const avgiftsfiler = new Set(avgifter.map((u) => u.id));
+  underlagIds = underlagIds.filter((id) => !avgiftsfiler.has(id));
   const korning = o.korning ?? crypto.randomUUID();
   const lev = leverantor(o.modell);
   const bas = { modell: lev.modell, jamfor_med: o.jamforMed ?? null };

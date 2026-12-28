@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { userFromRequest } from '@/lib/auth-user';
+import { skickadFaktura } from '@/lib/avgift/egen-faktura';
 import { fakturaMejl, fakturaPdf, lasFaktura } from '@/lib/fakturor/faktura';
 import { skickaFakturaMejl } from '@/lib/fakturor/mejl';
 import { createServerClient } from '@/lib/supabase-server';
@@ -18,6 +19,8 @@ export async function POST(request: Request) {
     const f = await lasFaktura(createServerClient(), user.id, body.id);
     if (!f) return NextResponse.json({ error: 'Fakturan finns inte längre.' }, { status: 404 });
     await skickaFakturaMejl(fakturaMejl(f, to), await fakturaPdf(f));
+    // Årsavgiften: skickar vi fakturan själva läggs den in i kundens bokföring
+    await skickadFaktura(createServerClient(), user.id, body.id);
     return NextResponse.json({ ok: true });
   } catch (err) {
     console.error('[fakturor/skicka]', err instanceof Error ? err.message : err);

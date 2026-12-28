@@ -90,7 +90,8 @@ async function betalfragor(supabase: SupabaseClient, userId: string, fragor: Kun
   const upptagna = new Set(fragor
     .filter((f) => f.kalla === 'betalning' && f.status !== 'inaktuell' && !dagsIgen(f)).flatMap((f) => f.transaktion_ids));
   return (await obetaldaFakturor(supabase, userId))
-    .filter((t) => t.underlag_id && !t.fragad && !upptagna.has(t.id))
+    // Vår egen avgift ser vi själva när den är betald
+    .filter((t) => !t.uppgifter?.avgift && t.underlag_id && !t.fragad && !upptagna.has(t.id))
     .map((t) => {
       const vem = t.motpart?.trim();
       const nr = typeof t.uppgifter?.fakturanummer === 'string' && t.uppgifter.fakturanummer.trim() ? ` ${t.uppgifter.fakturanummer.trim()}` : '';

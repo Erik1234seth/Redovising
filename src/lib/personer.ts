@@ -472,6 +472,7 @@ export async function build(): Promise<Map<string, Built>> {
     add(root, toIso(r.created_at), {
       type: 'fil',
       title: r.source === 'mejl' ? 'Underlag mejlat in'
+        : r.source === 'avgift' ? 'Faktura från oss'
         : r.source === 'admin' ? 'Underlag uppladdat av oss'
         : 'Underlag uppladdat',
       detail: r.file_name || undefined,
