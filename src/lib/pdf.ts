@@ -1,8 +1,15 @@
 import { jsPDF } from 'jspdf';
 import { fmtKr } from './rapporter';
+import { BRAND } from './brand';
 
-const NAV_BG: [number, number, number] = [23, 59, 87];
-const CORAL: [number, number, number] = [233, 92, 99];
+function rgb(hex: string): [number, number, number] {
+  const n = parseInt(hex.slice(1), 16);
+  return [n >> 16, (n >> 8) & 255, n & 255];
+}
+
+const NAV_BG = rgb(BRAND.navy);
+/** Förlust och minusbelopp. */
+const MINUS = rgb(BRAND.error);
 const SLATE_700: [number, number, number] = [51, 65, 85];
 const SLATE_400: [number, number, number] = [148, 163, 184];
 const SLATE_100: [number, number, number] = [241, 245, 249];
@@ -114,7 +121,7 @@ export function exportResultatrapportPDF(data: {
   y = drawTotalRow(doc, 'Summa kostnader', fmtKr(data.sumKostnader), y + 1);
 
   y += 6;
-  const resColor: [number,number,number] = data.rörelseresultat >= 0 ? EMERALD : CORAL;
+  const resColor: [number,number,number] = data.rörelseresultat >= 0 ? EMERALD : MINUS;
   drawTotalRow(doc, 'Rörelseresultat', fmtKr(data.rörelseresultat), y, resColor);
 
   drawFooter(doc);
@@ -208,7 +215,7 @@ export function exportMomsredovisningPDF(data: {
   y = drawTotalRow(doc, 'Summa ingående moms', fmtKr(data.ingåendeMoms), y + 1);
 
   y += 8;
-  const nettoColor: [number,number,number] = data.netto <= 0 ? EMERALD : CORAL;
+  const nettoColor: [number,number,number] = data.netto <= 0 ? EMERALD : MINUS;
   drawTotalRow(doc, data.netto <= 0 ? 'Moms att få tillbaka' : 'Moms att betala', fmtKr(Math.abs(data.netto)), y, nettoColor);
 
   drawFooter(doc);
@@ -225,7 +232,7 @@ export function exportNEBilagaPDF(rows: { kod: string; label: string; value: num
 
   for (const row of rows) {
     const valueColor: [number,number,number] | undefined = row.bold
-      ? (row.value >= 0 ? EMERALD : CORAL)
+      ? (row.value >= 0 ? EMERALD : MINUS)
       : undefined;
     y = drawTableRow(doc, `${row.kod.padEnd(4)}  ${row.label}`, fmtKr(row.value), y, {
       bold: row.bold,
@@ -367,7 +374,7 @@ export function byggArsbokslutPDF(data: ArsbokslutData): jsPDF {
     y = drawTableRow(doc, rad(r), kr(r.intakt ? r.belopp : -r.belopp), y);
   }
   y = drawTotalRow(doc, 'R11  Bokfört resultat', kr(data.bokfortResultat), y + 1,
-    data.bokfortResultat >= 0 ? EMERALD : CORAL);
+    data.bokfortResultat >= 0 ? EMERALD : MINUS);
 
   y += 8;
   sida();

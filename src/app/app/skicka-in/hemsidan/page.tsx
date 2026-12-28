@@ -1,8 +1,9 @@
 'use client';
 
 import Link from 'next/link';
+import { BRAND } from '@/components/Logo';
 
-const NAV_BG = '#173b57';
+const NAV_BG = BRAND.navy;
 
 const STEPS = [
   {
@@ -11,8 +12,8 @@ const STEPS = [
     desc: 'På startsidan klickar du på kortet "Bokföra". Där väljer du vilken typ av händelse du vill lägga in.',
     href: '/bokforing',
     linkLabel: 'Öppna Bokföra',
-    color: '#2563EB',
-    bg: '#EFF6FF',
+    color: BRAND.blue,
+    bg: BRAND.skySurface,
   },
   {
     nr: 2,
@@ -20,8 +21,8 @@ const STEPS = [
     desc: 'Välj rätt kategori — fick du betalt av en kund, köpte du något till företaget, betalade du skatt, osv.',
     href: null,
     linkLabel: null,
-    color: '#059669',
-    bg: '#ECFDF5',
+    color: BRAND.green,
+    bg: BRAND.mintSurface,
   },
   {
     nr: 3,
@@ -29,8 +30,8 @@ const STEPS = [
     desc: 'Ange datum, belopp, moms och en kort beskrivning. Det behöver inte vara perfekt — vi hjälper dig tolka det rätt.',
     href: null,
     linkLabel: null,
-    color: '#D97706',
-    bg: '#FFFBEB',
+    color: BRAND.navy,
+    bg: BRAND.skySurface,
   },
   {
     nr: 4,
@@ -38,8 +39,8 @@ const STEPS = [
     desc: 'Klicka på "Bokför" — händelsen sparas direkt och syns sedan under "Bokförda händelser".',
     href: null,
     linkLabel: null,
-    color: '#059669',
-    bg: '#ECFDF5',
+    color: BRAND.green,
+    bg: BRAND.mintSurface,
   },
 ];
 
@@ -47,8 +48,8 @@ const TYPES = [
   {
     label: 'Jag fick betalt av en kund',
     desc: 'En kund betalar en faktura eller direkt för en tjänst/vara.',
-    color: '#059669',
-    bg: '#ECFDF5',
+    color: BRAND.green,
+    bg: BRAND.mintSurface,
     href: '/bokforing/manuell',
     icon: (
       <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -59,8 +60,8 @@ const TYPES = [
   {
     label: 'Jag köpte något till företaget',
     desc: 'Verktyg, material, prenumeration — allt du betalar med företagets pengar.',
-    color: '#2563EB',
-    bg: '#EFF6FF',
+    color: BRAND.blue,
+    bg: BRAND.skySurface,
     href: '/bokforing/manuell',
     icon: (
       <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -71,8 +72,8 @@ const TYPES = [
   {
     label: 'Privata pengar in eller ut',
     desc: 'Du satte in egna pengar, eller tog ut pengar för privat bruk.',
-    color: '#7C3AED',
-    bg: '#F5F3FF',
+    color: BRAND.navy,
+    bg: BRAND.skySurface,
     href: '/bokforing/privat-pengar',
     icon: (
       <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -83,8 +84,8 @@ const TYPES = [
   {
     label: 'Betalade skatt eller moms',
     desc: 'Inbetalning till Skatteverket för skatt eller moms.',
-    color: '#DB2777',
-    bg: '#FDF2F8',
+    color: BRAND.blue,
+    bg: BRAND.skySurface,
     href: '/bokforing/skatteverket',
     icon: (
       <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -95,8 +96,8 @@ const TYPES = [
   {
     label: 'Övrigt',
     desc: 'Något som inte passar in i de andra kategorierna.',
-    color: '#0891B2',
-    bg: '#ECFEFF',
+    color: BRAND.blue,
+    bg: BRAND.skySurface,
     href: '/bokforing/ovrigt',
     icon: (
       <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -111,7 +112,7 @@ export default function HemsidanGuidePage() {
     <div className="flex flex-col min-h-full bg-slate-50">
 
       {/* Hero */}
-      <div className="relative overflow-hidden" style={{ background: 'linear-gradient(135deg, #0d2236 0%, #173b57 100%)' }}>
+      <div className="relative overflow-hidden" style={{ background: `linear-gradient(135deg, ${BRAND.navyDeep} 0%, ${BRAND.navy} 100%)` }}>
         <div className="absolute inset-0 opacity-[0.06]" style={{ backgroundImage: 'radial-gradient(circle, #ffffff 1px, transparent 1px)', backgroundSize: '20px 20px' }} />
         <div className="relative px-8 pt-10 pb-10">
           <Link href="/" className="inline-flex items-center gap-1.5 text-sm text-white/50 hover:text-white/80 transition-colors mb-8">

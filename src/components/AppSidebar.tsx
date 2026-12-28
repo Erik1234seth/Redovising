@@ -4,10 +4,9 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import { useFrageantal } from './useFrageantal';
+import { BRAND, Wordmark } from '@/components/Logo';
 
-const NAV_BG = '#173b57';
-const CORAL = '#E95C63';
-const ACCENT = '#2563EB';
+const NAV_BG = BRAND.navy;
 
 function getInitials(fullName: string | null | undefined, email: string) {
   if (fullName) {
@@ -50,15 +49,7 @@ export default function AppSidebar() {
         className="flex items-center gap-2.5 px-5 h-16 flex-shrink-0 border-b transition-opacity hover:opacity-80"
         style={{ borderBottomColor: 'rgba(255,255,255,0.07)' }}
       >
-        <div className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0" style={{ backgroundColor: CORAL }}>
-          <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.5}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-          </svg>
-        </div>
-        <span className="text-[15px] leading-none tracking-tight select-none">
-          <span className="text-white/55 font-medium">Enkla </span>
-          <span className="text-white font-extrabold">Bokslut</span>
-        </span>
+        <Wordmark className="text-[20px]" />
       </Link>
 
       {/* Navigation */}
@@ -82,7 +73,7 @@ export default function AppSidebar() {
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M8 10h8M8 14h5m-9 6l3-3h11a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v14z" />
             </svg>
             <span className="flex-1">Frågor till dig</span>
-            <span className="min-w-[20px] rounded-full bg-white text-[#173b57] text-xs font-bold leading-5 px-1.5 text-center tabular-nums">{fragor}</span>
+            <span className="min-w-[20px] rounded-full bg-white text-brand-navy text-xs font-bold leading-5 px-1.5 text-center tabular-nums">{fragor}</span>
           </Link>
         )}
 
@@ -145,15 +136,15 @@ export default function AppSidebar() {
         <div className="px-2 pt-3">
           <Link
             href="/hjalp"
-            className="flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold text-white transition-all duration-150 hover:opacity-90 hover:scale-[1.02]"
-            style={{ backgroundColor: CORAL, boxShadow: '0 2px 10px rgba(233,92,99,0.35)' }}
+            className="flex items-center gap-3 px-4 py-3 rounded-xl text-sm font-semibold text-brand-navy transition-all duration-150 hover:opacity-90 hover:scale-[1.02]"
+            style={{ backgroundColor: BRAND.accent }}
           >
             <svg className="w-[18px] h-[18px] flex-shrink-0" fill="currentColor" viewBox="0 0 24 24">
               <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 17h-2v-2h2v2zm2.07-7.75l-.9.92C13.45 12.9 13 13.5 13 15h-2v-.5c0-1.1.45-2.1 1.17-2.83l1.24-1.26c.37-.36.59-.86.59-1.41 0-1.1-.9-2-2-2s-2 .9-2 2H8c0-2.21 1.79-4 4-4s4 1.79 4 4c0 .88-.36 1.68-.93 2.25z"/>
             </svg>
             <div>
               <div>Behöver du hjälp?</div>
-              <div className="text-white/70 text-xs font-normal">Fråga vår AI-assistent</div>
+              <div className="text-brand-navy/85 text-xs font-normal">Fråga vår AI-assistent</div>
             </div>
           </Link>
         </div>
@@ -166,8 +157,8 @@ export default function AppSidebar() {
           className="flex items-center gap-3 px-2 py-1.5 rounded-lg hover:bg-white/5 transition-colors group"
         >
           <div
-            className="w-8 h-8 rounded-lg flex items-center justify-center text-white text-xs font-bold flex-shrink-0"
-            style={{ backgroundColor: CORAL }}
+            className="w-8 h-8 rounded-lg flex items-center justify-center text-brand-navy text-xs font-bold flex-shrink-0"
+            style={{ backgroundColor: BRAND.accent }}
           >
             {getInitials(profile?.full_name, user?.email ?? '?')}
           </div>

@@ -1,4 +1,5 @@
 import type { Config } from "tailwindcss";
+import { BRAND } from "./src/lib/brand";
 
 const config: Config = {
   content: [
@@ -9,6 +10,8 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
+        // Varumärkets färger, t.ex. bg-brand-navy
+        brand: BRAND,
         // Mörkblå - Huvudfärg
         navy: {
           50: '#f0f4f9',

@@ -2,6 +2,7 @@ import { Document, Page, Text, View, StyleSheet, Svg, Path } from '@react-pdf/re
 import type { Husavdrag } from '@/lib/husavdrag';
 import { fakturaTexter, type Fakturasprak } from '@/lib/fakturasprak';
 import { formatBelopp } from '@/lib/valuta';
+import { BRAND } from '@/lib/brand';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -50,18 +51,14 @@ export interface FakturaPDFData {
 
 // ─── Styles ───────────────────────────────────────────────────────────────────
 
-const NAV_BG = '#173b57';
-const CORAL = '#E95C63';
+const NAV_BG = BRAND.navy;
 
 const s = StyleSheet.create({
   page: { fontFamily: 'Helvetica', fontSize: 9, color: '#1e293b', padding: 44, backgroundColor: '#ffffff' },
 
   // Header
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 36 },
-  logo: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  logoBox: { width: 22, height: 22, backgroundColor: CORAL, borderRadius: 4, alignItems: 'center', justifyContent: 'center' },
-  logoText: { fontSize: 10, fontFamily: 'Helvetica-Bold', color: '#1e293b' },
-  logoMuted: { color: '#94a3b8' },
+  logo: { fontSize: 13, fontFamily: 'Helvetica-Bold', color: NAV_BG, letterSpacing: -0.4 },
   headerRight: { alignItems: 'flex-end' },
   fakturaNr: { fontSize: 20, fontFamily: 'Helvetica-Bold', color: NAV_BG, marginBottom: 4 },
   badge: { backgroundColor: '#FEF9C3', color: '#A16207', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 4, fontSize: 8, fontFamily: 'Helvetica-Bold' },
@@ -150,16 +147,7 @@ export function FakturaPDF({ data }: { data: FakturaPDFData }) {
 
         {/* Header */}
         <View style={s.header}>
-          <View style={s.logo}>
-            <View style={s.logoBox}>
-              <Svg width="12" height="12" viewBox="0 0 24 24">
-                <Path d="M5 13l4 4L19 7" stroke="white" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" fill="none" />
-              </Svg>
-            </View>
-            <Text style={s.logoText}>
-              <Text style={s.logoMuted}>Enkla </Text>Bokslut
-            </Text>
-          </View>
+          <Text style={s.logo}>Enkla Bokslut</Text>
           <View style={s.headerRight}>
             <Text style={s.fakturaNr}>{t.dok.namn.toUpperCase()}</Text>
             <Text style={{ fontSize: 9, color: '#64748b', marginBottom: 6 }}>{t.nr} {data.faktura_nr}</Text>

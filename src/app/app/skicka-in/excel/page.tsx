@@ -4,9 +4,10 @@ import { useRef, useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { uploadUnderlag } from '@/lib/bokforing-underlag';
+import { BRAND } from '@/components/Logo';
 
-const NAV_BG = '#173b57';
-const ACCENT = '#0891B2';
+const NAV_BG = BRAND.navy;
+const ACCENT = BRAND.blue;
 
 const SHEET_COLS = ['Datum', 'Beskrivning', 'Belopp (kr)', 'Moms (kr)', 'Typ'];
 const SHEET_ROWS = [
@@ -136,7 +137,7 @@ export default function ExcelGuidePage() {
     <div className="flex flex-col min-h-full bg-slate-50">
 
       {/* Hero */}
-      <div className="relative overflow-hidden" style={{ background: 'linear-gradient(135deg, #0d2236 0%, #173b57 100%)' }}>
+      <div className="relative overflow-hidden" style={{ background: `linear-gradient(135deg, ${BRAND.navyDeep} 0%, ${BRAND.navy} 100%)` }}>
         <div className="absolute inset-0 opacity-[0.06]" style={{ backgroundImage: 'radial-gradient(circle, #ffffff 1px, transparent 1px)', backgroundSize: '20px 20px' }} />
         <div className="relative px-8 pt-10 pb-10">
           <Link href="/" className="inline-flex items-center gap-1.5 text-sm text-white/50 hover:text-white/80 transition-colors mb-8">
@@ -190,7 +191,7 @@ export default function ExcelGuidePage() {
 
         {/* Mac-stil Excel-visualisering */}
         <div className="rounded-2xl overflow-hidden shadow-md border border-slate-200">
-          <div className="flex items-center gap-2 px-4 py-3" style={{ backgroundColor: '#1e2d3d' }}>
+          <div className="flex items-center gap-2 px-4 py-3" style={{ backgroundColor: BRAND.navyLine }}>
             <div className="flex items-center gap-1.5">
               <div className="w-3 h-3 rounded-full bg-red-400" />
               <div className="w-3 h-3 rounded-full bg-yellow-400" />
@@ -357,7 +358,7 @@ function UploadSection({ dragging, files, error, fileRef, setDragging, handleDro
   return (
     <div className="bg-white rounded-2xl border border-slate-200 p-6">
       <div className="flex items-center gap-3 mb-4">
-        <div className="w-9 h-9 rounded-xl flex items-center justify-center" style={{ backgroundColor: '#ECFEFF' }}>
+        <div className="w-9 h-9 rounded-xl flex items-center justify-center" style={{ backgroundColor: BRAND.skySurface }}>
           <svg className="w-5 h-5" fill="none" stroke={ACCENT} viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
           </svg>
@@ -374,7 +375,7 @@ function UploadSection({ dragging, files, error, fileRef, setDragging, handleDro
         onDrop={handleDrop}
         onClick={() => fileRef.current?.click()}
         className="rounded-xl border-2 border-dashed p-6 flex flex-col items-center justify-center cursor-pointer transition-all duration-150"
-        style={{ borderColor: dragging ? ACCENT : files.length > 0 ? '#059669' : '#CBD5E1', backgroundColor: dragging ? '#ECFEFF' : '#F8FAFC' }}
+        style={{ borderColor: dragging ? ACCENT : files.length > 0 ? '#059669' : '#CBD5E1', backgroundColor: dragging ? BRAND.skySurface : '#F8FAFC' }}
       >
         <input ref={fileRef} type="file" accept=".csv,.xlsx,.xls,.pdf" multiple onChange={handleChange} className="hidden" />
         {files.length > 0 ? (
@@ -400,7 +401,7 @@ function UploadSection({ dragging, files, error, fileRef, setDragging, handleDro
           </div>
         ) : (
           <>
-            <div className="w-11 h-11 rounded-xl flex items-center justify-center mb-3" style={{ backgroundColor: '#ECFEFF' }}>
+            <div className="w-11 h-11 rounded-xl flex items-center justify-center mb-3" style={{ backgroundColor: BRAND.skySurface }}>
               <svg className="w-5 h-5" fill="none" stroke={ACCENT} viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
               </svg>

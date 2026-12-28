@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { hämtaTransaktioner, beräknaResultat, filterMånad, fmtKr, type Transaktion } from '@/lib/rapporter';
 import { exportResultatrapportPDF } from '@/lib/pdf';
+import { BRAND } from '@/components/Logo';
 
 const currentYear = new Date().getFullYear();
 
@@ -66,7 +67,7 @@ export default function ResultatrapportPage() {
             <div className="flex flex-wrap gap-1.5">
               {månader.map(m => (
                 <button key={m.value} onClick={() => setPeriod(m.value)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${period === m.value ? 'bg-slate-800 text-white' : 'text-slate-500 hover:bg-slate-100'}`}>
+                  className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${period === m.value ? 'bg-brand-navy text-white' : 'text-slate-500 hover:bg-slate-100'}`}>
                   {m.label}
                 </button>
               ))}
@@ -146,7 +147,7 @@ export default function ResultatrapportPage() {
               </div>
 
               {/* Resultat */}
-              <div className="rounded-xl px-6 py-4 flex items-center justify-between" style={{ backgroundColor: '#173b57' }}>
+              <div className="rounded-xl px-6 py-4 flex items-center justify-between" style={{ backgroundColor: BRAND.navy }}>
                 <span className="text-sm font-bold text-white">Resultat</span>
                 <span className={`text-sm font-bold font-mono ${rörelseresultat >= 0 ? 'text-emerald-300' : 'text-red-300'}`}>
                   {fmtKr(rörelseresultat)}

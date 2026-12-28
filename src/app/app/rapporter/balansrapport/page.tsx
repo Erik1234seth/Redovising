@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { hämtaTransaktioner, beräknaKontosaldo, fmtKr, type Transaktion } from '@/lib/rapporter';
 import { exportBalansrapportPDF } from '@/lib/pdf';
+import { BRAND } from '@/components/Logo';
 
 const currentYear = new Date().getFullYear();
 
@@ -126,7 +127,7 @@ export default function BalansrapportPage() {
                 <div className="mt-3">
                   <BalansSektion title="Omsättningstillgångar (1500–1999)" rader={tillgångar.filter(k => parseInt(k.konto) >= 1500)} />
                 </div>
-                <div className="mt-3 rounded-xl px-6 py-4 flex items-center justify-between" style={{ backgroundColor: '#173b57' }}>
+                <div className="mt-3 rounded-xl px-6 py-4 flex items-center justify-between" style={{ backgroundColor: BRAND.navy }}>
                   <span className="text-sm font-bold text-white">Summa tillgångar</span>
                   <span className="text-sm font-bold font-mono text-white">{fmtKr(sumTillgångar)}</span>
                 </div>
@@ -147,7 +148,7 @@ export default function BalansrapportPage() {
                     </div>
                   </div>
                 )}
-                <div className="mt-3 rounded-xl px-6 py-4 flex items-center justify-between" style={{ backgroundColor: '#173b57' }}>
+                <div className="mt-3 rounded-xl px-6 py-4 flex items-center justify-between" style={{ backgroundColor: BRAND.navy }}>
                   <span className="text-sm font-bold text-white">Summa skulder & eget kapital</span>
                   <span className="text-sm font-bold font-mono text-white">{fmtKr(sumSkulderEKMedResultat)}</span>
                 </div>

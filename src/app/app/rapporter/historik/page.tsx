@@ -2,9 +2,9 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { createClient } from '@/lib/supabase';
+import { BRAND } from '@/components/Logo';
 
-const CORAL = '#E95C63';
-const NAV_BG = '#173b57';
+const NAV_BG = BRAND.navy;
 const currentYear = new Date().getFullYear();
 const histYears = [currentYear - 1, currentYear - 2, currentYear - 3];
 
@@ -177,7 +177,7 @@ export default function HistorikPage() {
           {/* Pågående år */}
           <div
             className="rounded-xl px-5 py-4 flex items-center justify-between"
-            style={{ background: `linear-gradient(135deg, ${NAV_BG} 0%, #1e4d6b 100%)` }}
+            style={{ background: `linear-gradient(135deg, ${NAV_BG} 0%, ${BRAND.navyLine} 100%)` }}
           >
             <div className="flex items-center gap-3">
               <div className="w-8 h-8 rounded-lg bg-white/10 flex items-center justify-center">
@@ -190,7 +190,7 @@ export default function HistorikPage() {
                 <p className="text-xs text-white/60 mt-0.5">Pågående · Uppdateras i realtid</p>
               </div>
             </div>
-            <span className="text-xs font-semibold px-3 py-1 rounded-full" style={{ backgroundColor: CORAL, color: 'white' }}>
+            <span className="text-xs font-semibold px-3 py-1 rounded-full" style={{ backgroundColor: BRAND.accent, color: NAV_BG }}>
               Aktiv
             </span>
           </div>

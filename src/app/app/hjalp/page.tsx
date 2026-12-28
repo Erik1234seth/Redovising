@@ -2,9 +2,9 @@
 
 import { useState, useMemo } from 'react';
 import Link from 'next/link';
+import { BRAND } from '@/components/Logo';
 
-const NAV_BG = '#173b57';
-const CORAL = '#E95C63';
+const NAV_BG = BRAND.navy;
 
 const guides = [
   {
@@ -12,8 +12,8 @@ const guides = [
     desc: 'Registrera intäkter och kostnader steg för steg. AI:n föreslår rätt konton åt dig.',
     icon: 'M9 14l6-6m-5.5.5h.01m4.99 5h.01M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16l3.5-2 3.5 2 3.5-2 3.5 2z',
     href: '/bokforing',
-    color: '#2563EB',
-    bg: '#EFF6FF',
+    color: BRAND.blue,
+    bg: BRAND.skySurface,
     steps: ['Välj typ av händelse', 'Fyll i belopp och datum', 'AI tilldelar konton automatiskt'],
   },
   {
@@ -21,8 +21,8 @@ const guides = [
     desc: 'Professionella fakturor på sekunder — med automatisk statushantering och PDF-export.',
     icon: 'M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z',
     href: '/fakturor/ny',
-    color: '#D97706',
-    bg: '#FFFBEB',
+    color: BRAND.navy,
+    bg: BRAND.skySurface,
     steps: ['Välj eller skapa en kund', 'Lägg till artiklar och priser', 'Spara och ladda ner som PDF'],
   },
   {
@@ -30,8 +30,8 @@ const guides = [
     desc: 'NE-bilagan, momsrapporten och preliminär skatt fylls i automatiskt när du bokför.',
     icon: 'M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z',
     href: '/rapporter/ne-bilaga',
-    color: '#059669',
-    bg: '#ECFDF5',
+    color: BRAND.green,
+    bg: BRAND.mintSurface,
     steps: ['Bokför dina transaktioner löpande', 'Öppna Rapporter i menyn', 'Exportera som PDF vid behov'],
   },
   {
@@ -39,8 +39,8 @@ const guides = [
     desc: 'Håll koll på maskiner, utrustning och lagervärde — med automatisk avskrivning.',
     icon: 'M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4',
     href: '/lager',
-    color: '#7C3AED',
-    bg: '#F5F3FF',
+    color: BRAND.navy,
+    bg: BRAND.skySurface,
     steps: ['Klicka "Lägg till" på lagersidan', 'Välj typ och fyll i inköpspris', 'Restvärde beräknas automatiskt'],
   },
 ];
@@ -48,8 +48,8 @@ const guides = [
 const faqItems = [
   {
     category: 'Bokföring',
-    color: '#2563EB',
-    bg: '#EFF6FF',
+    color: BRAND.blue,
+    bg: BRAND.skySurface,
     icon: 'M9 14l6-6m-5.5.5h.01m4.99 5h.01M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16l3.5-2 3.5 2 3.5-2 3.5 2z',
     items: [
       { q: 'Hur bokför jag ett köp?', a: 'Gå till Bokföring i sidomenyn och välj "Jag köpte något till företaget". Följ de 7 stegen: beskriv vad du köpte (eller ladda upp kvitto), välj var säljaren finns, hur du betalade, datum, belopp och moms. AI:n tilldelar rätt BAS-konton automatiskt.' },
@@ -60,8 +60,8 @@ const faqItems = [
   },
   {
     category: 'Fakturor',
-    color: '#D97706',
-    bg: '#FFFBEB',
+    color: BRAND.navy,
+    bg: BRAND.skySurface,
     icon: 'M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z',
     items: [
       { q: 'Hur skapar jag en faktura?', a: 'Gå till Fakturor i sidomenyn och klicka "Ny faktura" uppe till höger. Fyll i kunduppgifter, fakturadetaljer och artiklar/tjänster. Klicka "Spara faktura" när du är klar.' },
@@ -72,8 +72,8 @@ const faqItems = [
   },
   {
     category: 'Skatt & Moms',
-    color: '#059669',
-    bg: '#ECFDF5',
+    color: BRAND.green,
+    bg: BRAND.mintSurface,
     icon: 'M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z',
     items: [
       { q: 'Vad är en NE-bilaga?', a: 'NE-bilagan är en blankett från Skatteverket som bifogas till din inkomstdeklaration (INK1). Den sammanfattar årets intäkter och kostnader i din enskilda firma. Enkla Bokslut fyller i den automatiskt utifrån dina bokförda transaktioner — du hittar den under Rapporter → NE-bilaga.' },
@@ -84,8 +84,8 @@ const faqItems = [
   },
   {
     category: 'Mitt konto',
-    color: '#7C3AED',
-    bg: '#F5F3FF',
+    color: BRAND.navy,
+    bg: BRAND.skySurface,
     icon: 'M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z',
     items: [
       { q: 'Hur ändrar jag mitt företagsnamn?', a: 'Klicka på ditt namn/initialer längst ner i sidomenyn för att komma till Mitt konto. Ändra fältet "Företagsnamn" och klicka "Spara ändringar". Uppgifterna visas automatiskt på fakturor och i rapporter.' },
@@ -217,16 +217,16 @@ export default function HjalpPage() {
     <div className="min-h-full bg-slate-50">
 
       {/* Hero */}
-      <div className="relative overflow-hidden" style={{ background: `linear-gradient(135deg, ${NAV_BG} 0%, #1e5278 100%)` }}>
+      <div className="relative overflow-hidden" style={{ background: `linear-gradient(135deg, ${NAV_BG} 0%, ${BRAND.navyLine} 100%)` }}>
         {/* Decorative circles */}
-        <div className="absolute -top-16 -right-16 w-64 h-64 rounded-full opacity-10" style={{ background: CORAL }} />
+        <div className="absolute -top-16 -right-16 w-64 h-64 rounded-full opacity-10" style={{ background: BRAND.accent }} />
         <div className="absolute -bottom-24 -left-12 w-72 h-72 rounded-full opacity-5" style={{ background: 'white' }} />
         <div className="absolute top-8 right-32 w-20 h-20 rounded-full opacity-5" style={{ background: 'white' }} />
 
         <div className="relative px-8 pt-10 pb-10">
           <div
             className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-semibold mb-4"
-            style={{ backgroundColor: `${CORAL}28`, color: CORAL, border: `1px solid ${CORAL}30` }}
+            style={{ backgroundColor: `${BRAND.accent}28`, color: BRAND.sky, border: `1px solid ${BRAND.accent}30` }}
           >
             <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M18.364 5.636l-3.536 3.536m0 5.656l3.536 3.536M9.172 9.172L5.636 5.636m3.536 9.192l-3.536 3.536M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-5 0a4 4 0 11-8 0 4 4 0 018 0z" />
@@ -278,13 +278,13 @@ export default function HjalpPage() {
         {(!isSearching || filteredGuides.length > 0) && (
           <div className="mt-10">
             <div className="flex items-center gap-3 mb-5">
-              <div className="w-8 h-8 rounded-xl flex items-center justify-center" style={{ backgroundColor: `${CORAL}15` }}>
-                <svg className="w-4 h-4" style={{ color: CORAL }} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <div className="w-8 h-8 rounded-xl flex items-center justify-center" style={{ backgroundColor: BRAND.skySurface }}>
+                <svg className="w-4 h-4" style={{ color: BRAND.blue }} fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M13 10V3L4 14h7v7l9-11h-7z" />
                 </svg>
               </div>
               <div>
-                <p className="text-xs font-bold uppercase tracking-widest" style={{ color: CORAL }}>Guider</p>
+                <p className="text-xs font-bold uppercase tracking-widest" style={{ color: BRAND.blue }}>Guider</p>
                 <h2 className="text-lg font-extrabold text-slate-800 leading-tight">Kom igång snabbt</h2>
               </div>
             </div>
@@ -345,13 +345,13 @@ export default function HjalpPage() {
         {/* FAQ */}
         <div className="mt-12">
           <div className="flex items-center gap-3 mb-5">
-            <div className="w-8 h-8 rounded-xl flex items-center justify-center" style={{ backgroundColor: `${CORAL}15` }}>
-              <svg className="w-4 h-4" style={{ color: CORAL }} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <div className="w-8 h-8 rounded-xl flex items-center justify-center" style={{ backgroundColor: BRAND.skySurface }}>
+              <svg className="w-4 h-4" style={{ color: BRAND.blue }} fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M8.228 9c.549-1.165 2.03-2 3.772-2 2.21 0 4 1.343 4 3 0 1.4-1.278 2.575-3.006 2.907-.542.104-.994.54-.994 1.093m0 3h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
               </svg>
             </div>
             <div>
-              <p className="text-xs font-bold uppercase tracking-widest" style={{ color: CORAL }}>FAQ</p>
+              <p className="text-xs font-bold uppercase tracking-widest" style={{ color: BRAND.blue }}>FAQ</p>
               <h2 className="text-lg font-extrabold text-slate-800 leading-tight">Vanliga frågor</h2>
             </div>
           </div>
@@ -361,9 +361,9 @@ export default function HjalpPage() {
         {/* CTA */}
         <div
           className="mt-12 rounded-2xl overflow-hidden relative"
-          style={{ background: `linear-gradient(135deg, ${NAV_BG} 0%, #1e5278 100%)` }}
+          style={{ background: `linear-gradient(135deg, ${NAV_BG} 0%, ${BRAND.navyLine} 100%)` }}
         >
-          <div className="absolute -top-10 -right-10 w-40 h-40 rounded-full opacity-10" style={{ background: CORAL }} />
+          <div className="absolute -top-10 -right-10 w-40 h-40 rounded-full opacity-10" style={{ background: BRAND.accent }} />
           <div className="relative px-8 py-7 flex items-center justify-between gap-8">
             <div>
               <p className="text-white font-extrabold text-lg mb-1">Hittade du inte svaret?</p>
@@ -385,7 +385,7 @@ export default function HjalpPage() {
             <Link
               href="/kontakt"
               className="flex-shrink-0 flex items-center gap-2 px-6 py-3 text-sm font-bold rounded-xl transition-all duration-200 hover:scale-[1.03]"
-              style={{ backgroundColor: CORAL, color: 'white', boxShadow: `0 8px 24px ${CORAL}50` }}
+              style={{ backgroundColor: BRAND.accent, color: NAV_BG }}
             >
               Kontakta oss
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">

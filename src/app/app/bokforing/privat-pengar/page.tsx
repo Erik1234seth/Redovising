@@ -3,9 +3,10 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase';
+import { BRAND } from '@/components/Logo';
 
-const NAV_BG = '#173b57';
-const ACCENT = '#7C3AED';
+const NAV_BG = BRAND.navy;
+const ACCENT = BRAND.blue;
 const TODAY = new Date().toISOString().split('T')[0];
 
 function RadioCard({ label, desc, selected, onClick }: { label: string; desc?: string; selected: boolean; onClick: () => void }) {

@@ -8,9 +8,9 @@ import { createClient, jsonHeaders } from '@/lib/supabase';
 import { PAYMENTS_ENABLED } from '@/lib/config';
 import { formateraPris, kundensPris } from '@/lib/kundpris';
 import { baraArsbetalning } from '@/lib/arsbetalning';
+import { BRAND } from '@/components/Logo';
 
-const NAV_BG = '#173b57';
-const CORAL = '#E95C63';
+const NAV_BG = BRAND.navy;
 
 const CURRENT_YEAR = new Date().getFullYear();
 const YEARS = Array.from({ length: CURRENT_YEAR - 1989 }, (_, i) => CURRENT_YEAR - i);
@@ -205,7 +205,7 @@ export default function KontoPage() {
           <div className="flex items-center gap-4 mb-6">
             <div
               className="w-14 h-14 rounded-2xl flex items-center justify-center text-white text-lg font-bold flex-shrink-0"
-              style={{ backgroundColor: CORAL }}
+              style={{ backgroundColor: NAV_BG }}
             >
               {initials}
             </div>
@@ -506,7 +506,7 @@ export default function KontoPage() {
                   onClick={handleManageSubscription}
                   disabled={portalLoading}
                   className="w-full mt-2 py-2.5 text-sm font-bold text-white rounded-xl transition-opacity disabled:opacity-60"
-                  style={{ backgroundColor: CORAL }}
+                  style={{ backgroundColor: NAV_BG }}
                 >
                   {portalLoading ? 'Öppnar portalen...' : 'Hantera prenumeration →'}
                 </button>
@@ -528,7 +528,7 @@ export default function KontoPage() {
                   <p className="text-sm font-bold text-slate-700">Månadsvis</p>
                   <p className="text-xs text-slate-400">Ingen bindningstid</p>
                 </div>
-                <span className="text-sm font-extrabold" style={{ color: CORAL }}>
+                <span className="text-sm font-extrabold" style={{ color: NAV_BG }}>
                   {checkoutLoading === 'monthly' ? '...' : '399 kr/mån'}
                 </span>
               </button>
@@ -541,7 +541,7 @@ export default function KontoPage() {
                 style={{ borderColor: NAV_BG, backgroundColor: `${NAV_BG}08` }}
               >
                 <div className="text-left">
-                  <p className="text-sm font-bold text-slate-700">Årsvis <span className="ml-1.5 px-1.5 py-0.5 text-[10px] font-bold rounded" style={{ backgroundColor: CORAL, color: 'white' }}>BETALA EFTER BOKSLUT</span></p>
+                  <p className="text-sm font-bold text-slate-700">Årsvis <span className="ml-1.5 px-1.5 py-0.5 text-[10px] font-bold rounded" style={{ backgroundColor: BRAND.blue, color: 'white' }}>BETALA EFTER BOKSLUT</span></p>
                   <p className="text-xs text-slate-400">
                     {baraArsbetalning()
                       ? 'För 2026 finns bara årsbetalning: 4 788 kr för hela året, faktureras efter att bokslut och firmans deklaration är inlämnade'

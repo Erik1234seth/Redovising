@@ -4,9 +4,10 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase';
+import { BRAND } from '@/components/Logo';
 
-const NAV_BG = '#173b57';
-const ACCENT = '#DB2777';
+const NAV_BG = BRAND.navy;
+const ACCENT = BRAND.blue;
 const TODAY = new Date().toISOString().split('T')[0];
 
 const TYPER = [

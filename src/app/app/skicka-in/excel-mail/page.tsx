@@ -2,9 +2,9 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import { BRAND } from '@/components/Logo';
 
-const NAV_BG = '#173b57';
-const CORAL = '#E95C63';
+const NAV_BG = BRAND.navy;
 
 const SHEET_COLS = ['Datum', 'Beskrivning', 'Belopp (kr)', 'Moms (kr)', 'Typ'];
 const SHEET_ROWS = [
@@ -26,7 +26,7 @@ export default function ExcelMailPage() {
     <div className="flex flex-col min-h-full bg-slate-50">
 
       {/* Hero */}
-      <div className="relative overflow-hidden" style={{ background: 'linear-gradient(135deg, #0d2236 0%, #173b57 100%)' }}>
+      <div className="relative overflow-hidden" style={{ background: `linear-gradient(135deg, ${BRAND.navyDeep} 0%, ${BRAND.navy} 100%)` }}>
         <div className="absolute inset-0 opacity-[0.06]" style={{ backgroundImage: 'radial-gradient(circle, #ffffff 1px, transparent 1px)', backgroundSize: '20px 20px' }} />
         <div className="relative px-8 pt-10 pb-10">
           <Link href="/" className="inline-flex items-center gap-1.5 text-sm text-white/50 hover:text-white/80 transition-colors mb-8">
@@ -64,7 +64,7 @@ export default function ExcelMailPage() {
 
         {/* Mac-stil Excel-visualisering */}
         <div className="rounded-2xl overflow-hidden shadow-md border border-slate-200">
-          <div className="flex items-center gap-2 px-4 py-3" style={{ backgroundColor: '#1e2d3d' }}>
+          <div className="flex items-center gap-2 px-4 py-3" style={{ backgroundColor: BRAND.navyLine }}>
             <div className="flex items-center gap-1.5">
               <div className="w-3 h-3 rounded-full bg-red-400" />
               <div className="w-3 h-3 rounded-full bg-yellow-400" />
@@ -193,7 +193,7 @@ export default function ExcelMailPage() {
         </div>
 
         {/* Mail CTA */}
-        <div className="rounded-2xl overflow-hidden" style={{ background: 'linear-gradient(135deg, #0f2840 0%, #173b57 100%)' }}>
+        <div className="rounded-2xl overflow-hidden" style={{ background: `linear-gradient(135deg, ${BRAND.navyDeep} 0%, ${BRAND.navy} 100%)` }}>
           <div className="p-6">
             <div className="flex items-center gap-3 mb-5">
               <div className="w-10 h-10 rounded-xl flex items-center justify-center" style={{ backgroundColor: 'rgba(255,255,255,0.1)' }}>
@@ -223,8 +223,8 @@ export default function ExcelMailPage() {
 
             <a
               href="mailto:erik@enklabokslut.se?subject=Bokföringsfil"
-              className="flex items-center justify-center gap-2 w-full py-3.5 rounded-xl text-sm font-bold text-white transition-opacity hover:opacity-90 mb-5"
-              style={{ backgroundColor: CORAL }}
+              className="flex items-center justify-center gap-2 w-full py-3.5 rounded-xl text-sm font-bold transition-opacity hover:opacity-90 mb-5"
+              style={{ backgroundColor: BRAND.accent, color: NAV_BG }}
             >
               <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />

@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase';
+import { BRAND } from '@/components/Logo';
 
-const CORAL = '#E95C63';
 
 /**
  * Välj bank och kontotyp och skicka kunden till bankens inloggning. Samma
@@ -91,7 +91,7 @@ export default function BankKoppla({
           onClick={koppla}
           disabled={skickar || !valdBank}
           className="w-full sm:w-auto px-5 py-3.5 sm:py-2.5 rounded-xl text-sm font-semibold text-white disabled:opacity-60 transition hover:opacity-90"
-          style={{ backgroundColor: CORAL }}
+          style={{ backgroundColor: BRAND.navy }}
         >
           {skickar ? 'Skickar dig till banken…' : 'Fortsätt till banken'}
         </button>

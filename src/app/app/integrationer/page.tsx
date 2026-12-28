@@ -6,9 +6,9 @@ import { useAuth } from '@/contexts/AuthContext';
 import { createClient } from '@/lib/supabase';
 import BankKoppla from '@/components/BankKoppla';
 import BankHamtar from '@/components/BankHamtar';
+import { BRAND } from '@/components/Logo';
 
-const NAV_BG = '#173b57';
-const CORAL = '#E95C63';
+const NAV_BG = BRAND.navy;
 
 interface ZettleStatus {
   kopplad: boolean;
@@ -197,7 +197,7 @@ function ShopifyKort({ meddela }: { meddela: Meddela }) {
                 onClick={koppla}
                 disabled={busy !== null || shopify === null || !adress.trim()}
                 className="px-5 py-2.5 rounded-xl text-sm font-semibold text-white disabled:opacity-60 transition hover:opacity-90"
-                style={{ backgroundColor: CORAL }}
+                style={{ backgroundColor: NAV_BG }}
               >
                 {busy === 'koppla' ? 'Skickar dig till Shopify…' : avinstallerad ? 'Koppla om Shopify' : 'Koppla Shopify'}
               </button>
@@ -375,7 +375,7 @@ function WooKort({ meddela }: { meddela: Meddela }) {
                 onClick={koppla}
                 disabled={busy !== null || !adress.trim() || (egenNyckel && (!nyckel.trim() || !hemlighet.trim()))}
                 className="px-5 py-2.5 rounded-xl text-sm font-semibold text-white disabled:opacity-60 transition hover:opacity-90"
-                style={{ backgroundColor: CORAL }}
+                style={{ backgroundColor: NAV_BG }}
               >
                 {busy === 'koppla' ? (egenNyckel ? 'Provar nyckeln…' : 'Skickar dig till din butik…') : 'Koppla WooCommerce'}
               </button>
@@ -675,7 +675,7 @@ function BankKort({ meddela }: { meddela: Meddela }) {
                         checked={a.vald}
                         disabled={busy !== null || k.status !== 'aktiv'}
                         onChange={(e) => (e.target.checked ? valjKonto(a, true) : setBortval(a))}
-                        className="w-4 h-4 rounded accent-[#173b57] flex-shrink-0"
+                        className="w-4 h-4 rounded accent-brand-navy flex-shrink-0"
                       />
                       <span className={`truncate ${a.vald ? 'text-slate-700' : 'text-slate-400'}`}>{kontoText(a)}</span>
                       {busy === a.konto_hash && <span className="text-xs text-slate-400 flex-shrink-0">Sparar…</span>}
@@ -687,7 +687,7 @@ function BankKort({ meddela }: { meddela: Meddela }) {
                           <button
                             onClick={() => valjKonto(a, false, true)}
                             className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white hover:opacity-90 transition"
-                            style={{ backgroundColor: CORAL }}
+                            style={{ backgroundColor: BRAND.error }}
                           >
                             Ta bort dem
                           </button>
@@ -743,7 +743,7 @@ function BankKort({ meddela }: { meddela: Meddela }) {
                 onClick={() => setVisaVal(true)}
                 disabled={busy !== null || bank === null}
                 className="px-5 py-2.5 rounded-xl text-sm font-semibold text-white disabled:opacity-60 transition hover:opacity-90"
-                style={{ backgroundColor: CORAL }}
+                style={{ backgroundColor: NAV_BG }}
               >
                 {bank?.kopplingar.length ? 'Koppla en bank till' : 'Koppla bank'}
               </button>
@@ -927,7 +927,7 @@ export default function IntegrationerPage() {
                     onClick={koppla}
                     disabled={busy !== null || zettle === null}
                     className="px-5 py-2.5 rounded-xl text-sm font-semibold text-white disabled:opacity-60 transition hover:opacity-90"
-                    style={{ backgroundColor: CORAL }}
+                    style={{ backgroundColor: NAV_BG }}
                   >
                     {busy === 'koppla' ? 'Skickar dig till Zettle…' : utgangen ? 'Koppla om Zettle' : 'Koppla Zettle'}
                   </button>

@@ -5,8 +5,9 @@ import Link from 'next/link';
 import { useRouter, useParams } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import { createClient } from '@/lib/supabase';
+import { BRAND } from '@/components/Logo';
 
-const NAV_BG = '#173b57';
+const NAV_BG = BRAND.navy;
 const STANDARD_ENHETER = ['st', 'tim', 'paket'];
 const MOMSSATSER = [25, 12, 6, 0];
 

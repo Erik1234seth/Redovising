@@ -2,9 +2,9 @@
 
 import Link from 'next/link';
 import { useState, useRef } from 'react';
+import { BRAND } from '@/components/Logo';
 
-const CORAL = '#E95C63';
-const BLUE = '#2563EB';
+const BLUE = BRAND.blue;
 
 type UploadedFile = { name: string; file: File };
 
@@ -70,12 +70,12 @@ export default function ForraAaretPage() {
           <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
             <div className="flex items-start gap-4 px-6 py-5">
               <div className="flex-shrink-0 flex flex-col items-center gap-2">
-                <div className="w-10 h-10 rounded-xl flex items-center justify-center bg-blue-50">
-                  <svg className="w-5 h-5 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <div className="w-10 h-10 rounded-xl flex items-center justify-center bg-brand-skySurface">
+                  <svg className="w-5 h-5 text-brand-blue" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                   </svg>
                 </div>
-                <span className="text-xs font-bold text-blue-600">Steg 1</span>
+                <span className="text-xs font-bold text-brand-blue">Steg 1</span>
               </div>
               <div className="flex-1 min-w-0 pt-1">
                 <p className="text-sm font-bold text-slate-800 mb-1">Hitta din NE-bilaga</p>
@@ -84,15 +84,15 @@ export default function ForraAaretPage() {
                 </p>
 
                 {neSparad ? (
-                  <div className="flex items-center gap-3 bg-blue-50 border border-blue-200 rounded-xl px-4 py-3">
+                  <div className="flex items-center gap-3 bg-brand-skySurface border border-brand-sky rounded-xl px-4 py-3">
                     <div className="w-7 h-7 rounded-full flex items-center justify-center flex-shrink-0" style={{ backgroundColor: BLUE }}>
                       <svg className="w-3.5 h-3.5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
                       </svg>
                     </div>
                     <div className="flex-1 min-w-0">
-                      <p className="text-sm font-semibold text-blue-800 truncate">{neBilaga?.name}</p>
-                      <button onClick={() => { setNeSparad(false); setNeBilaga(null); }} className="text-xs text-blue-500 hover:text-blue-700 mt-0.5">Ta bort</button>
+                      <p className="text-sm font-semibold text-brand-navy truncate">{neBilaga?.name}</p>
+                      <button onClick={() => { setNeSparad(false); setNeBilaga(null); }} className="text-xs text-brand-blue hover:text-brand-navy mt-0.5">Ta bort</button>
                     </div>
                   </div>
                 ) : (
@@ -101,7 +101,7 @@ export default function ForraAaretPage() {
                     onDragOver={e => { e.preventDefault(); setNeDragging(true); }}
                     onDragLeave={() => setNeDragging(false)}
                     onDrop={handleNeDrop}
-                    className={`border-2 border-dashed rounded-xl px-5 py-6 text-center cursor-pointer transition-colors ${neDragging ? 'border-blue-400 bg-blue-50' : 'border-slate-200 hover:border-blue-300 hover:bg-slate-50'}`}
+                    className={`border-2 border-dashed rounded-xl px-5 py-6 text-center cursor-pointer transition-colors ${neDragging ? 'border-brand-blue bg-brand-skySurface' : 'border-slate-200 hover:border-brand-sky hover:bg-slate-50'}`}
                   >
                     <svg className="w-7 h-7 mx-auto mb-2 text-slate-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
@@ -154,15 +154,15 @@ export default function ForraAaretPage() {
                 </p>
 
                 {rbSparad ? (
-                  <div className="flex items-center gap-3 bg-blue-50 border border-blue-200 rounded-xl px-4 py-3">
+                  <div className="flex items-center gap-3 bg-brand-skySurface border border-brand-sky rounded-xl px-4 py-3">
                     <div className="w-7 h-7 rounded-full flex items-center justify-center flex-shrink-0" style={{ backgroundColor: BLUE }}>
                       <svg className="w-3.5 h-3.5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
                       </svg>
                     </div>
                     <div className="flex-1 min-w-0">
-                      <p className="text-sm font-semibold text-blue-800 truncate">{resultatBalans?.name}</p>
-                      <button onClick={() => { setRbSparad(false); setResultatBalans(null); }} className="text-xs text-blue-500 hover:text-blue-700 mt-0.5">Ta bort</button>
+                      <p className="text-sm font-semibold text-brand-navy truncate">{resultatBalans?.name}</p>
+                      <button onClick={() => { setRbSparad(false); setResultatBalans(null); }} className="text-xs text-brand-blue hover:text-brand-navy mt-0.5">Ta bort</button>
                     </div>
                   </div>
                 ) : (
@@ -171,7 +171,7 @@ export default function ForraAaretPage() {
                     onDragOver={e => { e.preventDefault(); setRbDragging(true); }}
                     onDragLeave={() => setRbDragging(false)}
                     onDrop={handleRbDrop}
-                    className={`border-2 border-dashed rounded-xl px-5 py-6 text-center cursor-pointer transition-colors ${rbDragging ? 'border-blue-400 bg-blue-50' : 'border-slate-200 hover:border-blue-300 hover:bg-slate-50'}`}
+                    className={`border-2 border-dashed rounded-xl px-5 py-6 text-center cursor-pointer transition-colors ${rbDragging ? 'border-brand-blue bg-brand-skySurface' : 'border-slate-200 hover:border-brand-sky hover:bg-slate-50'}`}
                   >
                     <svg className="w-7 h-7 mx-auto mb-2 text-slate-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
@@ -210,12 +210,12 @@ export default function ForraAaretPage() {
           <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
             <div className="flex items-start gap-4 px-6 py-5">
               <div className="flex-shrink-0 flex flex-col items-center gap-2">
-                <div className="w-10 h-10 rounded-xl flex items-center justify-center bg-orange-50">
-                  <svg className="w-5 h-5 text-orange-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <div className="w-10 h-10 rounded-xl flex items-center justify-center bg-brand-skySurface">
+                  <svg className="w-5 h-5 text-brand-navy" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
                   </svg>
                 </div>
-                <span className="text-xs font-bold text-orange-500">Steg 3</span>
+                <span className="text-xs font-bold text-brand-navy">Steg 3</span>
               </div>
               <div className="flex-1 min-w-0 pt-1">
                 <p className="text-sm font-bold text-slate-800 mb-1">Skicka in till oss</p>
@@ -236,7 +236,7 @@ export default function ForraAaretPage() {
                   <a
                     href="mailto:erik@enklabokslut.se"
                     className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-semibold transition-all hover:opacity-90"
-                    style={{ backgroundColor: CORAL, color: 'white' }}
+                    style={{ backgroundColor: BRAND.navy, color: 'white' }}
                   >
                     Skicka via mail
                     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -259,7 +259,7 @@ export default function ForraAaretPage() {
                 'Ingående balanser är viktiga — utan dem kan vi inte bokföra det nya året rätt',
               ].map(tip => (
                 <div key={tip} className="flex items-start gap-2 text-sm text-slate-500">
-                  <div className="w-1.5 h-1.5 rounded-full bg-blue-400 flex-shrink-0 mt-1.5" />
+                  <div className="w-1.5 h-1.5 rounded-full bg-brand-blue flex-shrink-0 mt-1.5" />
                   {tip}
                 </div>
               ))}

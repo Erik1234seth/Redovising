@@ -64,7 +64,7 @@ export default function MomsredovisningPage() {
             <div className="flex flex-wrap gap-1.5">
               {perioder.map(p => (
                 <button key={p.value} onClick={() => setPeriod(p.value)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${period === p.value ? 'bg-slate-800 text-white' : 'text-slate-500 hover:bg-slate-100'}`}>
+                  className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${period === p.value ? 'bg-brand-navy text-white' : 'text-slate-500 hover:bg-slate-100'}`}>
                   {p.label}
                 </button>
               ))}
@@ -149,11 +149,11 @@ export default function MomsredovisningPage() {
               </div>
 
               {/* Info */}
-              <div className="flex gap-3 bg-blue-50 border border-blue-200 rounded-xl px-5 py-4">
-                <svg className="w-5 h-5 text-blue-500 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <div className="flex gap-3 bg-brand-skySurface border border-brand-sky rounded-xl px-5 py-4">
+                <svg className="w-5 h-5 text-brand-blue flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                 </svg>
-                <p className="text-sm text-blue-700">
+                <p className="text-sm text-brand-navy">
                   Lämna in din momsdeklaration via Skatteverkets e-tjänst. Exportera PDF härifrån och använd som underlag. Glöm inte att betala eventuell moms i tid.
                 </p>
               </div>

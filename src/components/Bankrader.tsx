@@ -39,8 +39,8 @@ const datum = (d: string) => new Date(`${d}T00:00:00`).toLocaleDateString('sv-SE
 
 function Status({ k }: { k: Bankrad['koppling'] }) {
   if (!k) return <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 whitespace-nowrap">Saknar underlag</span>;
-  if (k.sakerhet === 'forslag') return <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 whitespace-nowrap">Kanske</span>;
-  if (k.sakerhet === 'trolig') return <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-sky-50 text-sky-700 whitespace-nowrap">Trolig</span>;
+  if (k.sakerhet === 'forslag') return <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-brand-skySurface text-brand-blue whitespace-nowrap">Kanske</span>;
+  if (k.sakerhet === 'trolig') return <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-brand-skySurface text-brand-blue whitespace-nowrap">Trolig</span>;
   return <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 whitespace-nowrap">Kopplad</span>;
 }
 

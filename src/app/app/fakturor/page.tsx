@@ -6,8 +6,9 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import { createClient } from '@/lib/supabase';
 import { valutaEtikett } from '@/lib/valuta';
+import { BRAND } from '@/components/Logo';
 
-const NAV_BG = '#173b57';
+const NAV_BG = BRAND.navy;
 
 interface Faktura {
   id: string;

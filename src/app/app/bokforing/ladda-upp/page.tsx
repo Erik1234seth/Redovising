@@ -4,9 +4,10 @@ import { useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { uploadUnderlag } from '@/lib/bokforing-underlag';
 import { UNDERLAG_FALT, UNDERLAG_VALUTA_NOT, UNDERLAG_FORMAT } from '@/lib/underlag-krav';
+import { BRAND } from '@/components/Logo';
 
-const NAV_BG = '#173b57';
-const ACCENT = '#0891B2';
+const NAV_BG = BRAND.navy;
+const ACCENT = BRAND.blue;
 
 export default function LaddaUppPage() {
   const router = useRouter();
@@ -161,7 +162,7 @@ export default function LaddaUppPage() {
           onDrop={handleDrop}
           onClick={() => fileRef.current?.click()}
           className="bg-white rounded-2xl border-2 border-dashed p-8 flex flex-col items-center justify-center cursor-pointer transition-all duration-150"
-          style={{ borderColor: dragging ? ACCENT : files.length > 0 ? '#059669' : '#E2E8F0', backgroundColor: dragging ? '#ECFEFF' : undefined }}
+          style={{ borderColor: dragging ? ACCENT : files.length > 0 ? '#059669' : '#E2E8F0', backgroundColor: dragging ? BRAND.skySurface : undefined }}
         >
           <input ref={fileRef} type="file" accept=".csv,.xlsx,.xls,.pdf,.png,.jpg,.jpeg" multiple onChange={handleChange} className="hidden" />
           {files.length > 0 ? (
@@ -187,7 +188,7 @@ export default function LaddaUppPage() {
             </div>
           ) : (
             <>
-              <div className="w-12 h-12 rounded-xl flex items-center justify-center mb-3" style={{ backgroundColor: '#ECFEFF' }}>
+              <div className="w-12 h-12 rounded-xl flex items-center justify-center mb-3" style={{ backgroundColor: BRAND.skySurface }}>
                 <svg className="w-6 h-6" fill="none" stroke={ACCENT} viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
                 </svg>
@@ -260,7 +261,7 @@ export default function LaddaUppPage() {
                   className="w-full flex items-center justify-between py-3 text-left group"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <div className={`w-4 h-4 rounded border-2 flex-shrink-0 transition-colors ${isOpen ? 'border-blue-500 bg-blue-500' : 'border-slate-300 bg-white'}`}>
+                    <div className={`w-4 h-4 rounded border-2 flex-shrink-0 transition-colors ${isOpen ? 'border-brand-blue bg-brand-blue' : 'border-slate-300 bg-white'}`}>
                       {isOpen && (
                         <svg className="w-full h-full text-white p-px" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />

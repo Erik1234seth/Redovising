@@ -6,8 +6,9 @@ import Link from 'next/link';
 import { useAuth } from '@/contexts/AuthContext';
 import { createClient } from '@/lib/supabase';
 import { uploadUnderlag } from '@/lib/bokforing-underlag';
+import { BRAND } from '@/components/Logo';
 
-const NAV_BG = '#173b57';
+const NAV_BG = BRAND.navy;
 const ACCEPT = '.csv,.xlsx,.xls,.pdf,.png,.jpg,.jpeg';
 
 /**

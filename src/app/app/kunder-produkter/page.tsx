@@ -5,9 +5,9 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import { createClient } from '@/lib/supabase';
 import { normaliseraVat } from '@/lib/moms/periodisk';
+import { BRAND } from '@/components/Logo';
 
-const NAV_BG = '#173b57';
-const CORAL = '#E95C63';
+const NAV_BG = BRAND.navy;
 const STANDARD_ENHETER = ['st', 'tim', 'paket'];
 const MOMSSATSER = [25, 12, 6, 0];
 
@@ -257,7 +257,7 @@ export default function KunderProdukterPage() {
                 </div>
                 {kunder.map(k => (
                   <div key={k.id} className="flex items-center gap-4 px-6 py-4 border-b border-slate-50 hover:bg-slate-50 transition-colors group">
-                    <div className="w-9 h-9 rounded-xl flex items-center justify-center text-white text-sm font-bold flex-shrink-0" style={{ backgroundColor: CORAL }}>
+                    <div className="w-9 h-9 rounded-xl flex items-center justify-center text-white text-sm font-bold flex-shrink-0" style={{ backgroundColor: NAV_BG }}>
                       {k.namn[0].toUpperCase()}
                     </div>
                     <div className="flex-1 min-w-0">

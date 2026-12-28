@@ -12,7 +12,7 @@ import BankHamtar from '@/components/BankHamtar';
 import { BRAND } from '@/components/Logo';
 import { useFrageantal } from '@/components/useFrageantal';
 
-const NAV_BG = '#173b57';
+const NAV_BG = BRAND.navy;
 // Deklarationsombudet kunderna registrerar hos Skatteverket.
 const OMBUD_PNR = '720607-2436';
 const OMBUD_NAMN = 'Daniel Seth';

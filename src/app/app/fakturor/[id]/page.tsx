@@ -7,8 +7,9 @@ import { createClient, jsonHeaders } from '@/lib/supabase';
 import type { Husavdrag } from '@/lib/husavdrag';
 import { fakturaTexter, type Fakturasprak } from '@/lib/fakturasprak';
 import { formatBelopp } from '@/lib/valuta';
+import { BRAND } from '@/components/Logo';
 
-const NAV_BG = '#173b57';
+const NAV_BG = BRAND.navy;
 
 interface FakturaRad {
   beskrivning: string;

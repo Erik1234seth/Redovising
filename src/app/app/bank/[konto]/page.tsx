@@ -7,8 +7,9 @@ import { useAuth } from '@/contexts/AuthContext';
 import { createClient } from '@/lib/supabase';
 import { BankradLista, type Bankrad, kortIban } from '@/components/Bankrader';
 import BankHamtar from '@/components/BankHamtar';
+import { BRAND } from '@/components/Logo';
 
-const NAV_BG = '#173b57';
+const NAV_BG = BRAND.navy;
 
 /**
  * Ett bankkonto med alla dess transaktioner, nyast först — även de som inte

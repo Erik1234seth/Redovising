@@ -1,3 +1,5 @@
+import { BRAND } from '@/lib/brand';
+
 /**
  * På hemsidan är loggan bara ordmärket "Enkla Bokslut" (se Wordmark nedan).
  * Favikonen och appikonerna är sedan 2026-12-05 EB-loggan (favicon.ico,
@@ -12,19 +14,7 @@
  * filerna följa med.
  */
 
-export const BRAND = {
-  navy: '#0a233d',
-  navyDeep: '#061a2e',
-  /** Knappfärgen på mörk botten (Kom igång i menyn och heron). */
-  accent: '#71a3f2',
-  /** Tunn linje mot mörk botten, t.ex. under menyn. */
-  navyLine: '#213a54',
-  blue: '#2a72b5',
-  sky: '#9cc9ec',
-  skySurface: '#ecf3fc',
-  green: '#1d7a55',
-  mintSurface: '#e6f3ec',
-} as const;
+export { BRAND };
 
 /**
  * E:t i en 24×24-ruta. Stam + övre och nedre arm i en path; mittenarmen står

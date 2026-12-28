@@ -10,8 +10,9 @@ import {
 import { VALUTOR, STANDARD_VALUTA, formatBelopp, type Valuta } from '@/lib/valuta';
 import { FAKTURASPRAK, type Fakturasprak } from '@/lib/fakturasprak';
 import { normaliseraVat } from '@/lib/moms/periodisk';
+import { BRAND } from '@/components/Logo';
 
-const NAV_BG = '#173b57';
+const NAV_BG = BRAND.navy;
 
 const MOMSSATSER = [25, 12, 6, 0];
 const STANDARD_ENHETER = ['st', 'tim', 'paket'];

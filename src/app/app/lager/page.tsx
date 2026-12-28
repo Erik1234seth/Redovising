@@ -4,9 +4,9 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import { createClient } from '@/lib/supabase';
+import { BRAND } from '@/components/Logo';
 
-const NAV_BG = '#173b57';
-const CORAL = '#E95C63';
+const NAV_BG = BRAND.navy;
 const TODAY = new Date().toISOString().split('T')[0];
 
 type Typ = 'inventarie' | 'lager';
@@ -65,7 +65,7 @@ function ConfirmModal({ namn, onConfirm, onCancel }: { namn: string; onConfirm: 
       <div className="absolute inset-0 bg-black/30 backdrop-blur-sm" onClick={onCancel} />
       <div className="relative bg-white rounded-3xl shadow-2xl w-full max-w-sm p-6 text-center">
         <div className="w-14 h-14 rounded-2xl flex items-center justify-center mx-auto mb-4" style={{ backgroundColor: '#FEF2F2' }}>
-          <svg className="w-7 h-7" fill="none" stroke={CORAL} viewBox="0 0 24 24">
+          <svg className="w-7 h-7" fill="none" stroke={BRAND.error} viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
           </svg>
         </div>
@@ -75,7 +75,7 @@ function ConfirmModal({ namn, onConfirm, onCancel }: { namn: string; onConfirm: 
         </p>
         <div className="flex gap-3">
           <button onClick={onCancel} className="flex-1 py-2.5 text-sm font-bold text-slate-600 bg-slate-100 rounded-xl hover:bg-slate-200 transition-colors">Avbryt</button>
-          <button onClick={onConfirm} className="flex-1 py-2.5 text-sm font-bold text-white rounded-xl" style={{ backgroundColor: CORAL }}>Ta bort</button>
+          <button onClick={onConfirm} className="flex-1 py-2.5 text-sm font-bold text-white rounded-xl" style={{ backgroundColor: BRAND.error }}>Ta bort</button>
         </div>
       </div>
     </div>
@@ -285,8 +285,8 @@ export default function LagerPage() {
       <div className="px-8 py-6 grid grid-cols-2 gap-4 max-w-4xl">
         <div className="bg-white rounded-2xl border border-slate-200 p-5">
           <div className="flex items-center gap-3 mb-3">
-            <div className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0" style={{ backgroundColor: '#EFF6FF' }}>
-              <svg className="w-5 h-5" fill="none" stroke="#2563EB" viewBox="0 0 24 24">
+            <div className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0" style={{ backgroundColor: BRAND.skySurface }}>
+              <svg className="w-5 h-5" fill="none" stroke={BRAND.blue} viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.7} d="M9 3H5a2 2 0 00-2 2v4m6-6h10a2 2 0 012 2v4M9 3v18m0 0h10a2 2 0 002-2V9M9 21H5a2 2 0 01-2-2V9m0 0h18" />
               </svg>
             </div>
@@ -327,7 +327,7 @@ export default function LagerPage() {
           <button
             onClick={() => setShowAdd(true)}
             className="flex items-center gap-2 px-4 py-2.5 text-sm font-bold text-white rounded-xl hover:opacity-90 transition-opacity"
-            style={{ backgroundColor: CORAL }}
+            style={{ backgroundColor: NAV_BG }}
           >
             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M12 4v16m8-8H4" />

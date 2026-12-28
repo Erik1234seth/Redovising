@@ -6,9 +6,9 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import AppSidebar from './AppSidebar';
 import HjalpChat from './HjalpChat';
+import { BRAND, Wordmark } from '@/components/Logo';
 
-const NAV_BG = '#173b57';
-const CORAL = '#E95C63';
+const NAV_BG = BRAND.navy;
 
 // Fullskärmsflöden utan sidomeny (och utom den hårda låsningen)
 const BARE_PREFIXES = ['/auth', '/onboarding', '/betalning', '/valkommen', '/koppla-bank', '/fragor'];
@@ -70,15 +70,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       {/* På mobilen ligger menyn bakom en knapp i en list överst */}
       <header className="md:hidden flex items-center justify-between px-4 h-14 flex-shrink-0" style={{ backgroundColor: NAV_BG }}>
         <Link href="/" aria-label="Enkla Bokslut, till startsidan" className="flex items-center gap-2.5 h-full transition-opacity hover:opacity-80">
-          <span className="w-7 h-7 rounded-lg flex items-center justify-center" style={{ backgroundColor: CORAL }}>
-            <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.5}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-            </svg>
-          </span>
-          <span className="text-[15px] leading-none tracking-tight">
-            <span className="text-white/55 font-medium">Enkla </span>
-            <span className="text-white font-extrabold">Bokslut</span>
-          </span>
+          <Wordmark className="text-[20px]" />
         </Link>
         <button
           onClick={() => setMenyOppen(true)}

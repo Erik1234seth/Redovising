@@ -6,6 +6,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { createClient } from '@/lib/supabase';
 import BankKoppla from '@/components/BankKoppla';
 import { useMainSiteUrl } from '@/lib/useMainSiteUrl';
+import { BRAND, Wordmark } from '@/components/Logo';
 
 /**
  * Sidan vi länkar kunderna till när vi berättar om bankkopplingen:
@@ -15,8 +16,7 @@ import { useMainSiteUrl } from '@/lib/useMainSiteUrl';
  * och kunden kommer tillbaka dit efter banken.
  */
 
-const CORAL = '#E95C63';
-const NAV_BG = '#173b57';
+const NAV_BG = BRAND.navy;
 const SIDAN = '/koppla-bank';
 
 const fordelar = [
@@ -27,7 +27,7 @@ const fordelar = [
 
 function Bock() {
   return (
-    <svg className="w-5 h-5 flex-shrink-0 mt-px" fill="none" stroke="currentColor" viewBox="0 0 24 24" style={{ color: CORAL }}>
+    <svg className="w-5 h-5 flex-shrink-0 mt-px" fill="none" stroke="currentColor" viewBox="0 0 24 24" style={{ color: BRAND.green }}>
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
     </svg>
   );
@@ -40,7 +40,7 @@ function LoggaIn({ text }: { text: string }) {
       <Link
         href={`/auth/login?redirect=${encodeURIComponent(SIDAN)}`}
         className="flex w-full items-center justify-center gap-2 py-3.5 rounded-xl font-bold text-sm text-white transition hover:opacity-90"
-        style={{ backgroundColor: CORAL, boxShadow: `0 8px 20px ${CORAL}40` }}
+        style={{ backgroundColor: NAV_BG }}
       >
         Logga in och koppla
         <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -101,19 +101,14 @@ export default function KopplaBankPage() {
         <div className="max-w-lg mx-auto">
           {/* Inloggad går till portalens startsida, annars till hemsidan. */}
           <a href={user ? '/' : mainSiteUrl} aria-label="Enkla Bokslut, till startsidan" className="inline-flex items-center gap-2.5 transition-opacity hover:opacity-80">
-            <div className="w-7 h-7 rounded-lg flex items-center justify-center" style={{ backgroundColor: CORAL }}>
-              <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.5}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-              </svg>
-            </div>
-            <span className="text-[15px] font-bold text-white tracking-tight">Enkla Bokslut</span>
+            <Wordmark className="text-[22px]" />
           </a>
         </div>
       </div>
 
       <main className="flex-1 px-4 sm:px-6 py-10 sm:py-16">
         <div className="max-w-lg mx-auto">
-          <p className="text-xs font-semibold uppercase tracking-widest mb-3" style={{ color: CORAL }}>Nyhet</p>
+          <p className="text-xs font-semibold uppercase tracking-widest mb-3" style={{ color: BRAND.blue }}>Nyhet</p>
           <h1 className="text-3xl sm:text-4xl font-extrabold leading-tight mb-4" style={{ color: NAV_BG }}>
             Nu kan du koppla din bank
           </h1>

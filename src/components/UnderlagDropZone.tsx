@@ -3,6 +3,7 @@
 import { useRef, useState } from 'react';
 import Link from 'next/link';
 import { uploadUnderlag } from '@/lib/bokforing-underlag';
+import { BRAND } from '@/components/Logo';
 
 /**
  * Uppladdning direkt på startsidan.
@@ -14,7 +15,7 @@ import { uploadUnderlag } from '@/lib/bokforing-underlag';
  * Ligger på den mörkblå rutan, därför ljusa ramar och vit text rakt igenom.
  */
 
-const NAV_BG = '#173b57';
+const NAV_BG = BRAND.navy;
 const ACCEPT = '.csv,.xlsx,.xls,.pdf,.png,.jpg,.jpeg';
 
 export default function UnderlagDropZone() {

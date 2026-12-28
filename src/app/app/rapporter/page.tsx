@@ -3,9 +3,9 @@
 import Link from 'next/link';
 import { useState, useEffect, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { BRAND } from '@/components/Logo';
 
-const CORAL = '#E95C63';
-const NAV_BG = '#173b57';
+const NAV_BG = BRAND.navy;
 
 const mainReports = [
   {
@@ -13,40 +13,40 @@ const mainReports = [
     title: 'Resultatrapport',
     desc: 'Vinst eller förlust under perioden.',
     icon: 'M13 7h8m0 0v8m0-8l-8 8-4-4-6 6',
-    color: '#059669',
-    bg: '#ECFDF5',
+    color: BRAND.green,
+    bg: BRAND.mintSurface,
   },
   {
     href: '/rapporter/balansrapport',
     title: 'Balansrapport',
     desc: 'Vad du äger och vad du är skyldig.',
     icon: 'M3 6l3 1m0 0l-3 9a5.002 5.002 0 006.001 0M6 7l3 9M6 7l6-2m6 2l3-1m-3 1l-3 9a5.002 5.002 0 006.001 0M18 7l3 9m-3-9l-6-2m0-2v2m0 16V5m0 16H9m3 0h3',
-    color: '#2563EB',
-    bg: '#EFF6FF',
+    color: BRAND.blue,
+    bg: BRAND.skySurface,
   },
   {
     href: '/rapporter/momsredovisning',
     title: 'Momsredovisning',
     desc: 'Moms att betala eller få tillbaka.',
     icon: 'M9 14l6-6m-5.5.5h.01m4.99 5h.01M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16l3.5-2 3.5 2 3.5-2 3.5 2z',
-    color: '#D97706',
-    bg: '#FFFBEB',
+    color: BRAND.navy,
+    bg: BRAND.skySurface,
   },
   {
     href: '/rapporter/transaktionslista',
     title: 'Transaktionslista',
     desc: 'Alla händelser i en sökbar lista.',
     icon: 'M4 6h16M4 10h16M4 14h16M4 18h16',
-    color: '#0891B2',
-    bg: '#ECFEFF',
+    color: BRAND.blue,
+    bg: BRAND.skySurface,
   },
   {
     href: '/rapporter/kontosaldo',
     title: 'Kontosaldo',
     desc: 'Siffror bakom alla rapporter.',
     icon: 'M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z',
-    color: '#B45309',
-    bg: '#FEF3C7',
+    color: BRAND.navy,
+    bg: BRAND.skySurface,
   },
   {
     href: '/rapporter/historik',
@@ -58,8 +58,8 @@ const mainReports = [
   },
 ];
 
-const FRAGE_COLOR = '#2563EB';
-const FRAGE_BG = '#EFF6FF';
+const FRAGE_COLOR = BRAND.blue;
+const FRAGE_BG = BRAND.skySurface;
 
 const bokslutQuestions = [
   {
@@ -175,7 +175,7 @@ export default function RapporterLandingPage() {
             <div className="w-32 h-1.5 bg-slate-200 rounded-full overflow-hidden">
               <div
                 className="h-full rounded-full transition-all duration-500"
-                style={{ width: `${progress}%`, backgroundColor: progress === 100 ? '#22c55e' : CORAL }}
+                style={{ width: `${progress}%`, backgroundColor: progress === 100 ? BRAND.green : BRAND.blue }}
               />
             </div>
             <span className="text-xs font-medium text-slate-400">{Object.keys(answers).length}/{bokslutQuestions.length}</span>
@@ -193,15 +193,15 @@ export default function RapporterLandingPage() {
               {/* Rapporter-kort */}
               <button
                 onClick={() => setView('rapporter')}
-                className="group text-left bg-white rounded-2xl border border-slate-200 p-9 hover:border-blue-200 hover:shadow-lg transition-all duration-200 relative overflow-hidden w-full flex flex-col"
+                className="group text-left bg-white rounded-2xl border border-slate-200 p-9 hover:border-brand-sky hover:shadow-lg transition-all duration-200 relative overflow-hidden w-full flex flex-col"
               >
                 <div
                   className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-300"
-                  style={{ background: 'linear-gradient(135deg, #eff6ff 0%, #ffffff 55%)' }}
+                  style={{ background: `linear-gradient(135deg, ${BRAND.skySurface} 0%, #ffffff 55%)` }}
                 />
                 <div className="relative flex flex-col h-full">
-                  <div className="w-16 h-16 rounded-2xl bg-blue-50 flex items-center justify-center mb-6">
-                    <svg className="w-8 h-8 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <div className="w-16 h-16 rounded-2xl bg-brand-skySurface flex items-center justify-center mb-6">
+                    <svg className="w-8 h-8 text-brand-blue" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.6} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
                     </svg>
                   </div>
@@ -212,12 +212,12 @@ export default function RapporterLandingPage() {
                   <div className="space-y-2">
                     {mainReports.map(r => (
                       <div key={r.href} className="flex items-center gap-2 text-sm text-slate-500">
-                        <div className="w-1.5 h-1.5 rounded-full flex-shrink-0 bg-blue-400" />
+                        <div className="w-1.5 h-1.5 rounded-full flex-shrink-0 bg-brand-blue" />
                         {r.title}
                       </div>
                     ))}
                   </div>
-                  <div className="flex items-center gap-1.5 mt-auto pt-8 text-sm font-semibold text-blue-600">
+                  <div className="flex items-center gap-1.5 mt-auto pt-8 text-sm font-semibold text-brand-blue">
                     Öppna rapporter
                     <svg className="w-4 h-4 transition-transform duration-150 group-hover:translate-x-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M9 5l7 7-7 7" />
@@ -494,15 +494,15 @@ export default function RapporterLandingPage() {
 
               {/* Bekräftelse vid valt alternativ */}
               {selectedAction && (
-                <div ref={confirmRef} className="flex items-start gap-4 bg-blue-50 border border-blue-200 rounded-2xl px-6 py-5">
+                <div ref={confirmRef} className="flex items-start gap-4 bg-brand-skySurface border border-brand-sky rounded-2xl px-6 py-5">
                   <div className="w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0" style={{ backgroundColor: FRAGE_COLOR }}>
                     <svg className="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
                     </svg>
                   </div>
                   <div>
-                    <p className="text-sm font-bold text-blue-900 mb-0.5">Tack för ditt val!</p>
-                    <p className="text-sm text-blue-700 leading-relaxed">
+                    <p className="text-sm font-bold text-brand-navy mb-0.5">Tack för ditt val!</p>
+                    <p className="text-sm text-brand-navy leading-relaxed">
                       Du har valt <span className="font-semibold">"{selectedAction}"</span> — vi återkommer till dig via mail inom kort.
                     </p>
                   </div>

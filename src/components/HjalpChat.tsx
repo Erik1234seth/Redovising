@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 import MarkdownMessage from './MarkdownMessage';
 import { useAuth } from '@/contexts/AuthContext';
 import { createClient } from '@/lib/supabase';
+import { BRAND, Wordmark } from '@/components/Logo';
 
 interface UserContext {
   profile: {
@@ -29,8 +30,7 @@ interface UserContext {
   invoices: { unpaid: number; overdue: number; unpaidTotal: number };
 }
 
-const NAV_BG = '#173b57';
-const CORAL = '#E95C63';
+const NAV_BG = BRAND.navy;
 
 interface Message {
   role: 'user' | 'assistant';
@@ -190,14 +190,9 @@ export default function HjalpChat() {
     >
       {/* Header */}
       <div className="flex items-center gap-3 px-5 py-4 flex-shrink-0" style={{ backgroundColor: NAV_BG }}>
-        <div className="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0" style={{ backgroundColor: CORAL }}>
-          <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24" strokeWidth={2.5}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-          </svg>
-        </div>
         <div className="flex-1">
-          <p className="text-white font-semibold text-sm leading-tight">Enkla Bokslut</p>
-          <p className="text-white/50 text-xs">Hjälpassistent · {page}</p>
+          <Wordmark className="text-[17px]" />
+          <p className="text-white/50 text-xs mt-1">Hjälpassistent · {page}</p>
         </div>
         {!onHjalpPage && (
           <button onClick={() => setOpen(false)} className="text-white/50 hover:text-white transition-colors">

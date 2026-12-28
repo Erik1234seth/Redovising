@@ -18,7 +18,7 @@ const haendelseLabel: Record<string, string> = {
 const haendelseFärg: Record<string, string> = {
   'kund-betalat': 'bg-emerald-100 text-emerald-700',
   'kopt-nagot': 'bg-red-100 text-red-700',
-  'privat-pengar': 'bg-blue-100 text-blue-700',
+  'privat-pengar': 'bg-brand-skySurface text-brand-navy',
   'skatteverket': 'bg-amber-100 text-amber-700',
   'ladda-upp': 'bg-slate-100 text-slate-600',
   'ovrigt': 'bg-slate-100 text-slate-600',
