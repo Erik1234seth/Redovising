@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { obetaldaFakturor } from '@/lib/kontering/kontantfaktura';
 import { arVarAdress } from '@/lib/underlag/var-fil';
 import { sieIngaendeBalans } from '@/lib/sie/ingaende-balans';
+import { forraNeFor, ibFranNe, type SparadNe } from '@/lib/ne/forra-aret';
 import type { Fakta } from './fragor';
 
 /** Det vi redan vet om kunden inför bokslutet. Läser bara, och avgör vilka frågor som behövs (./fragor). */
@@ -12,7 +13,7 @@ const TELE = /mobil|telefon|bredband|internet|fiber|telia|tele2|telenor|hi3g|com
 const OPERATORER: [RegExp, string][] = [[/fello/i, 'Fello'], [/telia/i, 'Telia'], [/tele2/i, 'Tele2'], [/telenor/i, 'Telenor'], [/hi3g|\btre\b/i, 'Tre'], [/comviq/i, 'Comviq'], [/hallon/i, 'Hallon'], [/vimla/i, 'Vimla']];
 /** Vår egen avgift bokförs hos alla och säger inget om kundens år. */
 const VAR_AVGIFT = /enkla bokslut|sethapp/i;
-/** NE-raderna för förra årets balanser, som kontona de motsvarar. */
+/** NE-raderna för förra årets balanser som styr en fråga: inventarier, lager och lån, som kontona de motsvarar. */
 const IB_FALT: Record<string, string> = { '7212': '1220', '7240': '1400', '7380': '2350' };
 const MAX_FAKTUROR = 8;
 
@@ -20,7 +21,9 @@ const kr = new Intl.NumberFormat('sv-SE', { maximumFractionDigits: 2 });
 
 interface Profil {
   id: string; email: string | null; full_name: string | null; start_ar: number | null; moms_period: string | null; forlangt_rakenskapsar: boolean | null;
+  org_nr: string | null;
   ne_uppgifter: Record<string, { ib?: Record<string, number> }> | null;
+  bokslut_checklista: { ne?: { underlagId?: string | null } } | null;
 }
 
 /** Något byrån bör kolla innan frågorna skickas: i en lista, och utskrivet hos kunden. */
@@ -40,13 +43,14 @@ async function alla<T>(sida: (fran: number, till: number) => PromiseLike<{ data:
 
 export async function lasFakta(supabase: SupabaseClient, userId: string, ar: number, idag = new Date()): Promise<{ fakta: Fakta; profil: Profil; varningar: Varning[] }> {
   const { data: p, error } = await supabase.from('profiles')
-    .select('id, email, full_name, start_ar, moms_period, forlangt_rakenskapsar, ne_uppgifter').eq('id', userId).maybeSingle();
+    .select('id, email, full_name, start_ar, moms_period, forlangt_rakenskapsar, org_nr, ne_uppgifter, bokslut_checklista').eq('id', userId).maybeSingle();
   if (error) throw new Error(`Kunde inte läsa kunden: ${error.message}`);
   if (!p) throw new Error('Kunden finns inte.');
   const profil = p as Profil;
   const [fran, till] = [`${ar}-01-01`, `${ar}-12-31`];
 
-  const [ver, tx, ib, obetalda, appfakturor] = await Promise.all([
+  const neId = profil.bokslut_checklista?.ne?.underlagId;
+  const [ver, tx, ib, obetalda, appfakturor, neFil] = await Promise.all([
     alla<{ datum: string; text: string | null; verifikation_rader: { konto: string; belopp: number | string; borttagen: boolean | null; tillagd: boolean | null }[] }>((a, b) => supabase
       .from('verifikationer').select('id, datum, text, verifikation_rader(konto, belopp, borttagen, tillagd)')
       .eq('user_id', userId).gte('datum', fran).lte('datum', till).order('id').range(a, b)),
@@ -56,6 +60,7 @@ export async function lasFakta(supabase: SupabaseClient, userId: string, ar: num
     sieIngaendeBalans(supabase, { userIds: [userId], emails: [] }),
     obetaldaFakturor(supabase, userId),
     supabase.from('fakturor').select('faktura_nr, kund_namn, belopp_inkl_moms, valuta').eq('user_id', userId).eq('dokumenttyp', 'faktura').eq('status', 'obetald').lte('faktura_datum', till),
+    neId ? supabase.from('bokforing_underlag').select('ne_bilaga').eq('id', neId).maybeSingle() : null,
   ]);
   if (appfakturor.error) throw new Error(`Kunde inte läsa fakturorna: ${appfakturor.error.message}`);
 
@@ -87,7 +92,8 @@ export async function lasFakta(supabase: SupabaseClient, userId: string, ar: num
   const tommaManader = Array.from({ length: 12 }, (_, i) => i + 1).filter((m) => m >= forsta && m <= sista && !manader.has(m));
 
   const ibKonton = new Set(Object.entries(ib[String(ar)]?.saldon ?? {}).filter(([, s]) => Math.abs(s) >= 0.005).map(([k]) => k));
-  for (const [falt, belopp] of Object.entries(profil.ne_uppgifter?.[String(ar)]?.ib ?? {})) if (belopp && IB_FALT[falt]) ibKonton.add(IB_FALT[falt]);
+  const forraNe = forraNeFor(neFil?.data?.ne_bilaga as SparadNe | null | undefined, ar, profil.org_nr).ne;
+  for (const [falt, belopp] of Object.entries({ ...(forraNe && ibFranNe(forraNe)), ...profil.ne_uppgifter?.[String(ar)]?.ib })) if (belopp && IB_FALT[falt]) ibKonton.add(IB_FALT[falt]);
 
   const lista = (rader: string[]) => (rader.length > MAX_FAKTUROR ? [...rader.slice(0, MAX_FAKTUROR), `och ${rader.length - MAX_FAKTUROR} till`] : rader);
   const faktura = (vem: string | null, belopp: number, valuta: string | null) => `${vem || 'Okänd'}, ${kr.format(belopp)} ${!valuta || valuta === 'SEK' ? 'kr' : valuta}`;

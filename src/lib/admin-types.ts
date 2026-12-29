@@ -1,4 +1,5 @@
 import type { NeManuellt } from '@/lib/ne/ne';
+import type { SparadNe } from '@/lib/ne/forra-aret';
 import type { SieIb } from '@/lib/sie/ingaende-balans';
 import type { Deadlineperiod } from '@/lib/deadlines';
 /**
@@ -141,6 +142,8 @@ export interface BokslutData {
   neUppgifter: Record<string, NeManuellt>;
   /** Ingående balanser ur kundens SIE-filer, per inkomstår ("2026"). */
   sieIb?: Record<string, SieIb>;
+  /** NE-bilagan som är uppladdad på checklistan, avläst (@/lib/ne/las). */
+  forraNe?: SparadNe | null;
 }
 
 /** Hur en enskild kontroll gick i systemstatusen. */

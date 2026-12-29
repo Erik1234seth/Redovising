@@ -21,6 +21,6 @@ alter table public.qr_visits drop column if exists funnel_step, drop column if e
   drop column if exists submit_attempts, drop column if exists viewport_h;
 alter table public.bokforing_underlag drop column if exists sidor_fraga_utkast_id;
 
--- DEL 2: körs när koden som slutat använda tabellerna är ute i drift.
--- drop table if exists public.claude_korningar, public.contact_files, public.user_accounting_documents;
+-- DEL 2: kördes 2026-12-29, när koden som slutat använda tabellerna var ute i drift.
+drop table if exists public.claude_korningar, public.contact_files, public.user_accounting_documents;
 -- sie_files är kvar: där ligger en SIE-fil för 2025 som inte är inläst hos kunden.

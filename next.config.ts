@@ -35,6 +35,8 @@ const nextConfig: NextConfig = {
     '/api/admin/agent/fil': PDFJS,
     // Flöde ritar om låsta PDF:er innan de skickas till AI:n: byråns körningar och kundens svar med en ny fil
     '/api/admin/kontering-prov': PDFJS,
+    // Förra årets NE-bilaga läses av när kundkortet öppnas efter uppladdningen (@/lib/ne/las)
+    '/api/admin/people': PDFJS,
     '/api/admin/kundfragor': PDFJS,
     '/api/queues/kundsvar': PDFJS,
   },

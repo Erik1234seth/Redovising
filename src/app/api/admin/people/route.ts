@@ -3,6 +3,7 @@ import { normalizePhone } from '@/lib/sms/phone';
 import { arImporterad, momsdag } from '@regelverk/konton';
 import type { Abonnemang, AdminMailMessage, AdminTransaktion, InkorgFil, AdminVerifikation, BokslutData, MomsPeriod, Redovisningsmetod } from '@/lib/admin-types';
 import { importPendingSie } from '@/lib/sie/import';
+import { neBilagan } from '@/lib/ne/las';
 import { sieIngaendeBalans } from '@/lib/sie/ingaende-balans';
 import { build, getSupabase, locate, otherContacts, summary, toIso, type Built } from '@/lib/personer';
 
@@ -287,8 +288,15 @@ async function bokslutFor(p: Built, owner: Owner): Promise<BokslutData | null> {
     }),
   ]);
   if (error) throw new Error(`Kunde inte läsa profilen: ${error.message}`);
+  const neId = (profil?.bokslut_checklista as BokslutData['manuellt'] | null)?.ne?.underlagId;
+  // Får inte heller fälla sidan
+  const forraNe = neId ? await neBilagan(supabase, neId).catch((err) => {
+    console.error('[admin/people] förra årets NE:', err instanceof Error ? err.message : err);
+    return null;
+  }) : null;
 
   return {
+    forraNe,
     orgNr: profil?.org_nr?.trim() || null,
     momsNr: profil?.momsnr?.trim() || null,
     forstaAret: profil?.forsta_deklarationsar ?? null,
@@ -377,7 +385,7 @@ export async function PATCH(request: NextRequest) {
     // NE-uppgifterna för ett inkomstår ersätter det som fanns för just det året
     if (neUppgifter !== undefined) {
       const ar = String(neUppgifter?.ar ?? '');
-      if (!/^d{4}$/.test(ar) || typeof neUppgifter.data !== 'object' || neUppgifter.data === null) {
+      if (!/^\d{4}$/.test(ar) || typeof neUppgifter.data !== 'object' || neUppgifter.data === null) {
         return NextResponse.json({ error: 'neUppgifter måste ha ar (ÅÅÅÅ) och data' }, { status: 400 });
       }
       if (!profileId) {

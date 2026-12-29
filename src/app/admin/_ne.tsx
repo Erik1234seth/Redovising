@@ -6,6 +6,7 @@ import {
   B_FALT, R_FALT, byggSru, ibFranSaldon, neFalt, personnummer12, raknaNe,
   type BKod, type NeManuellt,
 } from '@/lib/ne/ne';
+import { forraNeFor, ibFranNe } from '@/lib/ne/forra-aret';
 import { exportArsbokslutPDF } from '@/lib/pdf';
 import { Varningar } from './_varningar';
 import { DragFil } from './_dragfil';
@@ -15,8 +16,9 @@ import { DragFil } from './_dragfil';
  *
  * Räkenskapsschemat räknas ur verifikationerna. Det bokföringen inte vet —
  * ingående balanser och de skattemässiga raderna — fylls i här och sparas på
- * profilen per år. Ingående balans tas ur kundens SIE-fil när det finns en
- * för året; ett ifyllt fält går före filen. Ut kommer två filer: NE som SRU (INFO.SRU + BLANKETTER.SRU
+ * profilen per år. Förra årets NE-bilaga ger ingående balans, underskottet (R24)
+ * och avdraget för egenavgifter (R40). Finns ingen bilaga tas balansen ur
+ * kundens SIE-fil. Ett ifyllt fält går före båda. Ut kommer två filer: NE som SRU (INFO.SRU + BLANKETTER.SRU
  * i en zip) för Skatteverkets filöverföring, och årsbokslutet som PDF till
  * kunden.
  */
@@ -63,8 +65,10 @@ export function NeBilaga({ verifikationer, person, data, onData, onError, fastAr
   const ar0 = useMemo(() => {
     // Förra året om det finns bokföring där — det är det som deklareras i maj
     const harFjol = verifikationer?.some((v) => v.datum.startsWith(String(iar - 1)));
-    return harFjol ? iar - 1 : iar;
-  }, [verifikationer, iar]);
+    // Finns NE-bilagan för förra året är det redan deklarerat
+    const deklarerat = data?.forraNe && 'ar' in data.forraNe && data.forraNe.ar === iar - 1;
+    return harFjol && !deklarerat ? iar - 1 : iar;
+  }, [verifikationer, iar, data?.forraNe]);
   const [valtAr, setValtAr] = useState<number | null>(null);
   const ar = fastAr ?? valtAr ?? ar0;
   const [sparar, setSparar] = useState(false);
@@ -73,6 +77,12 @@ export function NeBilaga({ verifikationer, person, data, onData, onError, fastAr
   const manuellt: NeManuellt = data?.neUppgifter?.[String(ar)] ?? {};
   const sie = data?.sieIb?.[String(ar)];
   const ibSie = useMemo(() => (sie ? ibFranSaldon(sie.saldon) : {}), [sie]);
+  // Den inlämnade bilagan går före SIE-filen, som kan vara exporterad innan bokslutet var klart
+  const forra = useMemo(() => forraNeFor(data?.forraNe, ar, data?.orgNr), [data?.forraNe, ar, data?.orgNr]);
+  const ibForra = useMemo(() => (forra.ne ? ibFranNe(forra.ne) : null), [forra]);
+  const ibAuto = ibForra ?? ibSie;
+  const skattAuto: Partial<Record<Skattefalt, number>> = forra.ne ? { r24: Math.abs(forra.ne.rutor.R48 ?? 0), r40: Math.abs(forra.ne.rutor.R43 ?? 0) } : {};
+  const skiljer = ibForra && sie ? B_FALT.filter((f) => Math.abs((ibForra[f.kod] ?? 0) - (ibSie[f.kod] ?? 0)) > 2).map((f) => f.rad) : [];
   const pnr = personnummer12(data?.orgNr);
   const verksamhet = manuellt.verksamhet ?? (person.verksamhet ?? '').slice(0, 80);
 
@@ -91,14 +101,18 @@ export function NeBilaga({ verifikationer, person, data, onData, onError, fastAr
     const alla = iAret.flatMap((v) => v.transaktioner.map((t) => ({ ...t, importerad: v.importerad })));
     const struket = alla.filter((t) => t.borttagen || t.tillagd).length;
     if (struket) varningar.push(`${st(struket, 'rad', 'rader')} markerade som borttagna eller tillagda i efterhand räknas inte med`);
-    const ne = raknaNe(alla.filter((t) => !t.borttagen && !t.tillagd), { ...manuellt, ib: { ...ibSie, ...manuellt.ib } });
+    const ne = raknaNe(alla.filter((t) => !t.borttagen && !t.tillagd), { ...skattAuto, ...manuellt, ib: { ...ibAuto, ...manuellt.ib } });
     return { ne, varningar: [...varningar, ...ne.varningar] };
-  }, [verifikationer, ar, manuellt, ibSie]);
+    // skattAuto räknas ur forra
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [verifikationer, ar, manuellt, ibAuto, forra]);
 
   const allaVarningar = [
     ...(!data?.orgNr ? ['Personnummer saknas på profilen (org_nr) — det behövs i NE-filen']
       : !pnr ? [`Personnumret ${data.orgNr} är inte ett giltigt personnummer`] : []),
-    ...(!manuellt.ib && !sie ? ['Ingen ingående balans ifylld — balansräkningen blir bara årets rörelser. Är det första året är det rätt.'] : []),
+    ...forra.varningar,
+    ...(skiljer.length ? [`Ingående balans skiljer sig mellan förra årets NE-bilaga och SIE-filen (${sie!.start}) i ${skiljer.join(', ')}. NE-bilagan används.`] : []),
+    ...(!manuellt.ib && !sie && !forra.ne ? ['Ingen ingående balans ifylld — balansräkningen blir bara årets rörelser. Är det första året är det rätt.'] : []),
     ...varningar,
   ];
 
@@ -286,7 +300,7 @@ export function NeBilaga({ verifikationer, person, data, onData, onError, fastAr
                           <input
                             key={`${ar}-${f.kod}`}
                             defaultValue={manuellt.ib?.[f.kod] ?? ''}
-                            placeholder={ibSie[f.kod] !== undefined ? String(ibSie[f.kod]) : '0'}
+                            placeholder={String(ibAuto[f.kod] ?? 0)}
                             onBlur={(e) => sattIb(f.kod, e.target.value)}
                             className={input}
                           />
@@ -300,7 +314,11 @@ export function NeBilaga({ verifikationer, person, data, onData, onError, fastAr
                   ))}
                 </tbody>
               </table>
-              {sie && (
+              {forra.ne ? (
+                <p className="text-slate-400 text-[11px] mt-2">
+                  Ingående hämtad ur förra årets NE-bilaga ({forra.ne.fran}–{forra.ne.till}). Ifyllda fält går före.
+                </p>
+              ) : sie && (
                 <p className="text-slate-400 text-[11px] mt-2">
                   Ingående hämtad ur {sie.fil} ({sie.start}). Tomma fält tar värdet ur filen, ifyllda går före.
                 </p>
@@ -326,12 +344,13 @@ export function NeBilaga({ verifikationer, person, data, onData, onError, fastAr
                       {forslag !== null && manuellt[r.falt] === undefined && (
                         <span className="text-slate-400 ml-1">(förslag{r.falt === 'r43' ? ', 25 % schablon' : ' ur kontona'})</span>
                       )}
+                      {skattAuto[r.falt] !== undefined && manuellt[r.falt] === undefined && <span className="text-slate-400 ml-1">(ur förra årets NE-bilaga)</span>}
                     </td>
                     <td className="py-0.5 text-right">
                       <input
                         key={`${ar}-${r.falt}`}
                         defaultValue={manuellt[r.falt] ?? ''}
-                        placeholder={forslag !== null ? String(forslag) : '0'}
+                        placeholder={String(forslag ?? skattAuto[r.falt] ?? 0)}
                         onBlur={(e) => satt(r.falt, e.target.value)}
                         className={input}
                       />
