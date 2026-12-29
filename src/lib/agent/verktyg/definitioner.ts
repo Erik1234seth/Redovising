@@ -55,7 +55,7 @@ export const VERKTYG: Verktygsdefinition[] = [
   {
     type: 'function',
     name: 'oppna_underlag',
-    description: 'Öppna ett underlag och se själva filen: PDF:er som text plus sidbilder (högst 10 sidor), foton som bild, Excel och CSV som text. Använd när du behöver se vad som faktiskt står på ett kvitto eller en faktura, t.ex. för att avgöra vilket underlag kunden menar, om det är rätt fil eller om det svarar på det Flöde frågat. underlag_id får du från kund, flode, mejl eller sql_las. Öppna bara de filer som behövs, och samma fil bara en gång: den ser likadan ut nästa gång.',
+    description: 'Öppna ett underlag och se själva filen: PDF:er som text plus sidbilder (högst 10 sidor), foton som bild, Excel och CSV som text. Använd när du behöver se vad som faktiskt står på ett kvitto eller en faktura, t.ex. för att avgöra vilket underlag kunden menar, om det är rätt fil eller om det svarar på det Flöde frågat. underlag_id får du från kund, flode, mejl eller sql_las. Öppna bara de filer som behövs, och samma fil bara en gång: den ser likadan ut nästa gång. När du nämner ett underlag för Erik eller pappa i chatten skriver du det som en länk, [namnet](underlag:<underlag_id>), så att de kan klicka och se filen.',
     parameters: { type: 'object', properties: { underlag_id: { type: 'string' } }, required: ['underlag_id'] },
   },
   {

@@ -32,11 +32,11 @@ export interface JobbRef {
   tankande?: Tankande;
 }
 
-/** En bifogad fil. file_id är raden i agent_bilagor. */
-export interface Bifogad { file_id: string; namn: string; typ: 'bild' | 'dokument' }
+/** En bifogad fil. file_id är raden i agent_bilagor, underlag_id finns när filen valdes från en kund. */
+export interface Bifogad { file_id: string; namn: string; typ: 'bild' | 'dokument'; underlag_id?: string }
 
 /** Hur en bifogad fil märks i meddelandet. Chatten läser tillbaka namnet och id:t (BIFOGAD i chattens route). */
-export const bifogadMarkering = (f: Bifogad) => `[Bifogad fil: ${f.namn} (${f.file_id})]`;
+export const bifogadMarkering = (f: Bifogad) => `[Bifogad fil: ${f.namn} (${f.file_id})${f.underlag_id ? ` underlag:${f.underlag_id}` : ''}]`;
 
 /** Före filens text i meddelandet. Chatten visar den inte (FILINNEHALL i chattens route). */
 export const filinnehallMarkering = (namn: string) => `[Filinnehåll: ${namn}]`;

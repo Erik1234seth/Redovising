@@ -1,21 +1,26 @@
 'use client';
 
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import MarkdownMessage from '@/components/MarkdownMessage';
 import { arZip } from '@/lib/underlag/filtyp';
 import { MODELLER, STANDARD_MODELL, STANDARD_TANKANDE, TANKANDE, type Modell, type Tankande } from '@/lib/agent/modeller';
+import type { Filkund, Kundfil } from '@/lib/agent/kundfiler';
+import DerekText, { Fillank, utanFillankar, VisaFil } from '../_derek-text';
+import { Filvisare, Kundfilsvaljare } from './_filer';
+import { Ikon, IKON } from './_ikon';
 
 /**
  * AI-medarbetaren (@/lib/agent), byggd som en vanlig chattapp: chattarna i en
  * sidomeny till vänster, samtalet i mitten. Anteckningar, förslag att
  * godkänna och körningar ligger i sidomenyn och öppnas i en panel från höger.
- * Mejl och sms den skriver hamnar i inkorgen som utkast.
+ * Mejl och sms den skriver hamnar i inkorgen som utkast. Kundernas filer väljs
+ * under plusknappen och visas bredvid samtalet (_filer).
  */
 
 type Panel = 'anteckningar' | 'godkann' | 'korningar';
 
 interface Chatt { id: string; session_id: string; titel: string | null; senast_at: string }
-interface Fil0 { namn: string; file_id: string }
+/** En fil i ett skickat meddelande. underlag_id finns när den valdes från en kund. */
+interface Fil0 { namn: string; file_id: string; underlag_id?: string }
 interface Kostnad { usd: number; modell: Modell }
 /** Ett mejl- eller sms-utkast som medarbetaren skrev i chatten (se Utkast i /api/admin/agent/chatt). */
 interface Utkast {
@@ -32,6 +37,8 @@ interface Steg { namn: string; indata?: unknown; resultat?: string; fel?: boolea
 interface Bilaga {
   lokalId: string; namn: string; typ: 'bild' | 'dokument'; forhand: string | null;
   status: 'laddar' | 'klar' | 'fel'; file_id?: string; fel?: string;
+  /** När filen valdes från en kund: underlaget och kundens namn. */
+  underlag_id?: string; kund?: string | null;
 }
 interface Forslag {
   id: string; underlag_id: string; atgard: string; data: { ny_underlag_id?: string; ar?: number } | null;
@@ -60,7 +67,7 @@ const DAG = new Intl.DateTimeFormat('sv-SE', { weekday: 'short', day: 'numeric',
 const tid = (s: string | null) => (s ? TID.format(new Date(s)) : '');
 const dag = (s: string) => DAG.format(new Date(`${s}T12:00:00`));
 /** För förhandsraden: utan stjärnor, brädgårdar och citattecken från markdown. */
-const utanMarkdown = (t: string) => t.replace(/[*#>`_]+/g, '').replace(/\s+/g, ' ').trim();
+const utanMarkdown = (t: string) => utanFillankar(t).replace(/[*#>`_]+/g, '').replace(/\s+/g, ' ').trim();
 
 const VERKTYG: Record<string, string> = {
   sql_las: 'läste i databasen', sql_skriv: 'ändrade i databasen', kund: 'läste kunden', meddelanden: 'läste meddelandena', mejl: 'läste mejlet',
@@ -134,30 +141,6 @@ function gruppera(chattar: Chatt[]): [string, Chatt[]][] {
   return [...ut.entries()];
 }
 
-// ---------- Ikoner ----------
-
-const Ikon = ({ d, className = 'w-5 h-5', bredd = 1.8 }: { d: string; className?: string; bredd?: number }) => (
-  <svg viewBox="0 0 24 24" className={className} fill="none" stroke="currentColor" strokeWidth={bredd} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-    <path d={d} />
-  </svg>
-);
-const IKON = {
-  sidomeny: 'M4 5h16a1 1 0 011 1v12a1 1 0 01-1 1H4a1 1 0 01-1-1V6a1 1 0 011-1zM9 5v14',
-  ny: 'M12 20h9M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4 12.5-12.5z',
-  anteckningar: 'M8 4h8a2 2 0 012 2v14l-6-3-6 3V6a2 2 0 012-2z',
-  godkann: 'M9 12l2 2 4-4M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z',
-  korningar: 'M12 7v5l3 2M21 12a9 9 0 11-18 0 9 9 0 0118 0z',
-  pil: 'M12 19V5M5 12l7-7 7 7',
-  ner: 'M12 5v14M5 12l7 7 7-7',
-  kopiera: 'M9 9h10v10H9zM5 15V5h10',
-  bock: 'M5 12l5 5L20 7',
-  kryss: 'M6 6l12 12M18 6L6 18',
-  plus: 'M12 5v14M5 12h14',
-  dokument: 'M14 3H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8l-5-5zM14 3v5h5',
-  chevron: 'M9 6l6 6-6 6',
-  meny: 'M4 7h16M4 12h16M4 17h10',
-};
-
 /** Stilar som bara sidan använder: in-animationer, skimrande "arbetar"-text och pulsen. */
 const STIL = `
 @keyframes mbIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
@@ -211,6 +194,11 @@ export default function MedarbetarePage() {
   const [nya, setNya] = useState<Set<string>>(new Set());
   const [bilagor, setBilagor] = useState<Bilaga[]>([]);
   const [drar, setDrar] = useState(false);
+  const [plusmeny, setPlusmeny] = useState(false);
+  const [valjer, setValjer] = useState(false);
+  const [filkund, setFilkund] = useState<Filkund | null>(null);
+  /** Underlaget som visas bredvid samtalet. */
+  const [visadFil, setVisadFil] = useState<string | null>(null);
   // Terra med normalt tänkande om inget annat väljs; en ny chatt börjar alltid där
   const [modell, setModell] = useState<Modell>(STANDARD_MODELL);
   const [tankande, setTankande] = useState<Tankande>(STANDARD_TANKANDE);
@@ -219,6 +207,7 @@ export default function MedarbetarePage() {
   /** Förhandsbilder för filer vi skickat medan sidan är öppen (file_id → lokal bild-URL). */
   const forhandsbilder = useRef<Map<string, string>>(new Map());
   const filval = useRef<HTMLInputElement>(null);
+  const plusruta = useRef<HTMLDivElement>(null);
   const dragDjup = useRef(0);
   const forsta = useRef(true);
   const rulla = useRef<HTMLDivElement>(null);
@@ -311,6 +300,16 @@ export default function MedarbetarePage() {
     el.style.height = `${Math.min(el.scrollHeight, 200)}px`;
   }, [text]);
 
+  /** Skickar filen till servern, som gör om den till det medarbetaren kan läsa. */
+  const forbered = async (lokalId: string, anrop: () => Promise<RequestInit>) => {
+    const res = await anrop().then((a) => fetch('/api/admin/agent/fil', { method: 'POST', ...a })).catch(() => null);
+    const d = await res?.json().catch(() => ({}));
+    setBilagor((b) => b.map((x) => x.lokalId !== lokalId ? x : res?.ok
+      ? { ...x, status: 'klar', file_id: d.file_id, typ: d.typ }
+      : { ...x, status: 'fel', fel: d?.error || (res?.status === 413 ? 'Filen är för stor' : 'Kunde inte ladda upp') }));
+    if (!res?.ok) setFel(`${d?.error || 'Filen kunde inte laddas upp.'} Ta bort den för att skicka.`);
+  };
+
   // Filer laddas upp direkt när de väljs, så att det går fort att skicka sedan.
   // Zip-arkiv packas upp först, och filerna i dem läggs till var för sig.
   const laggTill = async (valda: File[]) => {
@@ -339,16 +338,22 @@ export default function MedarbetarePage() {
       const lokalId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
       const bild = fil.type.startsWith('image/');
       setBilagor((b) => [...b, { lokalId, namn: fil.name || 'bild.png', typ: bild ? 'bild' : 'dokument', forhand: bild ? URL.createObjectURL(fil) : null, status: 'laddar' }]);
-      (async () => {
+      forbered(lokalId, async () => {
         const form = new FormData();
         form.append('fil', bild ? await krympBild(fil) : fil, fil.name || 'bild.png');
-        const res = await fetch('/api/admin/agent/fil', { method: 'POST', body: form }).catch(() => null);
-        const d = await res?.json().catch(() => ({}));
-        setBilagor((b) => b.map((x) => x.lokalId !== lokalId ? x : res?.ok
-          ? { ...x, status: 'klar', file_id: d.file_id, typ: d.typ }
-          : { ...x, status: 'fel', fel: d?.error || (res?.status === 413 ? 'Filen är för stor' : 'Kunde inte ladda upp') }));
-        if (!res?.ok) setFel(`${d?.error || 'Filen kunde inte laddas upp'} Ta bort den för att skicka.`);
-      })();
+        return { body: form };
+      });
+    }
+    falt.current?.focus();
+  };
+
+  /** Filer som redan finns hos en kund: servern hämtar dem, så inget laddas upp härifrån. */
+  const laggTillKundfiler = (valda: Kundfil[]) => {
+    setValjer(false);
+    for (const f of valda) {
+      const lokalId = `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      setBilagor((b) => [...b, { lokalId, namn: f.namn, typ: 'dokument', forhand: null, status: 'laddar', underlag_id: f.id, kund: f.kund }]);
+      forbered(lokalId, async () => ({ headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ underlag_id: f.id }) }));
     }
     falt.current?.focus();
   };
@@ -373,9 +378,9 @@ export default function MedarbetarePage() {
     const id = `ny-${Date.now()}`;
     setNya((n) => new Set(n).add(id));
     if (!session) forsta.current = false;
-    const filer = med.map((b) => ({ file_id: b.file_id!, namn: b.namn, typ: b.typ }));
+    const filer = med.map((b) => ({ file_id: b.file_id!, namn: b.namn, typ: b.typ, underlag_id: b.underlag_id }));
     for (const b of med) if (b.forhand) forhandsbilder.current.set(b.file_id!, b.forhand);
-    setRader((r) => [...r, { id, vem: 'vi', text: t, tid: new Date().toISOString(), filer: filer.map(({ namn, file_id }) => ({ namn, file_id })) }]);
+    setRader((r) => [...r, { id, vem: 'vi', text: t, tid: new Date().toISOString(), filer: filer.map(({ namn, file_id, underlag_id }) => ({ namn, file_id, underlag_id })) }]);
     setArbetar(true);
     setText('');
     if (!fran) setBilagor((b) => b.filter((x) => x.status === 'fel'));
@@ -404,6 +409,7 @@ export default function MedarbetarePage() {
     fastNere.current = true;
     setNya(new Set());
     if (!s) { setModell(STANDARD_MODELL); setTankande(STANDARD_TANKANDE); }
+    setVisadFil(null); setFilkund(null);
     setSession(s); setRader([]); setFel(''); setArbetar(false); setMobilMeny(false); setNedanfor(false);
     setLaddar(!!s);
     setTimeout(() => falt.current?.focus(), 0);
@@ -420,6 +426,24 @@ export default function MedarbetarePage() {
     window.addEventListener('keydown', esc);
     return () => window.removeEventListener('keydown', esc);
   }, [panel]);
+
+  // Escape stänger filen bredvid samtalet, om inget annat ligger ovanpå
+  useEffect(() => {
+    if (!visadFil || valjer || panel) return;
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setVisadFil(null); };
+    window.addEventListener('keydown', esc);
+    return () => window.removeEventListener('keydown', esc);
+  }, [visadFil, valjer, panel]);
+  useEffect(() => {
+    if (!plusmeny) return;
+    const klick = (e: MouseEvent) => { if (!plusruta.current?.contains(e.target as Node)) setPlusmeny(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setPlusmeny(false); };
+    document.addEventListener('mousedown', klick);
+    window.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('mousedown', klick); window.removeEventListener('keydown', esc); };
+  }, [plusmeny]);
+  /** Från en panel öppnas filen när panelen stängts, så att den inte hamnar bakom. */
+  const visaFil = useCallback((id: string) => { setPanel(null); setVisadFil(id); }, []);
 
   const blocken = useMemo(() => block(rader), [rader]);
   const grupper = useMemo(() => gruppera(chattar), [chattar]);
@@ -440,10 +464,23 @@ export default function MedarbetarePage() {
           <input ref={filval} type="file" multiple hidden
             accept="image/*,application/pdf,.csv,.txt,.md,.tsv,.json,.xlsx,.xls,.ods,.zip"
             onChange={(e) => { laggTill([...(e.target.files ?? [])]); e.target.value = ''; }} />
-          <button onClick={() => filval.current?.click()} disabled={!pa} aria-label="Bifoga filer" title="Bifoga filer"
-            className="shrink-0 w-9 h-9 rounded-full text-slate-600 hover:bg-slate-100 disabled:opacity-40 flex items-center justify-center transition">
-            <Ikon d={IKON.plus} className="w-5 h-5" bredd={2} />
-          </button>
+          <div ref={plusruta} className="relative shrink-0">
+            <button onClick={() => setPlusmeny((o) => !o)} disabled={!pa} aria-label="Bifoga filer" title="Bifoga filer" aria-haspopup="menu" aria-expanded={plusmeny}
+              className={`w-9 h-9 rounded-full text-slate-600 hover:bg-slate-100 disabled:opacity-40 flex items-center justify-center transition ${plusmeny ? 'bg-slate-100' : ''}`}>
+              <Ikon d={IKON.plus} className={`w-5 h-5 transition-transform ${plusmeny ? 'rotate-45' : ''}`} bredd={2} />
+            </button>
+            {plusmeny && (
+              <div role="menu" className="absolute z-40 bottom-full left-0 mb-3 w-[260px] p-1.5 rounded-2xl bg-white shadow-[0_0_0_1px_rgba(15,23,42,0.08),0_12px_32px_-8px_rgba(15,23,42,0.22)] mb-tona">
+                {([['Ladda upp från datorn', IKON.dator, () => filval.current?.click()], ['Välj från kund', IKON.person, () => setValjer(true)]] as const).map(([namn, ikon, gor]) => (
+                  <button key={namn} role="menuitem" onClick={() => { setPlusmeny(false); gor(); }} disabled={bilagor.length >= MAX_BILAGOR}
+                    className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-left text-[14px] text-slate-800 hover:bg-slate-100 disabled:opacity-40 transition">
+                    <Ikon d={ikon} className="w-[18px] h-[18px] text-slate-500" />
+                    {namn}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
           <textarea ref={falt} value={text} onChange={(e) => setText(e.target.value)} rows={1} disabled={!pa} autoFocus
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); skicka(); } }}
             onPaste={(e) => { const f = [...e.clipboardData.files]; if (f.length) { e.preventDefault(); laggTill(f); } }}
@@ -516,12 +553,13 @@ export default function MedarbetarePage() {
   );
 
   return (
+    <VisaFil.Provider value={visaFil}>
     <div className="h-[calc(100dvh-3.5rem-1px)] flex bg-white overflow-hidden">
       <style>{STIL}</style>
 
-      {/* Sidomenyn: fast på dator, en låda på mobil */}
+      {/* Sidomenyn: fast på dator, en låda på mobil. Ger plats åt en öppen fil om skärmen inte är bred */}
       {sidomeny && (
-        <aside className="hidden md:flex flex-col w-[260px] shrink-0 bg-slate-50 border-r border-slate-200/60">
+        <aside className={`hidden ${visadFil ? '2xl:flex' : 'md:flex'} flex-col w-[260px] shrink-0 bg-slate-50 border-r border-slate-200/60`}>
           {sidomenyInnehall}
         </aside>
       )}
@@ -619,7 +657,7 @@ export default function MedarbetarePage() {
                       <div className={`flex flex-col items-end gap-2 mt-8 first:mt-2 ${nya.has(b.id) ? 'mb-in' : ''}`}>
                         {!!b.filer?.length && (
                           <div className="flex flex-wrap justify-end gap-2 max-w-[85%] sm:max-w-[75%]">
-                            {b.filer.map((f) => <SkickadFil key={f.file_id} namn={f.namn} bild={forhandsbilder.current.get(f.file_id) ?? null} />)}
+                            {b.filer.map((f) => <SkickadFil key={f.file_id} namn={f.namn} underlagId={f.underlag_id} bild={forhandsbilder.current.get(f.file_id) ?? null} />)}
                           </div>
                         )}
                         {b.text && (
@@ -670,6 +708,17 @@ export default function MedarbetarePage() {
         )}
       </section>
 
+      {/* Filen som visas: bredvid samtalet på dator, över det på mobil */}
+      {visadFil && (
+        <aside className="max-lg:fixed max-lg:inset-0 max-lg:top-14 max-lg:z-40 lg:w-[46%] lg:shrink-0 lg:border-l border-slate-200 mb-tona">
+          <Filvisare id={visadFil} onStang={() => setVisadFil(null)} />
+        </aside>
+      )}
+      {valjer && (
+        <Kundfilsvaljare plats={MAX_BILAGOR - bilagor.length} redan={bilagor.flatMap((b) => b.underlag_id ?? [])}
+          kund={filkund} onKund={setFilkund} onVal={laggTillKundfiler} onStang={() => setValjer(false)} />
+      )}
+
       {/* Panelen från höger: anteckningar, förslag och körningar */}
       {panel && (
         <>
@@ -690,6 +739,7 @@ export default function MedarbetarePage() {
         </>
       )}
     </div>
+    </VisaFil.Provider>
   );
 }
 
@@ -851,8 +901,12 @@ function BilagaKort({ b, onTaBort }: { b: Bilaga; onTaBort: () => void }) {
         {snurra}
       </span>
       <span className="min-w-0">
-        <span className="block text-[13px] font-medium text-slate-800 truncate">{b.namn}</span>
-        <span className="block text-[12px] text-slate-500 truncate">{b.status === 'fel' ? b.fel : b.status === 'laddar' ? 'Laddar upp…' : filsort(b.namn)}</span>
+        {b.underlag_id
+          ? <Fillank id={b.underlag_id} className="block text-[13px] font-medium text-slate-800 truncate hover:underline">{b.namn}</Fillank>
+          : <span className="block text-[13px] font-medium text-slate-800 truncate">{b.namn}</span>}
+        <span className="block text-[12px] text-slate-500 truncate">
+          {b.status === 'fel' ? b.fel : b.status === 'laddar' ? (b.underlag_id ? 'Hämtar…' : 'Laddar upp…') : b.underlag_id ? b.kund ?? 'Från kund' : filsort(b.namn)}
+        </span>
       </span>
       {kryss}
     </div>
@@ -860,24 +914,28 @@ function BilagaKort({ b, onTaBort }: { b: Bilaga; onTaBort: () => void }) {
 }
 
 /** En fil i ett skickat meddelande. Bilder visas så länge sidan har dem kvar, annars som kort. */
-function SkickadFil({ namn, bild }: { namn: string; bild: string | null }) {
+function SkickadFil({ namn, bild, underlagId }: { namn: string; bild: string | null; underlagId?: string }) {
   if (bild) {
     return (
       // eslint-disable-next-line @next/next/no-img-element
       <img src={bild} alt={namn} title={namn} className="max-h-56 max-w-[16rem] rounded-2xl object-cover border border-slate-200" />
     );
   }
-  return (
-    <div className="flex items-center gap-2.5 w-56 rounded-2xl border border-slate-200 bg-white p-2 pr-3" title={namn}>
+  const stil = 'flex items-center gap-2.5 w-56 rounded-2xl border border-slate-200 bg-white p-2 pr-3';
+  const kort = (
+    <>
       <span className="w-10 h-10 shrink-0 rounded-xl bg-slate-800 text-white flex items-center justify-center">
         <Ikon d={IKON.dokument} className="w-5 h-5" bredd={1.8} />
       </span>
       <span className="min-w-0">
         <span className="block text-[13px] font-medium text-slate-800 truncate">{namn}</span>
-        <span className="block text-[12px] text-slate-500">{filsort(namn)}</span>
+        <span className="block text-[12px] text-slate-500">{underlagId ? 'Från kund' : filsort(namn)}</span>
       </span>
-    </div>
+    </>
   );
+  return underlagId
+    ? <Fillank id={underlagId} className={`${stil} hover:bg-slate-50 transition`}>{kort}</Fillank>
+    : <div className={stil} title={namn}>{kort}</div>;
 }
 
 // ---------- Samtalets delar ----------
@@ -909,13 +967,14 @@ function Svar({ text, kostnad, ny, sist }: { text: string; kostnad?: Kostnad; ny
 
   const klar = visat >= text.length;
   const kopiera = async () => {
-    try { await navigator.clipboard.writeText(text); setKopierat(true); setTimeout(() => setKopierat(false), 1500); } catch { /* inget att göra */ }
+    try { await navigator.clipboard.writeText(utanFillankar(text)); setKopierat(true); setTimeout(() => setKopierat(false), 1500); } catch { /* inget att göra */ }
   };
 
   return (
     <div className={`group mt-6 ${ny ? 'mb-tona' : ''}`}>
       <div className="text-[16px] leading-7 text-slate-800 [&_p]:my-3 [&_ul]:my-3 [&_ol]:my-3 [&_li]:my-1 [&_strong]:text-slate-900 [&_code]:text-[13px] break-words">
-        <MarkdownMessage content={klar ? text : text.slice(0, visat)} />
+        {/* En länk som bara hunnit skrivas till hälften väntar tills den är hel */}
+        <DerekText content={klar ? text : text.slice(0, visat).replace(/\[[^\]]*(\](\([^)]*)?)?$/, '')} />
       </div>
       <div className={`flex items-center gap-1 mt-1 -ml-1.5 h-8 transition-opacity ${klar && sist ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'} ${klar ? '' : 'invisible'}`}>
         <button onClick={kopiera} title={kopierat ? 'Kopierat' : 'Kopiera'} aria-label="Kopiera svaret"
@@ -967,15 +1026,17 @@ function StegRad({ s }: { s: Steg }) {
   const harIndata = !!s.indata && typeof s.indata === 'object' && Object.keys(s.indata).length > 0;
   // Webbsökningen körs hos OpenAI och har inget sparat svar; där finns inget mer att visa
   const kanOppnas = !!s.resultat;
+  const underlagId = s.namn === 'oppna_underlag' && !s.fel ? (s.indata as { underlag_id?: string } | undefined)?.underlag_id : undefined;
   return (
     <li className="text-[13.5px] text-slate-500">
       <button onClick={() => kanOppnas && setOppen((o) => !o)}
         className={`text-left transition ${kanOppnas ? 'hover:text-slate-800' : 'cursor-default'}`}>
         <span className="inline-block first-letter:uppercase">{VERKTYG[s.namn] ?? s.namn}</span>
-        {text && <span className="text-slate-400"> · {text}</span>}
+        {text && !underlagId && <span className="text-slate-400"> · {text}</span>}
         {s.fel && <span className="text-slate-400"> · gick inte</span>}
         {kanOppnas && <span className="text-slate-400 text-[12px] ml-1.5">{oppen ? 'Dölj' : 'Visa'}</span>}
       </button>
+      {underlagId && <span className="ml-1.5"><Fillank id={underlagId}>{text ?? 'Filen'}</Fillank></span>}
       {kod && (
         <pre className="mt-1 text-[12px] leading-5 font-mono text-slate-700 bg-slate-50 border border-slate-100 rounded-lg px-3 py-2 whitespace-pre-wrap break-words max-h-48 overflow-auto">{kod}</pre>
       )}
@@ -1422,7 +1483,7 @@ function KorningarPanel() {
               {oppen === j.id && (
                 <div className="px-4 pb-4 text-sm text-slate-800">
                   {j.sammanfattning && (
-                    <div className="bg-slate-50 text-slate-800 rounded-lg p-3 mb-3"><MarkdownMessage content={j.sammanfattning} /></div>
+                    <div className="bg-slate-50 text-slate-800 rounded-lg p-3 mb-3"><DerekText content={j.sammanfattning} /></div>
                   )}
                   {!anrop && <p className="text-slate-400">Hämtar…</p>}
                   {anrop && !anrop.anrop.length && <p className="text-slate-400">Inga verktygsanrop.</p>}

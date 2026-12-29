@@ -1,11 +1,24 @@
 'use client';
 
-import ReactMarkdown from 'react-markdown';
+import type { ReactNode } from 'react';
+import ReactMarkdown, { defaultUrlTransform } from 'react-markdown';
 
-export default function MarkdownMessage({ content }: { content: string }) {
+const UNDERLAG = 'underlag:';
+
+export default function MarkdownMessage({ content, fillank }: {
+  content: string;
+  /** Ritar länkar till underlag, [namn](underlag:<id>), i adminpanelen (_derek-text). */
+  fillank?: (id: string, namn: ReactNode) => ReactNode;
+}) {
   return (
     <ReactMarkdown
+      urlTransform={(url) => (fillank && url.startsWith(UNDERLAG) ? url : defaultUrlTransform(url))}
       components={{
+        ...(fillank ? {
+          a: ({ href, children }) => href?.startsWith(UNDERLAG)
+            ? <>{fillank(href.slice(UNDERLAG.length), children)}</>
+            : <a href={href} target="_blank" rel="noreferrer" className="text-[#2a72b5] underline underline-offset-[3px]">{children}</a>,
+        } : {}),
         p: ({ children }) => <p className="mb-2 last:mb-0">{children}</p>,
         strong: ({ children }) => <strong className="font-semibold">{children}</strong>,
         h3: ({ children }) => <p className="font-bold text-slate-800 mt-3 mb-1 first:mt-0">{children}</p>,

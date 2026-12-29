@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import type { AdminMote, Arende, InkorgKonversation, InlamningKund, Person } from '@/lib/admin-types';
-import MarkdownMessage from '@/components/MarkdownMessage';
+import DerekText from './_derek-text';
 
 /**
  * Översikten: det som kräver handling idag, på en sida.
@@ -128,7 +128,7 @@ export default function OversiktPage() {
                 <h2 className={`${rubrik} mb-0 mr-auto`}>Från medarbetaren i morse</h2>
                 <Link href="/admin/medarbetare" className="text-xs text-slate-500 hover:text-blue-700">Chatta</Link>
               </div>
-              <div className="text-sm text-slate-700"><MarkdownMessage content={data.morgon.sammanfattning} /></div>
+              <div className="text-sm text-slate-700"><DerekText content={data.morgon.sammanfattning} /></div>
             </section>
           )}
 

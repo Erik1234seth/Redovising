@@ -4,6 +4,7 @@ import { createServerClient } from '@/lib/supabase-server';
 import { agentPa } from '@/lib/agent/brytare';
 import { klient } from '@/lib/agent/klient';
 import { drivNu, laggJobb, startaNu, type Bifogad } from '@/lib/agent/ko';
+import { lankaUnderlag } from '@/lib/agent/kundfiler';
 import { arModell, arTankande, jobbetsVal, type Modell } from '@/lib/agent/modeller';
 
 /**
@@ -26,7 +27,7 @@ export interface ChattRad {
   text: string;
   tid: string | null;
   /** Filer vi bifogat (namn och file_id ur markeringen, se bifogadMarkering i @/lib/agent/ko). */
-  filer?: { namn: string; file_id: string }[];
+  filer?: SkickadFil[];
   /** Verktyg: vad det fick (t.ex. SQL-frågan) och vad det svarade, avkortat. */
   indata?: unknown;
   resultat?: string;
@@ -37,6 +38,8 @@ export interface ChattRad {
   kostnad?: { usd: number; modell: Modell };
 }
 
+/** underlag_id finns när filen valdes från en kund. */
+interface SkickadFil { namn: string; file_id: string; underlag_id?: string }
 interface Anrop { indata: unknown; resultat: string | null; fel: boolean }
 export interface Utkast {
   typ: 'mejl' | 'sms'; id: string; till: string; amne: string | null; text: string;
@@ -57,19 +60,19 @@ type Innehall = { type: string; text?: string }[] | undefined;
 const CHATT_TID = /^\[[^\]\n]*\]\n/;
 
 /** Markeringen före en bifogad fil (bifogadMarkering i @/lib/agent/ko). */
-const BIFOGAD = /^\[Bifogad fil: (.*) \(([0-9a-f-]{36})\)\]$/;
+const BIFOGAD = /^\[Bifogad fil: (.*) \(([0-9a-f-]{36})\)(?: underlag:([0-9a-f-]{36}))?\]$/;
 
 /** Filens text, som bara agenten ska se (filinnehallMarkering i @/lib/agent/ko). */
 const FILINNEHALL = /^\[Filinnehåll: /;
 
 /** Vårt meddelande: texten för sig och de bifogade filerna för sig. */
-function vartMeddelande(content: unknown): { text: string; filer: { namn: string; file_id: string }[] } {
-  const filer: { namn: string; file_id: string }[] = [];
+function vartMeddelande(content: unknown): { text: string; filer: SkickadFil[] } {
+  const filer: SkickadFil[] = [];
   const delar: string[] = [];
   for (const b of (content as Innehall) ?? []) {
     if (b.type !== 'input_text' || !b.text || FILINNEHALL.test(b.text)) continue;
     const m = b.text.match(BIFOGAD);
-    if (m) filer.push({ namn: m[1], file_id: m[2] });
+    if (m) filer.push({ namn: m[1], file_id: m[2], ...(m[3] ? { underlag_id: m[3] } : {}) });
     else delar.push(b.text);
   }
   const t = delar.join('\n').trim().replace(CHATT_TID, '').trim();
@@ -189,8 +192,11 @@ export async function GET(request: Request) {
     const jobbLista = (allaJobb ?? []) as ChattJobb[];
     const jobb = jobbLista[jobbLista.length - 1];
     const anrop = new Map<string, Anrop>((loggade ?? []).map((a) => [a.event_id, { indata: a.indata, resultat: a.resultat, fel: a.fel }]));
+    const alla = rader(items, turer, anrop, jobbLista, await hamtaUtkast(supabase, loggade ?? []));
+    const svar = alla.filter((r) => r.vem === 'medarbetaren');
+    (await lankaUnderlag(supabase, svar.map((r) => r.text))).forEach((t, i) => { svar[i].text = t; });
     return NextResponse.json({
-      rader: rader(items, turer, anrop, jobbLista, await hamtaUtkast(supabase, loggade ?? [])),
+      rader: alla,
       arbetar: jobb?.status === 'kor' || jobb?.status === 'vantar',
       fel: jobb?.status === 'fel' ? jobb.fel : null,
       // Det som valdes senast i chatten, så att väljaren visar det när chatten öppnas
@@ -213,7 +219,10 @@ export async function POST(request: Request) {
   if (skickade.length > 10) return NextResponse.json({ error: `Högst 10 filer per meddelande (du skickade ${skickade.length}).` }, { status: 400 });
   const filer: Bifogad[] = skickade
     .filter((f): f is Bifogad => typeof (f as Partial<Bifogad>)?.file_id === 'string' && /^[0-9a-f-]{36}$/.test((f as Bifogad).file_id) && typeof (f as Bifogad).namn === 'string')
-    .map((f: Bifogad) => ({ file_id: f.file_id, namn: f.namn.replace(/[\[\]\n]/g, ' ').slice(0, 150), typ: f.typ === 'bild' ? 'bild' : 'dokument' }));
+    .map((f: Bifogad) => ({
+      file_id: f.file_id, namn: f.namn.replace(/[\[\]\n]/g, ' ').slice(0, 150), typ: f.typ === 'bild' ? 'bild' : 'dokument',
+      ...(typeof f.underlag_id === 'string' && /^[0-9a-f-]{36}$/.test(f.underlag_id) ? { underlag_id: f.underlag_id } : {}),
+    }));
   // Modell och tänkande ur väljaren i chatten; utan val körs standard (Terra)
   const val = {
     ...(arModell(body.modell) ? { modell: body.modell } : {}),
