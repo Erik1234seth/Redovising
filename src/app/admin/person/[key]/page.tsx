@@ -18,6 +18,7 @@ import { arBehallare } from '@/lib/underlag/filtyp';
 import { BokslutChecklista, bokslutPunkter, type UppladdningsPunkt } from '../../_bokslut';
 import { MomsFil } from '../../_momsfil';
 import { Varningar } from '../../_varningar';
+import { Bokslutsfragor } from '../../_bokslutsfragor';
 import { NeBilaga } from '../../_ne';
 import { InlamningFlik } from '../../_inlamning';
 import { KundAnteckningar } from '../../_kund-anteckningar';
@@ -1197,6 +1198,7 @@ export default function PersonPage() {
               canUpload={canUpload}
             />
           )}
+          {tab === 'bokslut' && person.profileId && <Bokslutsfragor userId={person.profileId} onError={setError} />}
           {tab === 'bokslut' && (
             verifikationerError
               ? <p className="text-red-600 text-sm mt-8">{verifikationerError}</p>

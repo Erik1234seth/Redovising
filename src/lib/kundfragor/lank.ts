@@ -19,13 +19,13 @@ export const LANK_DAGAR = 30;
 
 const signera = (data: string) => createHmac('sha256', process.env.SUPABASE_SERVICE_ROLE_KEY!).update(`fragelank:1:${data}`).digest('base64url');
 
-/** Länken till kundens frågor, giltig i LANK_DAGAR dagar. */
-export function personligLank(userId: string): string {
+/** Länken till kundens frågor, giltig i LANK_DAGAR dagar. Med `till` öppnas frågorna inför bokslutet i stället. */
+export function personligLank(userId: string, till?: 'bokslut'): string {
   const slut = Buffer.alloc(4);
   slut.writeUInt32BE(Math.floor(Date.now() / 1000) + LANK_DAGAR * 86_400);
   const data = Buffer.concat([Buffer.from(userId.replace(/-/g, ''), 'hex'), slut]).toString('base64url');
   const bas = process.env.NODE_ENV === 'production' ? 'https://app.enklabokslut.se' : 'http://app.localhost:3000';
-  return `${bas}/f/${data}.${signera(data)}`;
+  return `${bas}/f/${data}.${signera(data)}${till ? `?till=${till}` : ''}`;
 }
 
 /** Kunden bakom nyckeln och hur länge den gäller till, eller null när den är fel eller för gammal. */

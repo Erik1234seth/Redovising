@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import Fragevy from '@/components/Fragevy';
+import { Avstangd } from './_avstangd';
 import type { KundensFraga } from '@/lib/kundfragor/typer';
 
 /**
@@ -32,14 +33,6 @@ export default function Forhandsvisning() {
     }
   }, []);
   useEffect(() => { ladda(); }, [ladda]);
-  // Fokus ligger här inne, så Esc skickas vidare till rutan. Är en bild förstorad stänger Esc bara den.
-  useEffect(() => {
-    const tangent = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !document.querySelector('[role=dialog]')) window.parent.postMessage('stang-forhandsvisning', window.location.origin);
-    };
-    window.addEventListener('keydown', tangent, true);
-    return () => window.removeEventListener('keydown', tangent, true);
-  }, []);
 
   const hamtaPdf = useCallback(async (id: string) => {
     const res = await fetch(`/api/admin/kundfragor?userId=${encodeURIComponent(userId)}&fil=${id}`);
@@ -49,8 +42,8 @@ export default function Forhandsvisning() {
   }, [userId]);
 
   return (
-    <div onClickCapture={(e) => { const a = (e.target as HTMLElement).closest('a'); if (a && a.target !== '_blank') { e.preventDefault(); e.stopPropagation(); } }}>
+    <Avstangd>
       <Fragevy fragor={fragor} fel={fel} onForsokIgen={ladda} sparaSvar={sparaInget} laddaUpp={laddaInteUpp} hamtaPdf={hamtaPdf} gast />
-    </div>
+    </Avstangd>
   );
 }

@@ -39,7 +39,9 @@ export type EmailKind =
   | 'valkommen'
   | 'nytt_losenord'
   | 'kundfragor'
-  | 'kundfragor_paminnelse';
+  | 'kundfragor_paminnelse'
+  | 'bokslutsfragor'
+  | 'bokslutsfragor_paminnelse';
 
 /** Vem som faktiskt bar iväg mejlet. */
 export type EmailProvider = 'resend' | 'gmail';

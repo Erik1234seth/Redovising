@@ -3,17 +3,17 @@
 import { useEffect, useState } from 'react';
 
 /** Mejlet och frågesidan som kunden får dem, innan byrån trycker Skicka. Inget skickas eller sparas. */
-export function Forhandsvisning({ userId, onStang }: { userId: string; onStang: () => void }) {
+export function Forhandsvisning({ userId, onStang, bokslut = false }: { userId: string; onStang: () => void; /** Frågorna inför bokslutet i stället för dem om kvittona. */ bokslut?: boolean }) {
   const [mejl, setMejl] = useState<{ till: string; subject: string; html: string } | null>(null);
   const [fel, setFel] = useState('');
   const [flik, setFlik] = useState<'mejl' | 'fragor'>('fragor');
   const [mobil, setMobil] = useState(true);
 
   useEffect(() => {
-    fetch(`/api/admin/kundfragor?userId=${encodeURIComponent(userId)}&visa=kund`)
+    fetch(`/api/admin/${bokslut ? 'bokslutsfragor' : 'kundfragor'}?userId=${encodeURIComponent(userId)}&visa=kund`)
       .then(async (r) => { const d = await r.json(); if (!r.ok) throw new Error(d.error); setMejl(d.mejl); })
       .catch((err) => setFel(err instanceof Error && err.message ? err.message : 'Förhandsvisningen gick inte att hämta.'));
-  }, [userId]);
+  }, [userId, bokslut]);
   useEffect(() => {
     const tangent = (e: KeyboardEvent) => { if (e.key === 'Escape') onStang(); };
     const inifran = (e: MessageEvent) => { if (e.origin === window.location.origin && e.data === 'stang-forhandsvisning') onStang(); };
@@ -39,7 +39,7 @@ export function Forhandsvisning({ userId, onStang }: { userId: string; onStang: 
       </div>
       <div className="flex-1 min-h-0 flex justify-center items-start p-3 sm:p-5">
         {flik === 'fragor' ? (
-          <div className={ram}><iframe title="Kundens frågesida" src={`/admin/forhandsvisning?userId=${encodeURIComponent(userId)}`} className="w-full flex-1" /></div>
+          <div className={ram}><iframe title="Kundens frågesida" src={`/admin/forhandsvisning${bokslut ? '/bokslut' : ''}?userId=${encodeURIComponent(userId)}`} className="w-full flex-1" /></div>
         ) : fel ? <p className="text-sm text-orange-700">{fel}</p> : mejl && (
           <div className={ram}>
             <div className="px-4 py-3 border-b border-slate-200">
