@@ -8,6 +8,7 @@ import type { Husavdrag } from '@/lib/husavdrag';
 import { fakturaTexter, type Fakturasprak } from '@/lib/fakturasprak';
 import { formatBelopp } from '@/lib/valuta';
 import { BRAND } from '@/components/Logo';
+import { SaljarRuta } from '@/components/SaljarUppgifter';
 
 const NAV_BG = BRAND.navy;
 
@@ -319,6 +320,8 @@ export default function FakturaVyPage() {
               <p className="mt-2 text-xs font-semibold text-red-500">{sendError}</p>
             )}
           </div>
+
+          <SaljarRuta />
         </div>
 
         {/* Fakturavy */}

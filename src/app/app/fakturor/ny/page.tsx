@@ -11,6 +11,7 @@ import { VALUTOR, STANDARD_VALUTA, formatBelopp, type Valuta } from '@/lib/valut
 import { FAKTURASPRAK, type Fakturasprak } from '@/lib/fakturasprak';
 import { normaliseraVat } from '@/lib/moms/periodisk';
 import { BRAND } from '@/components/Logo';
+import { SaljarFalt, saljareFran, sparaSaljare, type Saljare } from '@/components/SaljarUppgifter';
 
 const NAV_BG = BRAND.navy;
 
@@ -99,7 +100,7 @@ function nyRad(): Rad {
 
 export default function NyFakturaPage() {
   const router = useRouter();
-  const { user, profile, loading } = useAuth();
+  const { user, profile, loading, refreshProfile } = useAuth();
 
   const [sparadeKunder, setSparadeKunder] = useState<SparadKund[]>([]);
   const [sparadeProdukter, setSparadeProdukter] = useState<SparadProdukt[]>([]);
@@ -126,6 +127,8 @@ export default function NyFakturaPage() {
   const [swish, setSwish] = useState('');
   const [anpassatBetal, setAnpassatBetal] = useState('');
   const [meddelande, setMeddelande] = useState('');
+  // Null tills kunden ändrat något: då visas det som står på kontot
+  const [saljare, setSaljare] = useState<Saljare | null>(null);
 
   const [husavdragTyp, setHusavdragTyp] = useState<HusavdragTyp | null>(null);
   const [personnummer, setPersonnummer] = useState('');
@@ -326,6 +329,11 @@ export default function NyFakturaPage() {
     setError(null);
     try {
       const supabase = createClient();
+      // Före fakturan: går det inte att spara ska det inte bli två fakturor vid nästa försök
+      if (saljare) {
+        await sparaSaljare(user.id, saljare);
+        await refreshProfile();
+      }
       const { data: inserted, error: dbErr } = await supabase.from('fakturor').insert({
         user_id: user.id,
         faktura_nr: fakturaNr,
@@ -870,10 +878,13 @@ export default function NyFakturaPage() {
         </Section>
 
         {profile && (
-          <div className="bg-slate-100 rounded-2xl px-5 py-4 text-xs text-slate-500 leading-relaxed">
-            <span className="font-semibold text-slate-600">Säljare: </span>
-            {[profile.full_name, profile.company_name, profile.org_nr].filter(Boolean).join(' · ')}
-          </div>
+          <Section title={arOffert ? 'Dina uppgifter på offerten' : 'Dina uppgifter på fakturan'} optional>
+            <p className="text-sm text-slate-600 mb-4">
+              {[profile.full_name, profile.company_name, profile.org_nr].filter(Boolean).join(' · ')}
+            </p>
+            <SaljarFalt varde={saljare ?? saljareFran(profile)} onChange={setSaljare} profile={profile} />
+            <p className="text-xs text-slate-400 mt-3">Sparas automatiskt och fylls i på nästa faktura</p>
+          </Section>
         )}
 
         {error && <p className="text-sm text-red-500 text-center">{error}</p>}
