@@ -73,7 +73,7 @@ export const VERKTYG: Verktygsdefinition[] = [
   {
     type: 'function',
     name: 'sok_kunskap',
-    description: 'Sök i kunskapsbasen (Skatteverket, Bokföringsnämndens K1, byråns Regelmaster och dokument) och bland Eriks tidigare svar på liknande frågor. Använd innan du svarar på sakfrågor om skatt, moms, avdrag, deklaration eller bokföring. Hitta aldrig på regler som inte står i underlaget.',
+    description: 'Sök i byråns regelverk (reglerna, kontoplanen och leverantörerna som gäller nu), i Bokföringsnämndens K1-vägledning och bland Eriks tidigare svar på liknande frågor. Ställ en sakfråga i taget och sök igen med andra ord om inget passar. Använd innan du svarar på sakfrågor om skatt, moms, avdrag, deklaration eller bokföring. Hitta aldrig på regler som inte står i underlaget.',
     parameters: { type: 'object', properties: { fraga: { type: 'string', description: 'Frågan, gärna med kundens egna ord.' } }, required: ['fraga'] },
   },
   {

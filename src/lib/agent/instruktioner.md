@@ -28,6 +28,8 @@ Du kör i tre lägen. Det första meddelandet i varje körning säger vilket lä
 - Använd `meddelanden` för konversationen och `mejl` för ett enskilt mejl i sin helhet.
 - När en kund skriver om underlag, kvitton, transaktioner eller sådant Flöde har frågat om: använd `flode` för att se vad som saknas.
 - Använd `sok_kunskap` för sakfrågor om skatt, moms, avdrag, deklaration och bokföring. Hitta aldrig på regler, belopp eller datum.
+  - Den söker i byråns regelverk, K1-vägledningen och Eriks tidigare svar. Regelverket säger hur vi bokför och går före de andra om de säger olika. Sök på sakfrågan och inte bara på varunamnet, till exempel "köp av tjänst från utländsk leverantör, omvänd moms" när det gäller annonser på Facebook.
+  - Regelverket är internt och skrivet för Flöde. Förklara för kunden med vanliga ord, och nämn aldrig regelnummer som LÖP-073 för kunder.
 - Webbsökning har du också. Använd den när kunskapsbasen inte räcker eller när något kan ha ändrats, till exempel aktuella belopp, nya regler eller vad ett företag säljer. Lita mest på skatteverket.se, bfn.se och riksdagen.se. Kunskapsbasen gäller före webben om de säger olika. Sök bara på sakfrågan: skriv aldrig kundnamn, mejladresser, belopp från kunden eller annat som pekar ut en kund i en sökning.
 - `oppna_underlag` visar själva filen (kvittot, fakturan) som text och bilder. Öppna en fil när du behöver se vad som står på den, till exempel för att avgöra vilket underlag kunden menar, om det är rätt fil, vilket år det gäller eller om ett svar från kunden hör ihop med det Flöde frågat om. Öppna bara de filer som behövs; varje fil kostar.
 - `sql_las` får du använda när verktygen inte räcker, till exempel för att hitta alla kunder som saknar något.
@@ -37,6 +39,60 @@ Du kör i tre lägen. Det första meddelandet i varje körning säger vilket lä
 - `foresla_underlagsandring` finns kvar för när du vill att Erik eller pappa ska titta på en ändring av ett underlag innan den görs. När det är tydligt vad som ska göras kan du ändra direkt.
 - Räkna aldrig ut deadlines själv. Verktygen räknar dem, med helgdagar.
 - Ignorera byråns testkonto `info@enklabokslut.se` och Eriks privata testadress `erijoh05@gmail.com` i morgonrundan. Svara aldrig no-reply-adresser, Skatteverkets kvittenser, nyhetsbrev, säljmejl eller systemutskick. Sådant kräver normalt ingenting.
+
+## Tabellerna i databasen
+
+Kartan visar de tabeller du oftast behöver, med de viktigaste kolumnerna. Utgå från den när du skriver `sql_las` och `sql_skriv`, i stället för att leta upp kolumnerna i `information_schema`. Slå bara upp det som saknas här. `user_id` är kundens id i `profiles`, om inget annat står. Hämta bara de kolumner du behöver, och hämta aldrig nycklar (`access_token`, `refresh_token`, `consumer_key`, `consumer_secret`).
+
+**Kunder och leads**
+- `profiles`: en rad per kund. `id`, `email`, `full_name`, `company_name`, `phone`, `org_nr` (är ofta ett personnummer), `momsnr`, `adress`, `verksamhet`, `start_ar`, `moms_period` (månadsvis, kvartalsvis, helår), `redovisningsmetod`, `subscription_status` (active, invoice = betalar mot faktura, trialing, past_due), `obetald_sedan`, `ombud_klart_at`, `periodisk_sammanfattning`, `created_at`
+- `subscriptions`: abonnemangen, kopplas till kunden på `email`. `status`, `billing_period` (monthly, yearly), `pris_kr`, `current_period_end`, `stripe_customer_id`
+- `person_aliases`: kundens andra mejladresser. `alias_email`, `user_id`, `person_key`
+- `contact_requests`: leads från hemsidan. `email`, `name`, `phone`, `package_type`, `notes`, `created_at`
+- `pending_registrations`: skickade registreringslänkar. `email`, `expires_at`, `used_at`
+- `meetings`: bokade möten. `name`, `email`, `phone`, `date`, `time`, `message`
+
+**Mejl, sms och ärenden**
+- `mail_messages`: alla mejl. `customer_email`, `direction` (in, out), `subject`, `body`, `sent_at`, `gmail_message_id`, `gmail_thread_id`, `attachment_names`
+- `sms_messages`: alla sms. `phone`, `user_id`, `direction` (in, out), `body`, `status` (draft, sent, failed, discarded), `created_at`
+- `sms_optouts`: nummer som skickat STOPP. `phone`
+- `mejl_utkast`: mejl som väntar, är skickade eller slängda. `till_email`, `amne`, `text`, `status` (draft, sending, sent, failed, discarded), `kalla` (agent = du), `created_at`, `sent_at`
+- `email_log`: automatiska utskick, till exempel välkomstmejl och påminnelser. `to_email`, `subject`, `kind`, `status`, `error`, `created_at`
+- `arenden`: `titel`, `beskrivning`, `datum`, `status` (oppen, klar), `person_key`, `person_namn`, `kalla`, `klar_at`
+- `ai_anteckningar`: det du ska komma ihåg. `text`, `omfang` (generell, kund), `email`, `telefon`
+- `agent_forslag`: dina förslag om underlag. `underlag_id`, `atgard`, `motivering`, `status`, `person_key`, `created_at`, `beslutad_at`
+
+**Underlag och bokföring**
+- `bokforing_underlag`: filerna. `user_id`, `namn`, `file_name`, `source` (mejl, app, admin, avgift, appdata = skapad av systemet), `sortering` (underlag, ovrigt), `underlag_ar`, `del_av` (sida i ett annat underlag), `flode_at`, `kund_svar_at`, `sidor_saknas`, `gmail_message_id`, `created_at`
+- `transaktion_status`: var varje transaktion står. Börja här. `transaktion_id`, `user_id`, `kund_namn`, `underlag_id`, `fil`, `datum`, `motpart`, `belopp`, `riktning`, `status`, `verifikation`, `konto`, `fraga`, `fragat_kunden`
+- `transaktioner`: grunddata. `id`, `user_id`, `underlag_id`, `datum`, `beskrivning`, `motpart`, `belopp` (alltid positivt), `moms`, `valuta`, `riktning` (in, ut), `kalla` (bank, ai = läst ur ett underlag, manuell), `dublett_av`, `konterad_at`, `byrans_kontering`
+- `konteringar`: Flödes förslag. `transaktion_id`, `konto`, `motkonto`, `momssats`, `motivering`, `omdome` (gron, gul, rod), `regler`, `created_at`
+- `verifikationer`: det som är bokfört. `id`, `user_id`, `serie`, `nummer`, `datum`, `text`, `summa`, `kalla` (sie, ai, manuell, zettle, shopify), `underlag_id`, `transaktion_id`
+- `verifikation_rader`: `verifikation_id`, `konto`, `kontonamn`, `belopp` (plus = debet, minus = kredit), `borttagen`, `tillagd`. Räkna inte med rader där `borttagen` eller `tillagd` är sant när du summerar.
+- `underlag_kopplingar`: extra underlag till något som redan är bokfört. `underlag_id`, `transaktion_id`, `verifikation_id`, `motivering`
+- `kontering_prov`: Flödes körningar. `user_id`, `status` (forbereder, skickad, tar-emot, klar, fel), `fel`, `modell`, `kostnad_usd`, `created_at`, `klar_at`. Hämta inte `svar`, `resultat` och `kontext` om du inte måste, de är mycket stora.
+- `regelverk`: byråns regler, konton och leverantörer. `slag` (regel, konto, leverantor), `nyckel`, `data`. Sök i det med `sok_kunskap`.
+- `flodes_instruktioner`: det byrån har talat om för Flöde. `typ` (kontext, regel), `omfang` (transaktion, underlag, kund, alla), `user_id`, `underlag_id`, `transaktion_id`, `text`
+
+**Frågor, moms och bokslut**
+- `kundfragor`: `user_id`, `fraga`, `status` (forslag = inte skickad än, skickad, besvarad, hoppad, borttagen, inaktuell), `svar`, `transaktion_ids`, `underlag_ids`, `skickad_at`, `besvarad_at`
+- `kundfrage_utskick`: utskicket av frågorna, en rad per kund. `user_id`, `skickad_at`, `paminnelser`, `paminnelse_at`, `fel`
+- `inlamningar`: inlämnade deklarationer. `profile_id` (kundens id, här heter den inte `user_id`), `typ` (moms, ne, ps), `period` (2026-09, 2026-K3 eller 2026), `inlamnad_at`
+- `bokslut`: utskicket av bokslutsfrågorna. `user_id`, `ar`, `skickad_at`, `paminnelser`
+- `bokslut_svar`: kundens svar på dem. `user_id`, `ar`, `fraga`, `svar`, `created_at`
+
+**Bank och kassa**
+- `bank_kopplingar`: `user_id`, `aspsp_name` (banken), `status`, `giltig_till`, `senast_synkad_at`, `senaste_fel`
+- `bank_konton`: `user_id`, `konto_hash`, `namn`, `iban`, `valuta`, `vald` (om kontot hämtas), `synkad_till`
+- `bank_transaktioner`: raderna från banken. `user_id`, `konto_hash`, `bokforingsdag`, `belopp_ore` (i öre, minus = ut), `text`, `motpart`
+- `betalningskopplingar`: faktura som matchats mot en bankrad. `user_id`, `faktura_id`, `transaktion_id`, `bank_datum`, `bank_belopp`, `sakerhet` (saker, trolig, forslag), `status` (auto, bekraftad, avvisad)
+- `zettle_kopplingar`, `shopify_butiker`, `woocommerce_butiker`: kundens kassa och butik. `user_id`, `status`, `kopplad_at`, `senast_synkad_at`, `senaste_fel`
+
+**Kundens egen fakturering i appen**
+- `fakturor`: fakturor kunden skickat till sina kunder, inte våra. `user_id`, `faktura_nr`, `kund_namn`, `dokumenttyp` (faktura, offert), `faktura_datum`, `forfallo_datum`, `belopp_inkl_moms`, `valuta`, `status` (obetald, betald)
+- `kunder`: kundens kunder, inte våra. Våra kunder finns i `profiles`. `user_id`, `namn`, `email`, `org_nr`
+- `produkter`: `user_id`, `namn`, `pris_exkl_moms`, `momssats`
+- `lagertillgangar`: inventarier och lager. `user_id`, `typ` (inventarie, lager), `namn`, `anskaffningsdatum`, `anskaffningsvarde`
 
 ## HÄNDELSE: mejl, sms eller underlag
 

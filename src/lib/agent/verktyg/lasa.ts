@@ -8,6 +8,7 @@ import { checklista } from '@/lib/startsida';
 import { arUuid, hittaPerson, type Personuppslag } from './person';
 import { TIDIGARE_PRIS_LANK, tidigarePrisRegel } from '@/lib/tidigare-pris';
 import { EjLasbar, gorOmFil } from '../filer';
+import { sokRegelverk } from './regelverk';
 
 /**
  * Agentens läsverktyg. Allt räknas i kod så att agenten kan bedöma i stället
@@ -311,17 +312,21 @@ export async function kundoversikt(supabase: SupabaseClient) {
   return { idag: idag(), kunder: ut };
 }
 
-/** Utdrag ur kunskapsbasen (Skatteverket, K1, Regelmastern, byråns dokument) och Eriks tidigare svar på liknande frågor. */
+/** Byråns regelverk, utdrag ur K1-vägledningen och Eriks tidigare svar på liknande frågor. */
 export async function sokKunskap(supabase: SupabaseClient, fraga: unknown) {
   if (typeof fraga !== 'string' || !fraga.trim()) throw new Error('Ange en fråga att söka på.');
   const embedding = await embedQuery(fraga);
   if (!embedding) throw new Error('Sökningen gick inte att göra just nu.');
-  const [utdrag, exempel] = await Promise.all([
+  const [regler, utdrag, exempel] = await Promise.all([
+    sokRegelverk(supabase, fraga).catch((err) => { console.error('[agent] regelverket gick inte att söka i:', err); return null; }),
     retrieveKnowledge({ supabase, query: fraga, matchCount: 8, queryEmbedding: embedding }),
     retrieveExamples({ supabase, query: fraga, queryEmbedding: embedding }),
   ]);
   return [
-    utdrag ? `KUNSKAPSUNDERLAG:\n${utdrag}` : 'Inga relevanta utdrag i kunskapsbasen.',
+    !regler ? 'Regelverket gick inte att söka i just nu.'
+      : regler.length ? `BYRÅNS REGELVERK (gäller nu, internt: så här bokför vi):\n${regler.map((t) => t.text).join('\n\n')}`
+        : 'Inget i byråns regelverk som hör till frågan.',
+    utdrag ? `K1-VÄGLEDNINGEN (Bokföringsnämnden):\n${utdrag}` : 'Inga relevanta utdrag i K1-vägledningen.',
     exempel ? `ERIKS TIDIGARE SVAR (bara stil och ton, aldrig fakta):\n${exempel}` : '',
   ].filter(Boolean).join('\n\n');
 }

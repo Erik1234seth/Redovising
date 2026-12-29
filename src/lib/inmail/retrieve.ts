@@ -2,6 +2,23 @@ import { SupabaseClient } from '@supabase/supabase-js';
 
 const EMBED_MODEL = 'text-embedding-3-small';
 
+/** Embeddar flera texter i ett anrop, i samma ordning. Kastar om något går fel. */
+export async function embedTexter(texter: string[], modell = EMBED_MODEL): Promise<number[][]> {
+  if (!texter.length) return [];
+  const res = await fetch('https://api.openai.com/v1/embeddings', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
+    },
+    body: JSON.stringify({ model: modell, input: texter.map((t) => t.slice(0, 8000)) }),
+  });
+  if (!res.ok) throw new Error(`OpenAI embeddings ${res.status}: ${await res.text()}`);
+  const { data } = await res.json() as { data: { index: number; embedding: number[] }[] };
+  if (data.length !== texter.length) throw new Error('OpenAI embeddings gav fel antal svar');
+  return data.sort((a, b) => a.index - b.index).map((d) => d.embedding);
+}
+
 export async function embedQuery(text: string): Promise<number[] | null> {
   try {
     const res = await fetch('https://api.openai.com/v1/embeddings', {
