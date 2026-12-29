@@ -8,6 +8,7 @@ import { createClient, jsonHeaders } from '@/lib/supabase';
 import { PAYMENTS_ENABLED } from '@/lib/config';
 import { formateraPris, kundensPris } from '@/lib/kundpris';
 import { baraArsbetalning } from '@/lib/arsbetalning';
+import { arObetald } from '@/lib/obetald';
 import { BRAND } from '@/components/Logo';
 
 const NAV_BG = BRAND.navy;
@@ -477,7 +478,7 @@ export default function KontoPage() {
                     color: subscription.status === 'active' || subscription.status === 'invoice' ? '#166534' : '#991b1b',
                   }}
                 >
-                  {subscription.status === 'active' || subscription.status === 'invoice' ? 'Aktiv' : subscription.status === 'canceled' ? 'Avslutad' : subscription.status}
+                  {subscription.status === 'active' || subscription.status === 'invoice' ? 'Aktiv' : subscription.status === 'canceled' ? 'Avslutad' : arObetald(subscription.status) ? 'Obetald' : subscription.status}
                 </span>
               </div>
               <div className="flex items-center justify-between py-2 border-b border-slate-100">

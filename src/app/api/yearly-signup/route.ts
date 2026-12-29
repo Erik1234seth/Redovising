@@ -5,6 +5,7 @@ import { sendWelcomeEmails } from '@/lib/welcome-email';
 import { packages } from '@/data/packages';
 import { formateraPris } from '@/lib/kundpris';
 import { TIDIGARE_PRIS } from '@/lib/tidigare-pris';
+import { arObetald } from '@/lib/obetald';
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -32,6 +33,11 @@ export async function POST(req: NextRequest) {
 
   if (!profile) {
     return NextResponse.json({ error: 'Användaren hittades inte' }, { status: 404 });
+  }
+
+  // Ett obetalt månadsabonnemang ska betalas, inte få ett årsabonnemang bredvid sig
+  if (arObetald(profile.subscription_status)) {
+    return NextResponse.json({ error: 'Du har redan ett abonnemang där betalningen saknas.' }, { status: 409 });
   }
 
   const alreadyActive = ['active', 'trialing', 'invoice'].includes(profile.subscription_status ?? '');

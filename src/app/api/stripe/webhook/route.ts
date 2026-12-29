@@ -4,6 +4,7 @@ import { stripe } from '@/lib/stripe';
 import { createClient } from '@supabase/supabase-js';
 import { sendWelcomeEmails } from '@/lib/welcome-email';
 import { formateraPris } from '@/lib/kundpris';
+import { arObetald } from '@/lib/obetald';
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -55,6 +56,7 @@ export async function POST(req: NextRequest) {
         .from('profiles')
         .update({
           subscription_status: subscription.status,
+          obetald_sedan: null,
           stripe_customer_id: session.customer as string,
           stripe_subscription_id: session.subscription as string,
         })
@@ -84,11 +86,25 @@ export async function POST(req: NextRequest) {
       })
       .eq('stripe_subscription_id', subscription.id);
 
-    // Spegla statusen på profilen (t.ex. canceled → låser appen igen)
+    // Spegla statusen på profilen (t.ex. canceled → låser appen igen). Den som
+    // gått över till årsbetalning ('invoice') rörs inte: annars låser det gamla
+    // månadsabonnemanget appen när det avslutas eller nekas.
+    const obetald = arObetald(subscription.status);
     await supabase
       .from('profiles')
-      .update({ subscription_status: subscription.status })
-      .eq('stripe_subscription_id', subscription.id);
+      .update({ subscription_status: subscription.status, ...(obetald ? {} : { obetald_sedan: null }) })
+      .eq('stripe_subscription_id', subscription.id)
+      .neq('subscription_status', 'invoice');
+
+    // Månaden räknas från första nekade betalningen, inte från varje nytt försök
+    if (obetald) {
+      await supabase
+        .from('profiles')
+        .update({ obetald_sedan: new Date(event.created * 1000).toISOString() })
+        .eq('stripe_subscription_id', subscription.id)
+        .neq('subscription_status', 'invoice')
+        .is('obetald_sedan', null);
+    }
   }
 
   return NextResponse.json({ received: true });

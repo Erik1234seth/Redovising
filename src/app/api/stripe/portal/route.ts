@@ -17,15 +17,23 @@ export async function POST(req: NextRequest) {
     .from('subscriptions')
     .select('stripe_customer_id')
     .eq('email', user.email)
-    .single();
+    // En kund kan ha flera rader, och årsabonnemanget finns inte i Stripe
+    .not('stripe_customer_id', 'is', null)
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
 
   if (!subscription?.stripe_customer_id) {
     return NextResponse.json({ error: 'Ingen prenumeration hittades' }, { status: 404 });
   }
 
+  // Tillbaka dit kunden kom ifrån: appen eller den vanliga webbplatsen
+  const origin = req.headers.get('origin') || req.nextUrl.origin;
+  const iAppen = new URL(origin).hostname.startsWith('app.');
+
   const session = await stripe.billingPortal.sessions.create({
     customer: subscription.stripe_customer_id,
-    return_url: `${process.env.NEXT_PUBLIC_SITE_URL}/account`,
+    return_url: iAppen ? `${origin}/` : `${process.env.NEXT_PUBLIC_SITE_URL}/account`,
   });
 
   return NextResponse.json({ url: session.url });

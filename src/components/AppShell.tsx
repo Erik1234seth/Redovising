@@ -6,21 +6,18 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import AppSidebar from './AppSidebar';
 import HjalpChat from './HjalpChat';
+import ObetaldNotis from './ObetaldNotis';
+import { arObetald, harRespit, harTillgang } from '@/lib/obetald';
 import { BRAND, Wordmark } from '@/components/Logo';
 
 const NAV_BG = BRAND.navy;
 
 // Fullskärmsflöden utan sidomeny (och utom den hårda låsningen)
-const BARE_PREFIXES = ['/auth', '/onboarding', '/betalning', '/valkommen', '/koppla-bank', '/fragor'];
+const BARE_PREFIXES = ['/auth', '/onboarding', '/betalning', '/obetalt', '/valkommen', '/koppla-bank', '/fragor'];
 // Sidor utan låsning. /koppla-bank är sidan vi länkar kunderna till om
 // bankkopplingen; den ska synas även utloggad och sköter inloggningen själv.
 // /fragor är frågorna vi mejlar kunden om: den loggar in och skickar tillbaka dit.
 const OPEN_PREFIXES = ['/auth', '/koppla-bank', '/fragor'];
-
-function hasActiveSubscription(status: string | null | undefined) {
-  // 'invoice' = årskund som får tillgång direkt och faktureras i efterhand
-  return status === 'active' || status === 'trialing' || status === 'invoice';
-}
 
 function Loader() {
   return (
@@ -49,7 +46,16 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       if (pathname !== '/onboarding') router.replace('/onboarding');
       return;
     }
-    if (!hasActiveSubscription(profile.subscription_status)) {
+    // Obetald kund ska betala det som finns, inte starta ett nytt abonnemang på /betalning
+    if (arObetald(profile.subscription_status)) {
+      if (!harTillgang(profile)) {
+        if (pathname !== '/obetalt') router.replace('/obetalt');
+      } else if (pathname === '/betalning') {
+        router.replace('/');
+      }
+      return;
+    }
+    if (!harTillgang(profile)) {
       // Låt betal-, välkomst- och onboardingsidan ligga kvar (så man kan gå tillbaka
       // och ändra sina uppgifter); allt annat skickas till betalning
       if (pathname !== '/betalning' && pathname !== '/valkommen' && pathname !== '/onboarding') {
@@ -63,7 +69,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
   // Skyddade sidor: visa loader medan vi väntar in auth/profil eller en pågående omdirigering
   if (loading || !user || !profile) return <Loader />;
-  if (!profile.onboarding_done || !hasActiveSubscription(profile.subscription_status)) return <Loader />;
+  if (!profile.onboarding_done || !harTillgang(profile)) return <Loader />;
 
   return (
     <div className="flex flex-col md:flex-row h-dvh overflow-hidden bg-slate-50">
@@ -93,9 +99,12 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
         <AppSidebar />
       </div>
 
-      <main className="flex-1 overflow-auto">
-        {children}
-      </main>
+      <div className="flex-1 min-w-0 min-h-0 flex flex-col">
+        {pathname === '/' && harRespit(profile) && <ObetaldNotis obetaldSedan={profile.obetald_sedan} />}
+        <main className="flex-1 min-h-0 overflow-auto">
+          {children}
+        </main>
+      </div>
       <HjalpChat />
     </div>
   );

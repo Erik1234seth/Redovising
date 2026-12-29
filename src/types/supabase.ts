@@ -35,6 +35,8 @@ export interface Profile {
   skicka_in_metod: 'maila-fil' | 'ladda-upp' | null;
   onboarding_done: boolean;
   subscription_status: string | null;
+  /** När månadsbetalningen nekades. Styr notisen och låsningen, se lib/obetald. */
+  obetald_sedan?: string | null;
   /** Kom in via länken med det tidigare priset (299/3 999). Sätts av /api/tidigare-pris. */
   tidigare_pris?: boolean;
   stripe_customer_id: string | null;
