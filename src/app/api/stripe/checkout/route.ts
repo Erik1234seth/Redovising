@@ -2,9 +2,14 @@ import { NextRequest, NextResponse } from 'next/server';
 import { stripe } from '@/lib/stripe';
 import { createClient } from '@supabase/supabase-js';
 import { baraArsbetalning } from '@/lib/arsbetalning';
+import { userFromRequest } from '@/lib/auth-user';
+import { arObetald } from '@/lib/obetald';
+import { TIDIGARE_PRIS } from '@/lib/tidigare-pris';
 
 const PRICE_IDS = {
-  monthly: process.env.STRIPE_MONTHLY_PRICE_ID!,
+  // 399 kr. Står här och inte i en miljövariabel: den pekade på det gamla
+  // priset, och då betalade nya kunder 299 kr utan att det syntes.
+  monthly: 'price_1UU0Dr6Lha0z8jA9MJo9ujOB',
   yearly: process.env.STRIPE_YEARLY_PRICE_ID!,
 };
 
@@ -17,9 +22,24 @@ const supabase = createClient(
 );
 
 export async function POST(req: NextRequest) {
-  const { billingPeriod, email, metadata } = await req.json();
+  // Vem det gäller kommer från inloggningen. Webhooken kopplar abonnemanget
+  // till profilen med userId, så det får aldrig saknas.
+  const user = await userFromRequest(req);
+  if (!user?.email) return NextResponse.json({ error: 'Du behöver logga in igen.' }, { status: 401 });
+  const { billingPeriod } = await req.json();
 
-  // Fram till och med april tecknas inga nya månadsabonnemang (se arsbetalning.ts).
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('full_name, subscription_status, tidigare_pris')
+    .eq('id', user.id)
+    .maybeSingle();
+  const status = profile?.subscription_status ?? null;
+  if (['active', 'trialing'].includes(status ?? '') || arObetald(status)) {
+    return NextResponse.json({ error: 'Du har redan ett månadsabonnemang.' }, { status: 409 });
+  }
+  const byterFranAr = status === 'invoice';
+
+  // Bara när strömbrytaren i arsbetalning.ts är på.
   if (billingPeriod === 'monthly' && baraArsbetalning()) {
     return NextResponse.json(
       { error: 'För 2026 finns bara årsbetalning: 399 kr/mån som betalas årsvis, 4 788 kr för hela året.' },
@@ -28,13 +48,14 @@ export async function POST(req: NextRequest) {
   }
 
   let priceId = PRICE_IDS[billingPeriod as 'monthly' | 'yearly'];
-  if (billingPeriod === 'monthly' && metadata?.userId && TIDIGARE_MONTHLY_PRICE_ID) {
-    const { data: profile } = await supabase
-      .from('profiles')
-      .select('tidigare_pris')
-      .eq('id', metadata.userId)
+  if (billingPeriod === 'monthly' && TIDIGARE_MONTHLY_PRICE_ID) {
+    // Den som har det tidigare årspriset behåller det tidigare priset per månad
+    const { data: ar } = await supabase
+      .from('subscriptions')
+      .select('pris_kr')
+      .eq('stripe_subscription_id', `yearly_${user.id}`)
       .maybeSingle();
-    if (profile?.tidigare_pris) priceId = TIDIGARE_MONTHLY_PRICE_ID;
+    if (profile?.tidigare_pris || ar?.pris_kr === TIDIGARE_PRIS.yearlyPrice) priceId = TIDIGARE_MONTHLY_PRICE_ID;
   }
   if (!priceId) {
     return NextResponse.json({ error: 'Ogiltig betalningsperiod' }, { status: 400 });
@@ -48,16 +69,16 @@ export async function POST(req: NextRequest) {
     const session = await stripe.checkout.sessions.create({
       mode: 'subscription',
       payment_method_types: ['card'],
-      customer_email: email || undefined,
-      client_reference_id: metadata?.userId || undefined,
+      customer_email: user.email,
+      client_reference_id: user.id,
       line_items: [{ price: priceId, quantity: 1 }],
       // Räkna och ta ut moms automatiskt (kräver Stripe Tax + svensk registrering)
       automatic_tax: { enabled: true },
       // Låt företagskunder ange sitt moms-/org-nr
       tax_id_collection: { enabled: true },
-      success_url: `${origin}/valkommen`,
-      cancel_url: `${origin}/betalning`,
-      metadata: metadata || {},
+      success_url: `${origin}${byterFranAr ? '/konto?byte=klart' : '/valkommen'}`,
+      cancel_url: `${origin}${byterFranAr ? '/konto' : '/betalning'}`,
+      metadata: { userId: user.id, name: profile?.full_name ?? '' },
       locale: 'sv',
     });
 

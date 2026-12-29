@@ -1,13 +1,11 @@
-// Fram till och med april tar vi bara emot nya kunder på årsbetalning. Annars
-// kan man teckna månadsvis inför bokslutet, betala 399 kr en månad och få hela
-// årsbokslutet — och sedan säga upp.
+// Strömbrytaren för "bara årsbetalning". Den gällde nya kunder 6–28 december
+// 2026. Erik slog av den 2026-12-29: alla ska alltid kunna välja månad eller år.
+// Den som blir kund mitt i året betalar även för de tidigare månaderna när
+// bokslutet lämnas in (se /prisforklaring och villkoren).
 //
-// Priset kommuniceras fortfarande som 399 kr/mån (det är vad annonserna säger),
-// men det betalas som en klumpsumma för hela årets tolv månader: 4 788 kr.
-//
-// Befintliga månadskunder påverkas inte. Från MANADSBETALNING_FRAN visas
-// månadsvalet igen av sig självt.
-export const MANADSBETALNING_FRAN = new Date('2027-05-01T00:00:00+02:00');
+// Sätt ett datum framåt i tiden för att slå på den igen; då byts texterna på
+// sajten, i mejlen och i AI:ns instruktioner.
+export const MANADSBETALNING_FRAN = new Date('2026-12-29T00:00:00+01:00');
 
 export function baraArsbetalning(nu: Date = new Date()): boolean {
   return nu < MANADSBETALNING_FRAN;

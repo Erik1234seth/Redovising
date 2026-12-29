@@ -5,6 +5,7 @@ import { createClient } from '@supabase/supabase-js';
 import { sendWelcomeEmails } from '@/lib/welcome-email';
 import { formateraPris } from '@/lib/kundpris';
 import { arObetald } from '@/lib/obetald';
+import { avslutaArsabonnemang, harHaftAbonnemang, meddelaByte } from '@/lib/abonnemang';
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -30,6 +31,9 @@ export async function POST(req: NextRequest) {
     const subscription = await stripe.subscriptions.retrieve(session.subscription as string) as any;
     const price = subscription.items.data[0].price;
     const billingPeriod = price.recurring?.interval === 'year' ? 'yearly' : 'monthly';
+
+    // Måste läsas innan det nya abonnemanget sparas
+    const arByte = !!session.customer_email && await harHaftAbonnemang(supabase, session.customer_email);
 
     await supabase.from('subscriptions').upsert(
       {
@@ -61,6 +65,7 @@ export async function POST(req: NextRequest) {
           stripe_subscription_id: session.subscription as string,
         })
         .eq('id', userId);
+      await avslutaArsabonnemang(supabase, userId);
     }
 
     const email = session.customer_email;
@@ -68,7 +73,9 @@ export async function POST(req: NextRequest) {
     const contactMethod = session.metadata?.contactMethod || 'email';
     const planLabel = formateraPris(price.unit_amount / 100, billingPeriod);
 
-    if (email) {
+    if (email && arByte) {
+      await meddelaByte({ email, name, planLabel });
+    } else if (email) {
       await sendWelcomeEmails({ email, name, contactMethod, planLabel });
     }
   }

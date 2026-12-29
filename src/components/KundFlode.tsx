@@ -5,7 +5,8 @@ import { BRAND } from '@/components/Logo';
 import { questions } from '@/data/kvalificera-questions';
 import { packages } from '@/data/packages';
 import { trackConversion } from '@/lib/google-ads';
-import { KUNDFLODE_EVENT, type Flode } from '@/lib/kundflode';
+import { baraArsbetalning } from '@/lib/arsbetalning';
+import { KUNDFLODE_EVENT, type Flode, type Plan } from '@/lib/kundflode';
 
 /**
  * Bli kund och Jag vill veta mer, som popups (Erik 2026-12-19, efter mockupen
@@ -13,7 +14,8 @@ import { KUNDFLODE_EVENT, type Flode } from '@/lib/kundflode';
  * knapp på sajten som ska leda hit öppnar den här, se lib/kundflode.ts.
  *
  * Bli kund:  mejl → tre ja/nej-frågor → namn, telefon, lösenord, villkor →
- *            kontot skapas och kunden landar inloggad i portalen.
+ *            kontot skapas och kunden landar inloggad i portalen. Den som
+ *            väljer månadsvis betalar med kort först.
  * Veta mer:  enskild firma under 3 mkr? → mejl eller samtal → klart.
  *
  * 91 % av besökarna är på mobil, så varje skärm har en sak att göra, fälten
@@ -87,6 +89,7 @@ export default function KundFlode() {
   const [losenord, setLosenord] = useState('');
   const [visaLosen, setVisaLosen] = useState(false);
   const [villkor, setVillkor] = useState(false);
+  const [plan, setPlan] = useState<Plan>('yearly');
   const [fraga, setFraga] = useState('');
   const [svar, setSvar] = useState<Record<string, boolean>>({});
   const [failText, setFailText] = useState('');
@@ -146,7 +149,8 @@ export default function KundFlode() {
   // ── Öppna: knappar (event), länkar (?start=) och direktlänkar från mejl ──
   useEffect(() => {
     const onEvent = (e: Event) => {
-      const d = (e as CustomEvent).detail as { flode: Flode; knapp: string };
+      const d = (e as CustomEvent).detail as { flode: Flode; knapp: string; plan?: Plan };
+      if (d.plan) setPlan(d.plan);
       oppna(d.flode, d.knapp);
     };
     window.addEventListener(KUNDFLODE_EVENT, onEvent);
@@ -251,7 +255,7 @@ export default function KundFlode() {
     setFel('');
     try {
       const { ok, data } = await post('/api/bli-kund', {
-        steg: 'skapa', email, namn, telefon, losenord, villkor, svar, ref: kalla,
+        steg: 'skapa', email, namn, telefon, losenord, villkor, svar, plan, ref: kalla,
       });
       if (!ok) {
         setFel(data.error || 'Kontot kunde inte skapas. Försök igen.');
@@ -391,18 +395,41 @@ export default function KundFlode() {
             <form onSubmit={skapaKonto}>
               <h2 className="text-[26px] font-extrabold leading-tight mb-2" style={{ color: NAVY }}>Vi kan hjälpa dig!</h2>
               <div className="rounded-xl px-4 py-3 mb-5" style={{ backgroundColor: BRAND.skySurface }}>
-                {/* Samma prisförklaring som i startsidans hero. */}
+                {!baraArsbetalning() && (
+                  <div role="group" aria-label="Hur vill du betala?" className="flex p-1 mb-3 rounded-lg bg-white">
+                    {([['yearly', 'Årsvis'], ['monthly', 'Månadsvis']] as const).map(([v, text]) => (
+                      <button key={v} type="button" aria-pressed={plan === v} onClick={() => setPlan(v)}
+                        className="flex-1 h-10 rounded-md text-[15px] font-bold transition-colors"
+                        style={plan === v ? { backgroundColor: NAVY, color: '#fff' } : { color: NAVY }}>
+                        {text}
+                      </button>
+                    ))}
+                  </div>
+                )}
                 <p style={{ color: NAVY }}>
                   <span className="text-[30px] font-extrabold leading-none">{PRIS_MAN} kr</span>
                   <span className="ml-1.5 text-[15px]">/ mån exkl. moms</span>
                 </p>
-                <p className="mt-1.5 text-[14px] leading-snug text-balance text-slate-700">
-                  För 2026 betalar du hela årsbeloppet efter att bokslut och firmans deklaration är inlämnade.
-                </p>
-                <p className="mt-2 text-[14px] font-semibold leading-snug" style={{ color: NAVY }}>
-                  Årsbelopp: {kr(PRIS_AR)} kr exkl. moms<br />
-                  Att betala idag: 0 kr
-                </p>
+                {plan === 'yearly' ? (
+                  <>
+                    <p className="mt-1.5 text-[14px] leading-snug text-balance text-slate-700">
+                      Du betalar hela årsbeloppet efter att bokslut och firmans deklaration är inlämnade.
+                    </p>
+                    <p className="mt-2 text-[14px] font-semibold leading-snug" style={{ color: NAVY }}>
+                      Årsbelopp: {kr(PRIS_AR)} kr exkl. moms<br />
+                      Att betala idag: 0 kr
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <p className="mt-1.5 text-[14px] leading-snug text-slate-700">
+                      Dras från ditt kort varje månad. Årets tidigare månader faktureras när bokslutet är inlämnat.
+                    </p>
+                    <p className="mt-2 text-[14px] font-semibold leading-snug" style={{ color: NAVY }}>
+                      Du betalar första månaden i nästa steg.
+                    </p>
+                  </>
+                )}
               </div>
 
               <div className="space-y-3.5 mb-4">
@@ -441,7 +468,7 @@ export default function KundFlode() {
               </label>
 
               {felRad}
-              <Knapp type="submit" disabled={skickar || !villkor}>{skickar ? 'Skapar ditt konto…' : 'Bli kund'}</Knapp>
+              <Knapp type="submit" disabled={skickar || !villkor}>{skickar ? 'Skapar ditt konto…' : plan === 'monthly' ? 'Fortsätt till betalning' : 'Bli kund'}</Knapp>
               <Tillbaka onClick={() => gaTill('bk_fragor')} />
             </form>
           )}

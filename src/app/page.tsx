@@ -313,7 +313,7 @@ function HomeContactSection() {
 }
 
 export default function Home() {
-  // Fram till och med april finns bara årsbetalning — då visas ingen växel.
+  // Bara när strömbrytaren i lib/arsbetalning är på; då visas ingen växel.
   const endastAr = baraArsbetalning();
   const [billing, setBilling] = useState<'monthly' | 'yearly'>(endastAr ? 'yearly' : 'monthly');
 
@@ -405,7 +405,9 @@ export default function Home() {
               <span className="ml-1.5 text-[16px] text-white/80">/ mån exkl. moms</span>
             </p>
             <p className="mt-1.5 text-[14px] lg:text-[15px] text-white/75 max-w-[30rem] text-balance">
-              För 2026 betalar du hela årsbeloppet efter att bokslut och firmans deklaration är inlämnade.
+              {endastAr
+                ? 'Du betalar hela årsbeloppet efter att bokslut och firmans deklaration är inlämnade.'
+                : 'Betala per månad, eller för hela året efter att bokslut och firmans deklaration är inlämnade.'}
             </p>
           </div>
 
@@ -858,7 +860,7 @@ export default function Home() {
                     {/* Samma Bli kund-popup som heron. */}
                     <button
                       type="button"
-                      onClick={() => oppnaKundflode('bli-kund', 'pris')}
+                      onClick={() => oppnaKundflode('bli-kund', 'pris', billing)}
                       className="block w-full text-center font-bold py-4 rounded-xl transition-colors duration-200 text-[15px] bg-white hover:bg-[#eaf2f8]"
                       style={{ color: NAV_BG }}
                     >

@@ -36,14 +36,14 @@ export async function hamtaKundpris(supabase: SupabaseClient, userId: string): P
   const ids = [`yearly_${userId}`, p?.stripe_subscription_id].filter(Boolean) as string[];
   const { data } = await supabase
     .from('subscriptions')
-    .select('pris_kr, billing_period')
+    .select('pris_kr, billing_period, status')
     .in('stripe_subscription_id', ids)
     .not('pris_kr', 'is', null)
-    .order('created_at', { ascending: false })
-    .limit(1)
-    .maybeSingle();
+    .order('created_at', { ascending: false });
 
-  return data ? { pris_kr: data.pris_kr, billing_period: data.billing_period } : null;
+  // Har kunden bytt upplägg går det som gäller före det avslutade
+  const rad = data?.find((s) => s.status !== 'canceled') ?? data?.[0];
+  return rad ? { pris_kr: rad.pris_kr, billing_period: rad.billing_period } : null;
 }
 
 /** Raden om priset i AI:ns kunduppgifter, eller null om kunden saknar abonnemang. */

@@ -10,7 +10,7 @@ import { BRAND } from '@/components/Logo';
  * Hit kommer kunden direkt från Bli kund-popupen på enklabokslut.se. Kontot är
  * redan skapat; här löses engångslänken från /api/bli-kund in, så att kunden
  * blir inloggad på app-subdomänen (som har egna kakor), och skickas vidare
- * till välkomstskärmen.
+ * till välkomstskärmen. Valde kunden månadsbetalning går vägen via betalsidan.
  */
 function Fortsatt() {
   const router = useRouter();
@@ -29,6 +29,11 @@ function Fortsatt() {
       const { error } = await createClient().auth.verifyOtp({ token_hash: tokenHash, type: 'magiclink' });
       if (error) { setFel(true); return; }
       await refreshProfile();
+      if (params.get('plan') === 'monthly') {
+        try { sessionStorage.setItem('billingPeriod', 'monthly'); } catch {}
+        router.replace('/betalning');
+        return;
+      }
       router.replace('/valkommen');
     })();
   }, [params, refreshProfile, router]);

@@ -11,11 +11,13 @@
  * `knapp` säger vilken knapp som användes och sparas i qr_visits.
  */
 export type Flode = 'bli-kund' | 'veta-mer';
+/** Upplägget som är valt när popupen öppnas. Kunden kan ändra det där. */
+export type Plan = 'monthly' | 'yearly';
 
 export const KUNDFLODE_EVENT = 'oppna-kundflode';
 
-export function oppnaKundflode(flode: Flode, knapp: string) {
-  window.dispatchEvent(new CustomEvent(KUNDFLODE_EVENT, { detail: { flode, knapp } }));
+export function oppnaKundflode(flode: Flode, knapp: string, plan?: Plan) {
+  window.dispatchEvent(new CustomEvent(KUNDFLODE_EVENT, { detail: { flode, knapp, plan } }));
 }
 
 export function kundflodeHref(flode: Flode, knapp: string) {

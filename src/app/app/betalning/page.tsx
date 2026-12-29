@@ -50,7 +50,7 @@ export default function BetalningPage() {
     if (!res?.ok) throw new Error('Kunde inte spara det tidigare priset');
   };
 
-  // Fram till och med april finns bara årsbetalning: ingen växel, inget
+  // Slås bara på via strömbrytaren i lib/arsbetalning: ingen växel, inget
   // månadsval att förvälja.
   const endastAr = baraArsbetalning();
   const [billing, setBilling] = useState<'monthly' | 'yearly'>(endastAr ? 'yearly' : 'monthly');
@@ -126,15 +126,8 @@ export default function BetalningPage() {
     try {
       const res = await fetch('/api/stripe/checkout', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          billingPeriod: billing,
-          email: user.email,
-          metadata: {
-            userId: user.id,
-            name: profile?.full_name || '',
-          },
-        }),
+        headers: await jsonHeaders(),
+        body: JSON.stringify({ billingPeriod: billing }),
       });
       const { url, error: apiError } = await res.json();
       if (url) {
@@ -260,7 +253,7 @@ export default function BetalningPage() {
 
                 {preselected && (
                   <p className="text-xs text-white/45 -mt-3 mb-5 text-center">
-                    Vi har förvalt upplägget du valde på webbplatsen — du kan byta här.
+                    Vi har förvalt upplägget du valde på webbplatsen. Du kan byta här.
                   </p>
                 )}
 

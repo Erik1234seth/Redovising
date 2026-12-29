@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { questions } from '@/data/kvalificera-questions';
 import { packages } from '@/data/packages';
-import { ARSBETALNING_AR } from '@/lib/arsbetalning';
 import { formateraPris } from '@/lib/kundpris';
 import { sendWelcomeEmails } from '@/lib/welcome-email';
 
@@ -13,13 +12,15 @@ import { sendWelcomeEmails } from '@/lib/welcome-email';
  *          'bli-kund'). Inget mejl går ut. Den som stannar här får de vanliga
  *          påminnelserna, se leads/reminders.ts.
  *   nej    Svaret på frågorna diskvalificerade. Leadet tas bort igen.
- *   skapa  Namn, telefon och lösenord. Kontot skapas direkt, kunden får
- *          årsupplägget (faktureras efter bokslutet) och loggas in i portalen.
+ *   skapa  Namn, telefon, lösenord och upplägg. Kontot skapas direkt. Årsvis:
+ *          kunden loggas in i portalen och faktureras efter bokslutet.
+ *          Månadsvis (plan: 'monthly'): kunden loggas in på betalsidan och
+ *          abonnemanget börjar när kortet är draget, se Stripe-webhooken.
  *
  * GET ger frågorna och priset till mobilappen, som skapar konton med samma tre
  * anrop. Den visar alltså alltid samma pris och frågor som sajten.
  *
- * Det finns ingen betalsida och ingen onboarding före portalen: företagsnamn
+ * Årskunden har ingen betalsida, och ingen har onboarding före portalen: företagsnamn
  * och organisationsnummer fylls i därinne.
  */
 
@@ -69,7 +70,7 @@ export function GET() {
     pris: {
       manad: price,
       ar: yearlyPrice,
-      text: `För ${ARSBETALNING_AR} betalar du hela årsbeloppet efter att bokslut och firmans deklaration är inlämnade.`,
+      text: 'Du betalar hela årsbeloppet efter att bokslut och firmans deklaration är inlämnade.',
     },
   });
 }
@@ -156,6 +157,8 @@ export async function POST(req: NextRequest) {
       );
     }
     const userId = skapad.user.id;
+    // Mobilappen skickar inget upplägg: där går det inte att betala, så det blir årsvis
+    const manadsvis = body.plan === 'monthly';
     const prisKr = packages[0].yearlyPrice;
 
     const { error: profilFel } = await supabase.from('profiles').upsert(
@@ -168,14 +171,15 @@ export async function POST(req: NextRequest) {
         // Företagsuppgifterna fylls i inne i portalen i stället för i ett steg före.
         onboarding_done: true,
         // Årsupplägget: åtkomst direkt, faktura när bokslutet är inlämnat.
-        subscription_status: 'invoice',
+        // Månadsupplägget öppnas av Stripe-webhooken när kortet är draget.
+        subscription_status: manadsvis ? null : 'invoice',
         villkor_godkanda_at: new Date().toISOString(),
       },
       { onConflict: 'id' },
     );
     if (profilFel) console.error('[bli-kund] profil:', profilFel.message);
 
-    await supabase.from('subscriptions').upsert(
+    if (!manadsvis) await supabase.from('subscriptions').upsert(
       {
         stripe_subscription_id: `yearly_${userId}`,
         email,
@@ -195,14 +199,15 @@ export async function POST(req: NextRequest) {
       .eq('contact_method', METOD)
       .ilike('email', ilike(email));
 
-    try {
+    // Månadskunden får sitt välkomstmejl när betalningen är klar
+    if (!manadsvis) try {
       await sendWelcomeEmails({
         email,
         name: namn,
         planLabel: `${formateraPris(prisKr, 'yearly')} (exkl. moms) – faktureras efter att bokslut och firmans deklaration är inlämnade`,
         telefon,
         kalla: `Bli kund-popupen${ref ? ` (${ref})` : ''}`,
-        prisText: `Du betalar ${prisKr.toLocaleString('sv-SE')} kr (exkl. moms) för 2026, och fakturan kommer först efter att bokslut och firmans deklaration är inlämnade.`,
+        prisText: `Du betalar ${prisKr.toLocaleString('sv-SE')} kr (exkl. moms) för hela året, och fakturan kommer först efter att bokslut och firmans deklaration är inlämnade.`,
       });
     } catch (err) {
       console.error('[bli-kund] välkomstmejl:', err instanceof Error ? err.message : err);
@@ -216,7 +221,7 @@ export async function POST(req: NextRequest) {
       console.error('[bli-kund] generateLink:', lankFel?.message);
       return NextResponse.json({ ok: true, url: `${appBase(req)}/auth/login` });
     }
-    return NextResponse.json({ ok: true, url: `${appBase(req)}/auth/fortsatt?token_hash=${encodeURIComponent(tokenHash)}` });
+    return NextResponse.json({ ok: true, url: `${appBase(req)}/auth/fortsatt?token_hash=${encodeURIComponent(tokenHash)}${manadsvis ? '&plan=monthly' : ''}` });
   }
 
   return NextResponse.json({ error: 'Okänt steg' }, { status: 400 });

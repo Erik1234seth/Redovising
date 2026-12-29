@@ -5,7 +5,9 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useAuth } from '@/contexts/AuthContext';
 import { createClient, jsonHeaders } from '@/lib/supabase';
-import { PAYMENTS_ENABLED } from '@/lib/config';
+import BytTillManad from '@/components/BytTillManad';
+import { packages } from '@/data/packages';
+import { TIDIGARE_PRIS } from '@/lib/tidigare-pris';
 import { formateraPris, kundensPris } from '@/lib/kundpris';
 import { baraArsbetalning } from '@/lib/arsbetalning';
 import { arObetald } from '@/lib/obetald';
@@ -55,15 +57,42 @@ export default function KontoPage() {
     if (!loading && !user) router.push('/auth/login');
   }, [user, loading, router]);
 
+  const hamtaAbonnemang = async () => {
+    try {
+      const res = await fetch('/api/stripe/subscription-status', { method: 'POST', headers: await jsonHeaders() });
+      const { subscription: s } = await res.json();
+      setSubscription(s ?? null);
+      return s?.billing_period as string | undefined;
+    } catch { return undefined; }
+  };
+
+  // Tillbaka från Stripe efter bytet till månad: beskedet dröjer några sekunder
+  const [vantarPaByte, setVantarPaByte] = useState(false);
   useEffect(() => {
-    if (user?.email) {
-      jsonHeaders()
-        .then(headers => fetch('/api/stripe/subscription-status', { method: 'POST', headers }))
-        .then(r => r.json())
-        .then(data => setSubscription(data.subscription ?? null))
-        .catch(() => {});
-    }
-  }, [user]);
+    if (!user?.email) return;
+    let avbruten = false;
+    (async () => {
+      const byte = new URLSearchParams(window.location.search).get('byte') === 'klart';
+      setVantarPaByte(byte);
+      let period = await hamtaAbonnemang();
+      for (let i = 0; byte && period !== 'monthly' && i < 8 && !avbruten; i++) {
+        await new Promise((r) => setTimeout(r, 2500));
+        if (!avbruten) period = await hamtaAbonnemang();
+      }
+      if (byte && !avbruten) {
+        await refreshProfile();
+        setVantarPaByte(false);
+        window.history.replaceState(null, '', window.location.pathname);
+      }
+    })();
+    return () => { avbruten = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id]);
+
+  // Den som har det tidigare årspriset har det tidigare priset per månad också
+  const harTidigarePris = !!profile?.tidigare_pris
+    || (subscription?.billing_period === 'yearly' && subscription.pris_kr === TIDIGARE_PRIS.yearlyPrice);
+  const manadspris = harTidigarePris ? TIDIGARE_PRIS.price : packages[0].price;
 
   useEffect(() => {
     if (profile && !formInitialized) {
@@ -145,11 +174,12 @@ export default function KontoPage() {
     setCheckoutLoading(billingPeriod);
     const res = await fetch('/api/stripe/checkout', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ billingPeriod, email: user.email }),
+      headers: await jsonHeaders(),
+      body: JSON.stringify({ billingPeriod }),
     });
     const { url } = await res.json();
-    window.location.href = url;
+    if (url) window.location.href = url;
+    else setCheckoutLoading(null);
   }
 
   // Årsvis: ingen kortbetalning — ge åtkomst direkt, fakturera i efterhand.
@@ -497,10 +527,19 @@ export default function KontoPage() {
                   </span>
                 </div>
               )}
-              {subscription.billing_period === 'yearly' ? (
-                <p className="text-xs text-slate-400 mt-2 leading-relaxed">
-                  Du betalar inget löpande. Vi skickar en faktura på {kundensPris(subscription).toLocaleString('sv-SE')} kr (exkl. moms) efter att bokslut och firmans deklaration är inlämnade.
+              {vantarPaByte ? (
+                <p role="status" className="text-sm text-slate-600 mt-2 leading-relaxed">
+                  Tack! Vi registrerar din betalning. Det tar några sekunder.
                 </p>
+              ) : subscription.billing_period === 'yearly' ? (
+                <>
+                  <p className="text-xs text-slate-400 mt-2 leading-relaxed">
+                    Du betalar inget löpande. Vi skickar en faktura på {kundensPris(subscription).toLocaleString('sv-SE')} kr (exkl. moms) efter att bokslut och firmans deklaration är inlämnade.
+                  </p>
+                  {subscription.status === 'invoice' && !baraArsbetalning() && (
+                    <BytTillManad pris={manadspris} onKlart={async () => { await hamtaAbonnemang(); await refreshProfile(); }} />
+                  )}
+                </>
               ) : (
                 <button
                   type="button"
@@ -522,7 +561,7 @@ export default function KontoPage() {
               <button
                 type="button"
                 onClick={() => handleStartCheckout('monthly')}
-                disabled={!PAYMENTS_ENABLED || checkoutLoading !== null}
+                disabled={checkoutLoading !== null}
                 className="flex items-center justify-between w-full px-4 py-3 rounded-xl border-2 border-slate-200 hover:border-slate-300 transition-all disabled:opacity-60"
               >
                 <div className="text-left">
@@ -530,7 +569,7 @@ export default function KontoPage() {
                   <p className="text-xs text-slate-400">Ingen bindningstid</p>
                 </div>
                 <span className="text-sm font-extrabold" style={{ color: NAV_BG }}>
-                  {checkoutLoading === 'monthly' ? '...' : '399 kr/mån'}
+                  {checkoutLoading === 'monthly' ? '...' : formateraPris(manadspris, 'monthly')}
                 </span>
               </button>
               )}
@@ -550,7 +589,7 @@ export default function KontoPage() {
                   </p>
                 </div>
                 <span className="text-sm font-extrabold" style={{ color: NAV_BG }}>
-                  {checkoutLoading === 'yearly' ? '...' : baraArsbetalning() ? '399 kr/mån' : '4 788 kr/år'}
+                  {checkoutLoading === 'yearly' ? '...' : baraArsbetalning() ? '399 kr/mån' : formateraPris(harTidigarePris ? TIDIGARE_PRIS.yearlyPrice : packages[0].yearlyPrice, 'yearly')}
                 </span>
               </button>
             </div>

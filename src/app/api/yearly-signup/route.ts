@@ -6,6 +6,7 @@ import { packages } from '@/data/packages';
 import { formateraPris } from '@/lib/kundpris';
 import { TIDIGARE_PRIS } from '@/lib/tidigare-pris';
 import { arObetald } from '@/lib/obetald';
+import { harHaftAbonnemang, meddelaByte } from '@/lib/abonnemang';
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -42,6 +43,9 @@ export async function POST(req: NextRequest) {
 
   const alreadyActive = ['active', 'trialing', 'invoice'].includes(profile.subscription_status ?? '');
 
+  // Måste läsas innan det nya abonnemanget sparas
+  const arByte = await harHaftAbonnemang(supabase, email);
+
   // Ge åtkomst
   await supabase
     .from('profiles')
@@ -72,15 +76,13 @@ export async function POST(req: NextRequest) {
     { onConflict: 'stripe_subscription_id' }
   );
 
-  // Skicka välkomstmejl bara första gången
-  if (!alreadyActive) {
+  // Välkomstmejl bara till den som är ny. Den som byter abonnemang får inget.
+  const planLabel = `${formateraPris(prisKr, 'yearly')} (exkl. moms) – faktureras efter att bokslut och firmans deklaration är inlämnade`;
+  if (arByte) {
+    if (!alreadyActive) await meddelaByte({ email, name, planLabel });
+  } else if (!alreadyActive) {
     try {
-      await sendWelcomeEmails({
-        email,
-        name,
-        contactMethod,
-        planLabel: `${formateraPris(prisKr, 'yearly')} (exkl. moms) – faktureras efter att bokslut och firmans deklaration är inlämnade`,
-      });
+      await sendWelcomeEmails({ email, name, contactMethod, planLabel });
     } catch (err) {
       console.error('[yearly-signup] välkomstmejl misslyckades:', err);
     }
