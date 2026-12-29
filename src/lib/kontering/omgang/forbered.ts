@@ -80,6 +80,8 @@ export interface Hoppad {
   orsak: string;
   /** Visas som varning. Tysta (mejl, zip, SIE) visas bara i listan. */
   varning: boolean;
+  /** Filen skickades, men allt i den kom inte med. */
+  delvis?: boolean;
 }
 
 export interface Forberedelse {
@@ -227,8 +229,10 @@ export async function forberedOmgang(
     const k = kontroller[i];
     const nej = k.ok && k.fil.typ !== 'text' ? lev.tarEmot(k.fil.mime) : null;
     if (nej) hoppade.push({ underlagId: u.id, namn: u.file_name, orsak: nej, varning: true });
-    else if (k.ok) godkanda.push({ u, fil: k.fil, samling, tokens: uppskattadeTokens(k.fil), byte: k.fil.typ === 'dokument' ? k.fil.bytes.length : 0 });
-    else hoppade.push({ underlagId: u.id, namn: u.file_name, orsak: k.orsak, varning: !k.tyst });
+    else if (k.ok) {
+      if (k.delvis) hoppade.push({ underlagId: u.id, namn: u.file_name, orsak: k.delvis, varning: true, delvis: true });
+      godkanda.push({ u, fil: k.fil, samling, tokens: uppskattadeTokens(k.fil), byte: k.fil.typ === 'dokument' ? k.fil.bytes.length : 0 });
+    } else hoppade.push({ underlagId: u.id, namn: u.file_name, orsak: k.orsak, varning: !k.tyst });
   });
 
   // Delarna: filbudgeten är det som blir kvar efter instruktionen, kunden och grannsidorna

@@ -1,5 +1,6 @@
 import * as XLSX from 'xlsx';
 import { oppnaPdf } from '@/lib/pdfjs';
+import { avkodaText, bladenSomText, lasKalkylblad } from '@/lib/underlag/kalkylblad';
 
 /**
  * Gör om en fil till det OpenAIs Agents API kan läsa: text och bilder.
@@ -25,6 +26,13 @@ export interface Omgjord { typ: 'bild' | 'dokument'; text: string | null; bilder
 
 /** Filtypen går inte att göra om (meddelandet kan visas som det är). */
 export class EjLasbar extends Error {}
+
+/** Om gorOmFil klarar filtypen, avgjort på namnet och mimetypen. */
+export function gorAttLasa(namn: string, mime: string): boolean {
+  const andelse = namn.split('.').pop()?.toLowerCase() ?? '';
+  return BILDTYPER.includes(mime) || andelse in BILD_ANDELSE || mime === 'application/pdf' || andelse === 'pdf'
+    || EXCEL.test(namn) || mime.startsWith('text/') || TEXT.test(namn);
+}
 
 const dataUrl = (bytes: Buffer, mime: string) => `data:${mime};base64,${bytes.toString('base64')}`;
 
@@ -88,13 +96,10 @@ export async function gorOmFil(data: Buffer, namn: string, mime: string): Promis
       if (pdf.sidor > MAX_SIDOR) text = `${text ?? ''}\n\n(PDF:en har ${pdf.sidor} sidor; bara de ${MAX_SIDOR} första finns med som bilder.)`.trim();
       ut = { typ: 'dokument', text, bilder: pdf.bilder };
     } else if (EXCEL.test(namn)) {
-      const bok = XLSX.read(data, { type: 'buffer' });
-      const text = bok.SheetNames
-        .map((blad) => `## Blad: ${blad}\n${XLSX.utils.sheet_to_csv(bok.Sheets[blad], { blankrows: false })}`)
-        .join('\n\n');
+      const text = bladenSomText(XLSX, await lasKalkylblad(XLSX, data));
       ut = { typ: 'dokument', text, bilder: [] };
     } else if (mime.startsWith('text/') || TEXT.test(namn)) {
-      ut = { typ: 'dokument', text: data.toString('utf8'), bilder: [] };
+      ut = { typ: 'dokument', text: avkodaText(data), bilder: [] };
     } else {
       throw new EjLasbar(`${namn} går inte att läsa. Bilder, PDF, Excel, CSV och textfiler går bra.`);
     }

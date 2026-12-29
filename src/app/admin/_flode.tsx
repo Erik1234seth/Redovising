@@ -153,7 +153,7 @@ interface Fil {
   skrivet?: string;
 }
 
-interface Hoppad { underlagId: string; namn: string; orsak: string; varning: boolean }
+interface Hoppad { underlagId: string; namn: string; orsak: string; varning: boolean; delvis?: boolean }
 
 interface Resultat {
   filer: Fil[];
@@ -587,7 +587,7 @@ export function Flode({ userId, personKey, onLaddad }: {
         });
       }
       for (const h of r.resultat?.hoppade ?? r.varningar ?? []) {
-        if (!m.has(h.underlagId)) m.set(h.underlagId, { id: h.underlagId, namn: h.namn, typ: 'Kördes inte', orsak: h.orsak, varning: h.varning });
+        if (!m.has(h.underlagId)) m.set(h.underlagId, { id: h.underlagId, namn: h.namn, typ: h.delvis ? 'Delvis läst' : 'Kördes inte', orsak: h.orsak, varning: h.varning });
       }
     }
     // Filer i arkivet (sortering ovrigt) visas i personkortet, inte här

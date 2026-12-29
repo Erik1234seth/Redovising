@@ -56,7 +56,8 @@ export type Forberedd =
   | { typ: 'text'; text: string };
 
 export type Kontroll =
-  | { ok: true; fil: Forberedd }
+  /** delvis: filen skickas, men något i den kommer inte med. Visas i Granska. */
+  | { ok: true; fil: Forberedd; delvis?: string }
   /** tyst: filen ska inte med, men det är inget fel att säga till om. */
   | { ok: false; tyst: boolean; orsak: string };
 
@@ -95,8 +96,28 @@ async function pdfInfo(bytes: Buffer): Promise<{ sidor: number; krypterad: boole
   return { sidor: pdf.getPageCount(), krypterad: pdf.isEncrypted };
 }
 
-/** Så många sidor av en krypterad PDF görs om. Längre än så är sällan ett underlag. */
-const KRYPTERAD_MAX_SIDOR = 30;
+/** Så många sidor av en krypterad PDF görs om. Är den längre får byrån veta det. */
+const KRYPTERAD_MAX_SIDOR = 100;
+
+/** Mindre bilder än så i en Word- eller Excelfil är loggor och ikoner, inte inklistrade kvitton. */
+const MIN_INKLISTRAD_BYTE = 30 * 1024;
+
+/**
+ * OpenAI läser bara texten i Word-filer, och kalkylblad görs om till text. Ett
+ * kvitto som klistrats in som bild syns då inte för AI:n, så byrån får veta det.
+ */
+async function inklistradeBilder(bytes: Buffer): Promise<string | undefined> {
+  if (bytes[0] !== 0x50 || bytes[1] !== 0x4b) return undefined;
+  try {
+    const JSZip = (await import('jszip')).default;
+    const bilder = Object.values((await JSZip.loadAsync(bytes)).files).filter((f) => !f.dir && /(^|\/)(media|Pictures)\//.test(f.name));
+    let antal = 0;
+    for (const b of bilder) if ((await b.async('uint8array')).length > MIN_INKLISTRAD_BYTE) antal++;
+    return antal ? `Filen innehåller ${antal} ${antal === 1 ? 'inklistrad bild' : 'inklistrade bilder'} som AI:n inte ser` : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 /**
  * En krypterad PDF — oftast låst mot ändringar och utskrift men öppen att
@@ -105,7 +126,7 @@ const KRYPTERAD_MAX_SIDOR = 30;
  * bilder och läggs i en ny PDF utan kryptering. Kräver filen ett lösenord för
  * att öppnas går det inte, och då skickas den inte.
  */
-async function avkryptera(bytes: Buffer): Promise<{ ok: true; bytes: Buffer; sidor: number; tokens: number } | { ok: false; orsak: string }> {
+async function avkryptera(bytes: Buffer): Promise<{ ok: true; bytes: Buffer; sidor: number; avSidor: number; tokens: number } | { ok: false; orsak: string }> {
   let doc;
   try {
     doc = await oppnaPdf(bytes);
@@ -135,7 +156,7 @@ async function avkryptera(bytes: Buffer): Promise<{ ok: true; bytes: Buffer; sid
       tokens += sidTokens(bas.width * k, bas.height * k);
       ny.addPage([bas.width * k, bas.height * k]).drawImage(jpg, { x: 0, y: 0, width: bas.width * k, height: bas.height * k });
     }
-    return { ok: true, bytes: Buffer.from(await ny.save()), sidor, tokens };
+    return { ok: true, bytes: Buffer.from(await ny.save()), sidor, avSidor: Number(doc.numPages), tokens };
   } catch (err) {
     return { ok: false, orsak: `Den krypterade PDF:en gick inte att göra om: ${err instanceof Error ? err.message : err}` };
   } finally {
@@ -217,7 +238,11 @@ export async function kontrolleraFil(supabase: SupabaseClient, u: Underlagsrad):
         const ny = await avkryptera(bytes);
         if (!ny.ok) return { ok: false, tyst: false, orsak: ny.orsak };
         if (ny.bytes.length > MAX_FIL_BYTE) return { ok: false, tyst: false, orsak: 'PDF:en är större än 50 MB även omgjord' };
-        return { ok: true, fil: { typ: 'dokument', mime: DOKUMENT.pdf, bytes: ny.bytes, sidor: ny.sidor, tokens: ny.tokens } };
+        return {
+          ok: true,
+          fil: { typ: 'dokument', mime: DOKUMENT.pdf, bytes: ny.bytes, sidor: ny.sidor, tokens: ny.tokens },
+          ...(ny.avSidor > ny.sidor ? { delvis: `PDF:en är låst och har ${ny.avSidor} sidor, bara de ${ny.sidor} första lästes` } : {}),
+        };
       }
       const kompakt = await kompaktPdf(bytes);
       if (kompakt.andrat.length) console.log(`[omgang] ${u.file_name}: ${kompakt.andrat.join(', ')}`);
@@ -235,14 +260,15 @@ export async function kontrolleraFil(supabase: SupabaseClient, u: Underlagsrad):
     const rtf = borjan.toString('latin1').startsWith('{\\rtf');
     const ratt = typ === 'rtf' ? rtf : typ === 'doc' ? ole : zip;
     if (!ratt) return { ok: false, tyst: false, orsak: 'Dokumentet går inte att öppna — filen är trasig' };
-    return { ok: true, fil: { typ: 'dokument', mime: DOKUMENT[typ], bytes, sidor: null } };
+    return { ok: true, fil: { typ: 'dokument', mime: DOKUMENT[typ], bytes, sidor: null }, delvis: await inklistradeBilder(bytes) };
   }
 
   try {
     const text = (await spreadsheetToText(bytes, u.mime_type ?? '', u.file_name)).trim();
     if (!text) return { ok: false, tyst: false, orsak: 'Kalkylbladet är tomt' };
     const kortad = text.length > MAX_TEXTTECKEN;
-    return { ok: true, fil: { typ: 'text', text: kortad ? `${text.slice(0, MAX_TEXTTECKEN)}\n(… filen är längre än så och har kortats)` : text } };
+    const delvis = [kortad ? `Filen är för lång, bara de första ${Math.round((100 * MAX_TEXTTECKEN) / text.length)} % lästes` : '', await inklistradeBilder(bytes)].filter(Boolean).join('. ');
+    return { ok: true, ...(delvis ? { delvis } : {}), fil: { typ: 'text', text: kortad ? `${text.slice(0, MAX_TEXTTECKEN)}\n(… filen är längre än så och har kortats)` : text } };
   } catch (err) {
     return { ok: false, tyst: false, orsak: `Kalkylbladet går inte att öppna: ${err instanceof Error ? err.message : err}` };
   }

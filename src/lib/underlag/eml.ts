@@ -136,6 +136,9 @@ export function tolkaEml(bytes: Buffer): EmlDelar {
   const ut = { text: [] as string[], html: [] as string[], bilagor: [] as EmlDelar['bilagor'] };
   lasDel(raw, ut, 0);
   const rubrik = (n: string) => ordkodat(avkoda(Buffer.from(rubriker.get(n) ?? '', 'latin1'), 'utf-8'));
-  const text = (ut.text.join('\n\n').trim() || htmlTillText(ut.html.join('\n'))).trim();
+  // Textdelen är ibland bara "Öppna mejlet i webbläsaren" medan kvittot står i HTML-delen. Då gäller HTML:en
+  const ren = ut.text.join('\n\n').trim();
+  const html = htmlTillText(ut.html.join('\n'));
+  const text = html.length > ren.length * 2 + 200 ? html : ren || html;
   return { amne: rubrik('subject'), fran: rubrik('from'), datum: rubrik('date'), text, bilagor: ut.bilagor };
 }

@@ -32,7 +32,7 @@ async function filDel(supabase: SupabaseClient, f: Fil): Promise<Del> {
   if (isImage(mime, f.file_name)) return { typ: 'bild', mime: imageMimeType(mime, f.file_name) as 'image/png' | 'image/jpeg', data: buffer.toString('base64') };
   if (arTabellfil(f.file_name, f.mime_type)) {
     const text = await spreadsheetToText(buffer, mime, f.file_name).catch(() => '');
-    if (text) return { typ: 'text', text: `${f.file_name} som text:\n${text.slice(0, MAX_TABELLTECKEN)}` };
+    if (text) return { typ: 'text', text: `${f.file_name} som text:\n${text.length > MAX_TABELLTECKEN ? `${text.slice(0, MAX_TABELLTECKEN)}\n(… filen är längre än så och har kortats)` : text}` };
   }
   return { typ: 'text', text: `(${f.file_name} är en filtyp som inte kan visas — konteringen får nöja sig med avskriften)` };
 }

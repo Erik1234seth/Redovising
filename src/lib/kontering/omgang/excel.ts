@@ -363,7 +363,7 @@ export async function flodeExcel(supabase: SupabaseClient, userId: string): Prom
     return [
       ...(res?.filer ?? []).filter((f) => !f.transaktioner.length)
         .map((f) => ({ id: f.underlagId, namn: f.namn, sort: f.sort ?? 'Inget svar', vad: f.vad, hande: rader([f.delAv && `Sida av ${f.delAv}`, f.skrivet]), rad })),
-      ...(res?.hoppade ?? rad.varningar ?? []).map((h) => ({ id: h.underlagId, namn: h.namn, sort: 'Kördes inte', vad: '', hande: h.orsak, rad })),
+      ...(res?.hoppade ?? rad.varningar ?? []).map((h) => ({ id: h.underlagId, namn: h.namn, sort: h.delvis ? 'Delvis läst' : 'Kördes inte', vad: '', hande: h.orsak, rad })),
     ];
   });
   // Filerna i Granska som AI:n inte kan läsa har aldrig körts

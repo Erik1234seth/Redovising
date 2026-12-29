@@ -1,4 +1,5 @@
 import * as XLSX from 'xlsx';
+import { avkodaText, bladenSomText, lasKalkylblad } from './kalkylblad';
 
 /**
  * Gör ett underlag till delar som en AI kan läsa.
@@ -24,34 +25,16 @@ export function imageMimeType(mimeType: string, fileName: string): string {
   return fileName.toLowerCase().endsWith('.png') ? 'image/png' : 'image/jpeg';
 }
 
-// Vissa banker (t.ex. Handelsbanken) exporterar xlsx-filer där storleken står
-// efter varje fil i zip-arkivet i stället för före. XLSX klarar inte det, så
-// arkivet packas om till ett vanligt zip först.
-async function repackXlsx(buffer: Buffer): Promise<Buffer> {
-  const JSZip = (await import('jszip')).default;
-  const zip = await JSZip.loadAsync(buffer);
-  return zip.generateAsync({ type: 'nodebuffer', compression: 'DEFLATE' });
-}
-
-// Kalkylblad och CSV har inga sidor att titta på — de görs om till text
-// och lämnas till samma AI.
+/**
+ * Kalkylblad, CSV och textfiler har inga sidor att titta på. De görs om till
+ * text, med alla blad, och lämnas till samma AI.
+ */
 export async function spreadsheetToText(buffer: Buffer, mimeType: string, fileName: string): Promise<string> {
   const ext = fileName.split('.').pop()?.toLowerCase() ?? '';
-
-  if (ext === 'csv' || mimeType === 'text/csv' || mimeType === 'text/plain') {
-    return buffer.toString('utf-8');
-  }
-
-  let workbook: XLSX.WorkBook;
-  try {
-    workbook = XLSX.read(buffer, { type: 'buffer', cellDates: true });
-  } catch {
-    workbook = XLSX.read(await repackXlsx(buffer), { type: 'buffer', cellDates: true });
-  }
-
-  const sheetName = workbook.SheetNames[0];
-  const sheet = workbook.Sheets[sheetName];
-  return XLSX.utils.sheet_to_csv(sheet);
+  const text = ['csv', 'tsv', 'txt'].includes(ext) || (!/^xl/.test(ext) && mimeType.startsWith('text/'));
+  // En Excelfil som döpts till .csv är fortfarande en Excelfil (den börjar som ett zip-arkiv)
+  if (text && !(buffer[0] === 0x50 && buffer[1] === 0x4b)) return avkodaText(buffer);
+  return bladenSomText(XLSX, await lasKalkylblad(XLSX, buffer));
 }
 
 /** En bild är alltid en del — modellen ser hela kvittot på en gång. */
