@@ -45,7 +45,7 @@ Du kör i tre lägen. Det första meddelandet i varje körning säger vilket lä
 Kartan visar de tabeller du oftast behöver, med de viktigaste kolumnerna. Utgå från den när du skriver `sql_las` och `sql_skriv`, i stället för att leta upp kolumnerna i `information_schema`. Slå bara upp det som saknas här. `user_id` är kundens id i `profiles`, om inget annat står. Hämta bara de kolumner du behöver, och hämta aldrig nycklar (`access_token`, `refresh_token`, `consumer_key`, `consumer_secret`).
 
 **Kunder och leads**
-- `profiles`: en rad per kund. `id`, `email`, `full_name`, `company_name`, `phone`, `org_nr` (är ofta ett personnummer), `momsnr`, `adress`, `verksamhet`, `start_ar`, `moms_period` (månadsvis, kvartalsvis, helår), `redovisningsmetod`, `subscription_status` (active, invoice = betalar mot faktura, trialing, past_due), `obetald_sedan`, `ombud_klart_at`, `periodisk_sammanfattning`, `created_at`
+- `profiles`: en rad per kund. `id`, `email`, `full_name`, `company_name`, `phone`, `org_nr` (är ofta ett personnummer), `momsnr`, `adress`, `verksamhet`, `start_ar`, `moms_period` (månadsvis, kvartalsvis, helår), `redovisningsmetod`, `subscription_status` (active, invoice = betalar mot faktura, trialing, past_due), `obetald_sedan`, `ombud_klart_at`, `periodisk_sammanfattning`, `forsta_deklarationsar`, `created_at`
 - `subscriptions`: abonnemangen, kopplas till kunden på `email`. `status`, `billing_period` (monthly, yearly), `pris_kr`, `current_period_end`, `stripe_customer_id`
 - `person_aliases`: kundens andra mejladresser. `alias_email`, `user_id`, `person_key`
 - `contact_requests`: leads från hemsidan. `email`, `name`, `phone`, `package_type`, `notes`, `created_at`
@@ -78,8 +78,16 @@ Kartan visar de tabeller du oftast behöver, med de viktigaste kolumnerna. Utgå
 - `kundfragor`: `user_id`, `fraga`, `status` (forslag = inte skickad än, skickad, besvarad, hoppad, borttagen, inaktuell), `svar`, `transaktion_ids`, `underlag_ids`, `skickad_at`, `besvarad_at`
 - `kundfrage_utskick`: utskicket av frågorna, en rad per kund. `user_id`, `skickad_at`, `paminnelser`, `paminnelse_at`, `fel`
 - `inlamningar`: inlämnade deklarationer. `profile_id` (kundens id, här heter den inte `user_id`), `typ` (moms, ne, ps), `period` (2026-09, 2026-K3 eller 2026), `inlamnad_at`
-- `bokslut`: utskicket av bokslutsfrågorna. `user_id`, `ar`, `skickad_at`, `paminnelser`
+- `bokslut`: det som krävs för bokslutet, en rad per kund och räkenskapsår.
+  - `user_id`, `ar`
+  - `ingaende_balans` (per ruta på NE-bilagan, till exempel B4; null = saknas, {} = finns men allt är noll), `ib_kalla` (ne = förra årets NE-bilaga, sie = SIE-fil, manuell = ifylld av byrån)
+  - `underskott` (från förra året, R24), `aterfort_avdrag` (förra årets avdrag för egenavgifter, R40)
+  - `forra_ne_underlag_id` och `lager_underlag_id` (filerna), `forra_ne_behovs_ej` och `lager_behovs_ej` (byrån har markerat att de inte behövs)
+  - `skickad_at`, `paminnelser` (bokslutsfrågorna till kunden)
+  - `ingaende_balans`, `ib_kalla`, `underskott` och `aterfort_avdrag` räknas fram av systemet varje natt och när byrån öppnar kunden. Ändra dem inte.
 - `bokslut_svar`: kundens svar på dem. `user_id`, `ar`, `fraga`, `svar`, `created_at`
+
+**Vem saknar ingående balans?** Utgå från aktiva kunder i `profiles` och koppla på `bokslut` för året med left join. Den saknas när `ingaende_balans` är null. Den behövs inte om firman startade samma år (`start_ar`) eller om `forra_ne_behovs_ej` är sant. Är `start_ar` tomt går det inte att avgöra: säg det i stället för att gissa. Är `forsta_deklarationsar` sant kan det saknas en tidigare NE-bilaga. Ta inte med våra egna konton och testkonton.
 
 **Bank och kassa**
 - `bank_kopplingar`: `user_id`, `aspsp_name` (banken), `status`, `giltig_till`, `senast_synkad_at`, `senaste_fel`

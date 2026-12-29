@@ -5,18 +5,13 @@ import { PAMINN_EFTER, dagarSedan, mejlmall, mottagare } from '@/lib/kundfragor/
 import { arVarAdress } from '@/lib/underlag/var-fil';
 import { lasFakta } from './fakta';
 import { allaFragor } from './fragor';
-import { Svarsfel, provaSvar, type BesvaradFraga, type Bokslutsfraga, type Bokslutssvar, type Falt } from './typer';
+import { Svarsfel, bokslutsar, provaSvar, type BesvaradFraga, type Bokslutsfraga, type Bokslutssvar, type Falt } from './typer';
 
 /**
  * Frågorna inför bokslutet på servern: vilka kunden ska ha, svaren, och
  * mejlet med länken. Svaren samlas bara in. Inget bokförs här och ingen AI
  * läser dem — bokslutsposterna räknas fram och godkänns i nästa steg.
  */
-
-/** Året vi samlar in uppgifter för: det gångna, och från november det som snart är slut. */
-export function bokslutsar(idag = new Date()): number {
-  return idag.getMonth() >= 10 ? idag.getFullYear() : idag.getFullYear() - 1;
-}
 
 interface Bokslutsrad { dolda: string[]; skickad_at: string | null; till_email: string | null; paminnelser: number }
 

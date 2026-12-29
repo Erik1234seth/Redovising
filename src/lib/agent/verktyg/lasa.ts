@@ -106,12 +106,12 @@ export async function kund(supabase: SupabaseClient, person: unknown) {
 
   const id = p.userId;
   const { data: profil } = await supabase.from('profiles')
-    .select(`${KUND_KOLUMNER}, phone, subscription_status, ombud_klart_at, periodisk_sammanfattning, ps_period, created_at, bokslut_checklista`)
+    .select(`${KUND_KOLUMNER}, phone, subscription_status, ombud_klart_at, periodisk_sammanfattning, ps_period, created_at`)
     .eq('id', id).maybeSingle();
   const pr = profil as unknown as (Kund & Record<string, unknown>) | null;
   if (!pr) return ut;
 
-  const [check, dl, underlag, manader] = await Promise.all([
+  const [check, dl, underlag, manader, bokslut] = await Promise.all([
     checklista(supabase, id),
     deadlines(supabase, { id, moms_period: pr.moms_period as string | null, periodisk_sammanfattning: pr.periodisk_sammanfattning as boolean | null }),
     supabase.from('bokforing_underlag')
@@ -123,6 +123,8 @@ export async function kund(supabase: SupabaseClient, person: unknown) {
         count(*) filter (where bank_konto_hash is null) as fran_underlag
       from transaktioner where user_id = '${id}' and datum >= (date_trunc('month', now()) - interval '13 months')::date
       group by 1 order by 1`).catch(() => []),
+    supabase.from('bokslut').select('ar, ingaende_balans, ib_kalla, underskott, aterfort_avdrag, forra_ne_underlag_id, forra_ne_behovs_ej, lager_underlag_id, lager_behovs_ej, skickad_at')
+      .eq('user_id', id).order('ar', { ascending: false }).limit(3),
   ]);
 
   ut.kundkontext = byggKundkontext(pr);
@@ -137,7 +139,7 @@ export async function kund(supabase: SupabaseClient, person: unknown) {
     nytt_fran_kunden: !!u.kund_svar_at && (!u.flode_at || u.kund_svar_at > u.flode_at),
     sidor_saknas: u.sidor_saknas, bokfort: !!u.verifikationer_inlagda_at,
   }));
-  ut.bokslut_checklista = pr.bokslut_checklista ?? null;
+  ut.bokslut = bokslut.data ?? [];
   return ut;
 }
 

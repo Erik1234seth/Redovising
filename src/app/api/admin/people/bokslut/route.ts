@@ -1,20 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
-import type { BokslutManuell, BokslutPunktId, BokslutStatus } from '@/lib/admin-types';
+import { sparaPunkt } from '@/lib/bokslut/rad';
 import { momsnrFranOrgnr } from '@/lib/momsnr';
 
 /**
  * Sparar det Erik fyller i på bokslutschecklistan.
  *
  * Två sorters ändringar: orgnumret och verksamheten skrivs till sina vanliga
- * kolumner på profilen (samma som kunden fyller i själv), och en
- * punkts status, och filen som laddats upp på den, skrivs till
- * `bokslut_checklista`. Status null betyder "låt checklistan räkna fram den
- * själv igen".
+ * kolumner på profilen (samma som kunden fyller i själv). Förra årets
+ * NE-bilaga och lagerlistan, eller att de inte behövs, skrivs till årets rad i
+ * tabellen `bokslut`.
  */
-
-const PUNKTER: BokslutPunktId[] = ['orgnr', 'momsnr', 'verksamhet', 'metod', 'moms', 'ne', 'lager', 'underlag'];
-const STATUSAR: BokslutStatus[] = ['klart', 'saknas', 'kolla', 'ej'];
 
 function getSupabase() {
   return createClient(
@@ -30,8 +26,9 @@ export async function PATCH(request: NextRequest) {
       profileId?: string;
       orgNr?: string;
       verksamhet?: string;
-      punkt?: BokslutPunktId;
-      status?: BokslutStatus | null;
+      punkt?: 'ne' | 'lager';
+      /** "ej" = behövs inte, null = låt checklistan räkna fram den igen. */
+      status?: 'ej' | null;
       underlagId?: string | null;
     };
     if (!body.profileId) {
@@ -68,32 +65,17 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ ok: true, momsNr });
     }
 
-    if (!body.punkt || !PUNKTER.includes(body.punkt)) {
+    if (body.punkt !== 'ne' && body.punkt !== 'lager') {
       return NextResponse.json({ error: 'Okänd punkt' }, { status: 400 });
     }
-    if (body.status != null && !STATUSAR.includes(body.status)) {
-      return NextResponse.json({ error: `status måste vara ${STATUSAR.join(', ')}` }, { status: 400 });
+    if (body.status != null && body.status !== 'ej') {
+      return NextResponse.json({ error: 'status måste vara ej eller null' }, { status: 400 });
     }
-
-    const { data: profil, error: readError } = await supabase
-      .from('profiles').select('bokslut_checklista').eq('id', body.profileId).maybeSingle();
-    if (readError) return NextResponse.json({ error: readError.message }, { status: 500 });
-    if (!profil) return NextResponse.json({ error: 'Hittade inte kontot' }, { status: 404 });
-
-    const lista = { ...(profil.bokslut_checklista ?? {}) } as Partial<Record<BokslutPunktId, BokslutManuell>>;
-    const tidigare = lista[body.punkt];
-    const next: BokslutManuell = {
-      status: body.status !== undefined ? body.status : tidigare?.status ?? null,
-      underlagId: body.underlagId !== undefined ? body.underlagId : tidigare?.underlagId ?? null,
-      at: new Date().toISOString(),
-    };
-    // Inget kvar att minnas — då tas punkten bort helt
-    if (!next.status && !next.underlagId) delete lista[body.punkt];
-    else lista[body.punkt] = next;
-
-    const { error } = await supabase.from('profiles').update({ bokslut_checklista: lista }).eq('id', body.profileId);
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-    return NextResponse.json({ ok: true, manuellt: lista });
+    const manuellt = await sparaPunkt(supabase, body.profileId, body.punkt, {
+      underlagId: body.underlagId,
+      ...(body.status !== undefined && { behovsEj: body.status === 'ej' }),
+    });
+    return NextResponse.json({ ok: true, manuellt });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Internt fel';
     return NextResponse.json({ error: message }, { status: 500 });

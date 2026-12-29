@@ -120,12 +120,11 @@ export type BokslutPunktId =
   | 'orgnr' | 'momsnr' | 'verksamhet' | 'metod' | 'moms'
   | 'ne' | 'lager' | 'underlag';
 
-/** Det som sparats för hand på en punkt (`profiles.bokslut_checklista`). */
+/** Det som sparats för hand på en punkt i checklistan (tabellen `bokslut`). */
 export interface BokslutManuell {
   status: BokslutStatus | null;
   /** Underlaget som laddats upp på punkten, t.ex. förra årets NE-bilaga. */
   underlagId?: string | null;
-  at: string;
 }
 
 /** Underlaget checklistan räknas fram ur. Uppgifterna som redan finns på Person står inte här. */
@@ -142,8 +141,8 @@ export interface BokslutData {
   neUppgifter: Record<string, NeManuellt>;
   /** Ingående balanser ur kundens SIE-filer, per inkomstår ("2026"). */
   sieIb?: Record<string, SieIb>;
-  /** NE-bilagan som är uppladdad på checklistan, avläst (@/lib/ne/las). */
-  forraNe?: SparadNe | null;
+  /** Förra årets NE-bilaga, avläst (@/lib/ne/las), efter bokslutet den hör till: 2025 års bilaga står på "2026". */
+  forraNe?: Record<string, SparadNe>;
 }
 
 /** Hur en enskild kontroll gick i systemstatusen. */

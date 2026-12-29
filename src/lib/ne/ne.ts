@@ -60,7 +60,7 @@ export const R_FALT = [
 
 export type RKod = (typeof R_FALT)[number]['kod'];
 
-/** Det som fylls i för hand, per inkomstår. Sparas i profiles.ne_uppgifter. */
+/** Det som fylls i för hand, per inkomstår. Sparas i bokslut.ne_uppgifter. */
 export interface NeManuellt {
   /** Ingående balans per B-rad — förra årets NE, samma rad. */
   ib?: Partial<Record<BKod, number>>;

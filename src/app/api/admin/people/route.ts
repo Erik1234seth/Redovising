@@ -1,9 +1,10 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest, NextResponse, after } from 'next/server';
 import { normalizePhone } from '@/lib/sms/phone';
 import { arImporterad, momsdag } from '@regelverk/konton';
 import type { Abonnemang, AdminMailMessage, AdminTransaktion, InkorgFil, AdminVerifikation, BokslutData, MomsPeriod, Redovisningsmetod } from '@/lib/admin-types';
 import { importPendingSie } from '@/lib/sie/import';
-import { neBilagan } from '@/lib/ne/las';
+import { lasBokslut, raknaBokslut, sparaNeUppgifter, tillBokslutsfliken } from '@/lib/bokslut/rad';
+import { bokslutsar } from '@/lib/bokslut/typer';
 import { sieIngaendeBalans } from '@/lib/sie/ingaende-balans';
 import { build, getSupabase, locate, otherContacts, summary, toIso, type Built } from '@/lib/personer';
 
@@ -274,10 +275,10 @@ async function verifikationerFor(owner: Owner): Promise<AdminVerifikation[]> {
 async function bokslutFor(p: Built, owner: Owner): Promise<BokslutData | null> {
   if (!p.profileId) return null;
   const supabase = getSupabase();
-  const [{ data: profil, error }, { data: tillgangar }, sieIb] = await Promise.all([
+  const [{ data: profil, error }, { data: tillgangar }, sieIb, rader] = await Promise.all([
     supabase
       .from('profiles')
-      .select('org_nr, momsnr, forsta_deklarationsar, start_ar, bokslut_checklista, ne_uppgifter')
+      .select('org_nr, momsnr, forsta_deklarationsar, start_ar')
       .eq('id', p.profileId)
       .maybeSingle(),
     supabase.from('lagertillgangar').select('typ').in('user_id', p.profileIds),
@@ -286,25 +287,21 @@ async function bokslutFor(p: Built, owner: Owner): Promise<BokslutData | null> {
       console.error('[admin/people] ingående balans ur SIE:', err instanceof Error ? err.message : err);
       return {};
     }),
+    lasBokslut(supabase, p.profileId),
   ]);
   if (error) throw new Error(`Kunde inte läsa profilen: ${error.message}`);
-  const neId = (profil?.bokslut_checklista as BokslutData['manuellt'] | null)?.ne?.underlagId;
-  // Får inte heller fälla sidan
-  const forraNe = neId ? await neBilagan(supabase, neId).catch((err) => {
-    console.error('[admin/people] förra årets NE:', err instanceof Error ? err.message : err);
-    return null;
-  }) : null;
+  // Det som sparats som ingående balans följer med när en SIE-fil kommit in eller en fil tagits bort
+  const id = p.profileId;
+  after(() => raknaBokslut(supabase, id, bokslutsar()).catch((err) => console.error('[admin/people] bokslutet:', err instanceof Error ? err.message : err)));
 
   return {
-    forraNe,
+    ...tillBokslutsfliken(rader),
     orgNr: profil?.org_nr?.trim() || null,
     momsNr: profil?.momsnr?.trim() || null,
     forstaAret: profil?.forsta_deklarationsar ?? null,
     startAr: profil?.start_ar ?? null,
     inventarier: (tillgangar ?? []).filter((t) => t.typ === 'inventarie').length,
     lagerposter: (tillgangar ?? []).filter((t) => t.typ === 'lager').length,
-    manuellt: profil?.bokslut_checklista ?? {},
-    neUppgifter: profil?.ne_uppgifter ?? {},
     sieIb,
   };
 }
@@ -391,11 +388,7 @@ export async function PATCH(request: NextRequest) {
       if (!profileId) {
         return NextResponse.json({ error: 'Personen har inget konto att spara NE-uppgifterna på' }, { status: 400 });
       }
-      const { data: profil, error: lasFel } = await supabase.from('profiles').select('ne_uppgifter').eq('id', profileId).maybeSingle();
-      if (lasFel) return NextResponse.json({ error: lasFel.message }, { status: 500 });
-      const alla = { ...(profil?.ne_uppgifter ?? {}), [ar]: neUppgifter.data };
-      const { error } = await supabase.from('profiles').update({ ne_uppgifter: alla }).eq('id', profileId);
-      if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+      await sparaNeUppgifter(supabase, profileId, Number(ar), neUppgifter.data);
       return NextResponse.json({ ok: true });
     }
 

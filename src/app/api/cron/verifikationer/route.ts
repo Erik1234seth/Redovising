@@ -3,6 +3,7 @@ import { createServerClient } from '@/lib/supabase-server';
 import { bokforAvgifter, kunderMedAvgift } from '@/lib/avgift/bokfor';
 import { synkaEgnaFakturor } from '@/lib/avgift/egen-faktura';
 import { synkaStripe } from '@/lib/avgift/stripe';
+import { raknaAllaBokslut } from '@/lib/bokslut/rad';
 import { bokforForfallna } from '@/lib/kontering/preliminar';
 import { stripe } from '@/lib/stripe';
 
@@ -10,6 +11,7 @@ import { stripe } from '@/lib/stripe';
  * Bokför klara konteringar som inte gick att bokföra direkt, en gång om
  * dygnet. Se `@/lib/kontering/preliminar`. Först läggs vår egen avgift in hos
  * kunderna: det som betalats i Stripe och årsfakturorna (`@/lib/avgift`).
+ * Sist räknas det som krävs för bokslutet om (`@/lib/bokslut/rad`).
  *
  * 04:00 UTC är 06:00 svensk sommartid.
  */
@@ -44,6 +46,7 @@ export async function GET(request: Request) {
     const avgiftsfel = await avgifter(supabase);
     const resultat = await bokforForfallna(supabase);
     resultat.fel.push(...avgiftsfel);
+    resultat.fel.push(...await raknaAllaBokslut(supabase).then((r) => r.fel, (err) => [`bokslut: ${err instanceof Error ? err.message : String(err)}`]));
     if (resultat.fel.length) console.error('[cron/verifikationer]', resultat.fel.join('\n'));
     return NextResponse.json(resultat);
   } catch (err) {

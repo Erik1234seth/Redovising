@@ -4,6 +4,11 @@
  * bara finns på servern.
  */
 
+/** Året vi samlar in uppgifter för: det gångna, och från november det som snart är slut. */
+export function bokslutsar(idag = new Date()): number {
+  return idag.getMonth() >= 10 ? idag.getFullYear() : idag.getFullYear() - 1;
+}
+
 /** Ett svarsfält som visas när kunden valt ett alternativ. */
 export interface Falt {
   id: string;
