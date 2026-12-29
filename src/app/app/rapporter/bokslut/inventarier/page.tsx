@@ -3,8 +3,6 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { BRAND } from '@/components/Logo';
-
-const NAV_BG = BRAND.navy;
 const BLUE = BRAND.blue;
 
 type Inventarie = {

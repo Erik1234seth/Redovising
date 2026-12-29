@@ -34,11 +34,6 @@ export default function ResultatrapportPage() {
     ? `Räkenskapsår ${currentYear}`
     : `${månader.find(m => m.value === period)?.label} ${currentYear}`;
 
-  function ResultatFärg({ v }: { v: number }) {
-    if (v === 0) return <span className="text-slate-300 font-mono text-sm">0 kr</span>;
-    return <span className={`font-mono text-sm ${v > 0 ? 'text-emerald-600' : 'text-red-500'}`}>{fmtKr(v)}</span>;
-  }
-
   return (
     <div className="flex flex-col h-full">
       <div className="flex items-center justify-between px-8 py-5 bg-white border-b border-slate-200 flex-shrink-0">

@@ -6,8 +6,6 @@ import {
 
 /** Kör AI-medarbetarens verktyg (definitionerna ligger i ./definitioner). */
 
-export { VERKTYG } from './definitioner';
-
 const json = (v: unknown) => (typeof v === 'string' ? v : JSON.stringify(v));
 
 export type { SvarMedBilder };

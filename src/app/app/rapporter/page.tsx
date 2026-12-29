@@ -5,8 +5,6 @@ import { useState, useEffect, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { BRAND } from '@/components/Logo';
 
-const NAV_BG = BRAND.navy;
-
 const mainReports = [
   {
     href: '/rapporter/resultatrapport',
@@ -47,14 +45,6 @@ const mainReports = [
     icon: 'M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z',
     color: BRAND.navy,
     bg: BRAND.skySurface,
-  },
-  {
-    href: '/rapporter/historik',
-    title: 'Historik',
-    desc: 'Rapporter från tidigare år.',
-    icon: 'M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z',
-    color: '#475569',
-    bg: '#F1F5F9',
   },
 ];
 

@@ -17,7 +17,7 @@ Enkla Bokslut är ett bokföringsprogram för enskilda firmor. Appen nås på ap
 
 ### Hem (/)
 Startsida med 6 klickbara kort:
-- **Bokföra** → /bokforing
+- **Bokföra** → /underlag
 - **Se mina rapporter** → /rapporter/ne-bilaga
 - **Skriva en faktura** → /fakturor
 - **Kolla lagret** → /lager
@@ -28,19 +28,11 @@ Hälsning baseras på tid på dygnet (God morgon, God eftermiddag, God kväll os
 
 ---
 
-### Bokföring (/bokforing)
-Rubrik "Vad har hänt?". Två val:
+### Underlag (/underlag)
+Här laddar man upp kvitton, fakturor eller transaktionslistor från banken, Zettle, PayPal eller Stripe. CSV, Excel, PDF och bilder fungerar. Underlagen skickas till oss och vi bokför dem.
 
-1. **Ladda upp underlag** → /bokforing/ladda-upp
-2. **Lägg till transaktion** → /bokforing/manuell
-
-Längst ner på sidan visas en tabell med alla bokförda händelser. Man kan filtrera på år via en dropdown.
-
-#### Ladda upp underlag (/bokforing/ladda-upp)
-Här laddar man upp kvitton, fakturor eller transaktionslistor från banken, Zettle, PayPal eller Stripe. CSV, Excel, PDF och bilder fungerar. Sidan visar vilka uppgifter filen behöver innehålla. Underlagen skickas till oss och vi bokför dem.
-
-#### Lägg till transaktion (/bokforing/manuell)
-Steg-för-steg-guide för att registrera ett köp eller en försäljning manuellt:
+#### Lägg till transaktion utan underlag (/bokforing/manuell)
+Länken finns på sidan Underlag. Steg-för-steg-guide för att registrera ett köp eller en försäljning manuellt:
 1. Köp eller försäljning?
 2. Vilket datum?
 3. Hur mycket?

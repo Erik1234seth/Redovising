@@ -14,9 +14,6 @@
  * välkomst-SMS:et — emoji eller tankstreck hade tvingat fram UCS-2 och tre.
  */
 
-/** Märkningen i sms_messages, som också är spärren mot ett andra utskick. */
-export const REMINDER_SMS_KIND = 'lead_paminnelse';
-
 /**
  * Hur länge vi väntar på ett svar innan påminnelsen går. Två veckor är Eriks
  * val: kort nog att leadet minns formuläret, långt nog att semester eller en

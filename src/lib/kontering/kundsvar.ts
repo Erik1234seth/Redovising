@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { kontonamn, laddaRegelverk, prompt } from '@regelverk/las';
 import { iKo } from '@/lib/ai-anrop';
-import { KUND_KOLUMNER, byggKundkontext, type Kund } from '@/lib/ai-test/kundkontext';
+import { KUND_KOLUMNER, byggKundkontext, type Kund } from '@/lib/kundkontext';
 import { hamtaInstruktioner, kontextFor } from '@/lib/transaktioner/instruktioner';
 import type { Tillrackligt } from '@/lib/transaktioner/tillrackligt';
 import { svarText, type Svar } from '@/lib/kundfragor/typer';

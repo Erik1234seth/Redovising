@@ -9,7 +9,6 @@ interface AuthContextType {
   user: User | null;
   profile: Profile | null;
   loading: boolean;
-  isReturningCustomer: boolean;
   signUp: (email: string, password: string, fullName: string) => Promise<{ error: any }>;
   signIn: (email: string, password: string) => Promise<{ error: any }>;
   signOut: () => Promise<void>;
@@ -123,13 +122,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setProfile(null);
   };
 
-  const isReturningCustomer = Boolean(user && profile && profile.order_count > 0);
-
   const value = {
     user,
     profile,
     loading,
-    isReturningCustomer,
     signUp,
     signIn,
     signOut,

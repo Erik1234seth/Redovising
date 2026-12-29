@@ -46,7 +46,7 @@ const SUGGESTED = [
 
 const PAGE_LABELS: Record<string, string> = {
   '/': 'Startsidan',
-  '/bokforing': 'Bokföring',
+  '/underlag': 'Underlag',
   '/fakturor': 'Faktura & offert',
   '/rapporter/ne-bilaga': 'NE-bilaga',
   '/rapporter/moms': 'Momsrapport',
@@ -59,8 +59,6 @@ export default function HjalpChat() {
   const pathname = usePathname();
   const onHjalpPage = pathname === '/hjalp';
   const { user, profile } = useAuth();
-
-  const isHome = pathname === '/';
 
   const [open, setOpen] = useState(false);
   const [messages, setMessages] = useState<Message[]>([]);

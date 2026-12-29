@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { Resend } from 'resend';
-import { sendAndLog, INTERNAL_NOTICE_TO } from '@/lib/email-log';
+import { INTERNAL_NOTICE_TO } from '@/lib/email-log';
 import { createClient } from '@supabase/supabase-js';
 import { meetingConfirmationEmail } from '@/lib/emails/meeting-confirmation';
 import { sendViaGmail } from '@/lib/emails/send-via-gmail';

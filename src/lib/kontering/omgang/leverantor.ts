@@ -20,9 +20,6 @@ export type Flodesmodell = (typeof FLODESMODELLER)[number];
 
 export const arFlodesmodell = (m: unknown): m is Flodesmodell => FLODESMODELLER.includes(m as Flodesmodell);
 
-/** Modeller Flöde kört med förut. Deras konteringar finns kvar och gäller tills filen körs om. */
-export const TIDIGARE_FLODESMODELLER = ['gpt-6.1-sol'] as const;
-
 export interface Leverantor {
   modell: Flodesmodell;
   /** Högst så många filer per anrop. */

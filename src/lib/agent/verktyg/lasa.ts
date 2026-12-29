@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { MomsPeriod } from '@/lib/admin-types';
-import { KUND_KOLUMNER, byggKundkontext, type Kund } from '@/lib/ai-test/kundkontext';
+import { KUND_KOLUMNER, byggKundkontext, type Kund } from '@/lib/kundkontext';
 import { aktuellaPerioder, type DeklTyp, type Deadlineperiod } from '@/lib/deadlines';
 import { anteckningarForPrompt } from '@/lib/inkorg/anteckningar';
 import { embedQuery, retrieveExamples, retrieveKnowledge } from '@/lib/inmail/retrieve';

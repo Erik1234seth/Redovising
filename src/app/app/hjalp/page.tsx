@@ -100,7 +100,6 @@ function FaqSection({ items }: { items: typeof faqItems }) {
   const [openKey, setOpenKey] = useState<string | null>(null);
 
   const isFiltered = items !== faqItems;
-  const cat = items[isFiltered ? 0 : activeCategory] ?? items[0];
 
   if (items.length === 0) {
     return (

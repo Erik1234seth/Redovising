@@ -64,14 +64,6 @@ export function iKronor<T extends Rad>(t: T): T {
   return k ? { ...t, belopp: k.belopp, moms: k.moms, valuta: 'SEK' } : t;
 }
 
-/** "30 EUR omräknat med Riksbankens kurs 11,123 den 2026-10-20" */
-export function omrakningText(k: Kronor): string {
-  const kurs = k.kurs.toLocaleString('sv-SE', { maximumFractionDigits: 5 });
-  return `${k.for.belopp} ${k.for.valuta} omräknat med ${k.kalla === 'riksbanken'
-    ? `Riksbankens kurs ${kurs} den ${k.kursdag}`
-    : `kursen på underlaget (${kurs} kr per ${k.for.valuta})`}`;
-}
-
 async function rakna(supabase: SupabaseClient, t: Rad): Promise<Kronor | null> {
   const belopp = Number(t.belopp);
   if (!(belopp > 0) || !t.valuta) return null;

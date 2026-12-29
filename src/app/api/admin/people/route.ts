@@ -619,14 +619,12 @@ async function planDeletion(persons: Built[]): Promise<DeletePlan> {
   // Ordningen är inte kosmetisk: fakturor pekar på kunder och
   // nästan allt på profiles. Flyttar man en rad hit upp fallerar raderingen.
   const steps: DeleteStep[] = [
-    { table: 'contact_files', column: 'contact_id', values: contacts },
     { table: 'contact_requests', column: 'id', values: contacts },
     { table: 'meetings', column: 'id', values: meetings },
     { table: 'pending_registrations', column: 'id', values: links },
     { table: 'email_log', column: 'id', values: mails },
     { table: 'mail_messages', column: 'customer_email', values: emails },
     { table: 'sms_messages', column: 'id', values: sms },
-    { table: 'user_accounting_documents', column: 'user_id', values: profiles },
     { table: 'fakturor', column: 'user_id', values: profiles },
     { table: 'fakturor', column: 'kund_id', values: customers },
     { table: 'kunder', column: 'user_id', values: profiles },

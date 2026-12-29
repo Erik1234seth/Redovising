@@ -1,7 +1,6 @@
 /**
- * Bygger kontextblocket om en kund som skickas med till AI:n i testmiljön
- * (/ai-test). Samma tanke som buildSenderContext i mail-AI:n, fast här väljer
- * du kunden själv i gränssnittet istället för att den kommer från avsändaren.
+ * Bygger kontextblocket om en kund som skickas med till AI:n: i Flöde, när
+ * kundens svar konteras om och i medarbetarens verktyg `kund`.
  */
 
 export const KUND_KOLUMNER =
@@ -95,9 +94,4 @@ export function byggKundkontext(k: Kund | null): string {
 ${rader.join('\n')}
 
 Använd verksamhetsbeskrivningen för att välja rimliga konton och för att tolka otydliga poster — en frisör och en konsult bokför samma inköp olika. Hitta inte på uppgifter som inte står här, och ändra inte belopp eller datum utifrån dem.`;
-}
-
-/** Kort etikett för listan i gränssnittet. */
-export function kundNamn(k: Kund): string {
-  return k.company_name || k.full_name || k.email || 'Namnlös kund';
 }

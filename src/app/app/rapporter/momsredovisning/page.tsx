@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { hämtaTransaktioner, beräknaMoms, filterMånad, fmtKr, type Transaktion } from '@/lib/rapporter';
+import { hämtaTransaktioner, beräknaMoms, fmtKr, type Transaktion } from '@/lib/rapporter';
 import { exportMomsredovisningPDF } from '@/lib/pdf';
 
 const currentYear = new Date().getFullYear();

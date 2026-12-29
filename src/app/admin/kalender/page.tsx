@@ -16,8 +16,6 @@ import { PersonValjare, type ValdPerson } from '../_personvaljare';
 
 const MANADER = ['Januari', 'Februari', 'Mars', 'April', 'Maj', 'Juni', 'Juli', 'Augusti', 'September', 'Oktober', 'November', 'December'];
 const VECKODAGAR = ['Mån', 'Tis', 'Ons', 'Tor', 'Fre', 'Lör', 'Sön'];
-const pad = (n: number) => String(n).padStart(2, '0');
-const iso = (a: number, m: number, d: number) => `${a}-${pad(m)}-${pad(d)}`;
 const idag = () => new Date().toLocaleDateString('sv-SE');
 const LANG = new Intl.DateTimeFormat('sv-SE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 

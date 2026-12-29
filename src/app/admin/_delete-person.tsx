@@ -29,12 +29,10 @@ interface Preview {
 /** Tabellnamnen som de heter på svenska, så rutan går att läsa. */
 const TABLE_LABEL: Record<string, string> = {
   contact_requests: 'Kontaktförfrågningar',
-  contact_files: 'Filer på förfrågan',
   meetings: 'Bokade möten',
   pending_registrations: 'Registreringslänkar',
   email_log: 'Loggade mejl',
   sms_messages: 'SMS',
-  user_accounting_documents: 'Bokföringsdokument',
   fakturor: 'Fakturor',
   kunder: 'Kunder i faktureringen',
   produkter: 'Produkter',

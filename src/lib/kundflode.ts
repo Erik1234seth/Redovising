@@ -19,7 +19,3 @@ export const KUNDFLODE_EVENT = 'oppna-kundflode';
 export function oppnaKundflode(flode: Flode, knapp: string, plan?: Plan) {
   window.dispatchEvent(new CustomEvent(KUNDFLODE_EVENT, { detail: { flode, knapp, plan } }));
 }
-
-export function kundflodeHref(flode: Flode, knapp: string) {
-  return `/?start=${flode}&k=${encodeURIComponent(knapp)}`;
-}

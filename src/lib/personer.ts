@@ -164,7 +164,7 @@ export async function build(): Promise<Map<string, Built>> {
 
   const [
     contacts, meetings, profiles, registrations,
-    threads, sms, optouts, emails, files, underlag, links, inmejl,
+    threads, sms, optouts, emails, underlag, links, inmejl,
   ] = await Promise.all([
     supabase.from('contact_requests').select('id, name, email, phone, ref, stage, notes, package_type, contact_method, qualification_answers, redovisningsmetod, created_at'),
     supabase.from('meetings').select('id, name, email, phone, date, time, message, created_at'),
@@ -174,7 +174,6 @@ export async function build(): Promise<Map<string, Built>> {
     supabase.from('sms_messages').select('id, phone, direction, body, status, error, kind, created_at, issue_dismissed_at').order('created_at'),
     supabase.from('sms_optouts').select('phone, created_at'),
     supabase.from('email_log').select('id, to_email, subject, kind, status, error, created_at, issue_dismissed_at'),
-    supabase.from('contact_files').select('id, contact_id, stage, file_name, created_at'),
     allaRader((a, b) => supabase.from('bokforing_underlag').select('id, user_id, sender_email, source, file_name, mime_type, created_at, verifikationer_inlagda_at, verifikationer_antal, verifikationer_dubbletter, verifikationer_fel, transaktioner_utlasta_at, transaktioner_antal, ai_beskrivning, transaktioner_fel, varningar, sortering, sortering_orsak').order('id').range(a, b)),
     supabase.from('person_aliases').select('id, alias_email, person_key, created_at'),
     allaRader((a, b) => supabase.from('mail_messages').select('customer_email, subject, sent_at').eq('direction', 'in').order('id').range(a, b)),
@@ -185,7 +184,7 @@ export async function build(): Promise<Map<string, Built>> {
   for (const [name, result] of Object.entries({
     contact_requests: contacts, meetings, profiles, pending_registrations: registrations,
     email_threads: threads, sms_messages: sms, sms_optouts: optouts,
-    email_log: emails, contact_files: files, bokforing_underlag: underlag,
+    email_log: emails, bokforing_underlag: underlag,
     person_aliases: links, mail_messages: inmejl,
   })) {
     if (result.error) throw new Error(`Kunde inte läsa ${name}: ${result.error.message}`);
@@ -200,7 +199,6 @@ export async function build(): Promise<Map<string, Built>> {
     sms: sms.data ?? [],
     optouts: optouts.data ?? [],
     emails: emails.data ?? [],
-    files: files.data ?? [],
     underlag: underlag.data ?? [],
     links: links.data ?? [],
     inmejl: inmejl.data ?? [],
@@ -214,7 +212,7 @@ export async function build(): Promise<Map<string, Built>> {
   for (const r of rows.links) groups.join([emailKey(r.alias_email), r.person_key]);
 
   // Steg 1: knyt ihop identiteter. Bara rader som själva bär en adress eller
-  // ett nummer — trådar och filer hänger på via user_id respektive contact_id
+  // ett nummer — trådar hänger på via user_id
   // och kan inte slå ihop något på egen hand.
   for (const r of rows.contacts) groups.join([emailKey(r.email), phoneKey(r.phone)]);
   for (const r of rows.meetings) groups.join([emailKey(r.email), phoneKey(r.phone)]);
@@ -231,11 +229,6 @@ export async function build(): Promise<Map<string, Built>> {
   for (const r of rows.profiles) {
     const root = groups.join([emailKey(r.email), phoneKey(r.phone)]);
     if (root && r.id) byUser.set(r.id, root);
-  }
-  const byContact = new Map<string, string>();
-  for (const r of rows.contacts) {
-    const root = groups.join([emailKey(r.email), phoneKey(r.phone)]);
-    if (root && r.id) byContact.set(r.id, root);
   }
 
   const people = new Map<string, Built>();
@@ -453,16 +446,6 @@ export async function build(): Promise<Map<string, Built>> {
     add(root, r.created_at, { type: 'optout', title: 'Avregistrerade sig från SMS', bad: true },
       { phone: r.phone, alias: [phoneKey(r.phone)] });
     if (root) person(root).optedOut = true;
-  }
-
-  for (const r of rows.files) {
-    const root = r.contact_id ? byContact.get(r.contact_id) ?? null : null;
-    add(root, r.created_at, {
-      type: 'fil',
-      title: 'Fil uppladdad',
-      detail: r.file_name || undefined,
-      meta: r.stage ? `steg ${r.stage}` : undefined,
-    });
   }
 
   // Underlagen från bokföringsfliken och mejlade underlag

@@ -4,7 +4,6 @@ import Link from 'next/link';
 import { BRAND } from '@/components/Logo';
 
 const NAV_BG = BRAND.navy;
-const BLUE = BRAND.blue;
 
 const underlagTypes = [
   {

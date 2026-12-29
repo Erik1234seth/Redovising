@@ -26,11 +26,6 @@ import { rensaMomsdelar, sammaMoms, tolkaOmvand, type Momsdel, type Omvand } fro
 export const PRELIMINAR_DAGAR = 0;
 const DAG = 86_400_000;
 
-/** Dagen konteringen blir verifikation, YYYY-MM-DD. */
-export function verifikationFran(preliminarAt: string | null): string | null {
-  return preliminarAt ? new Date(new Date(preliminarAt).getTime() + PRELIMINAR_DAGAR * DAG).toISOString().slice(0, 10) : null;
-}
-
 interface KonteringRad {
   konto: string | null;
   momssats: number | string | null;

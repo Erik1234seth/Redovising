@@ -196,14 +196,6 @@ export async function avsluta(jobb: Jobb, fel?: string): Promise<void> {
       kodmiljoer: 0,
       kostnad_usd: kostnad,
     });
-
-    if (jobb.typ !== 'chatt' && jobb.typ !== 'manuell') {
-      await supabase.from('claude_korningar').insert({
-        typ: `agent-${jobb.typ}`,
-        meddelanden_till: new Date().toISOString(),
-        sammanfattning: sammanfattning || null,
-      });
-    }
   } catch (err) {
     console.error('[agent] kunde inte spara avslut', jobb.id, err);
   }

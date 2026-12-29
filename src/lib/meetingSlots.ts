@@ -35,13 +35,6 @@ export function upcomingWeekdays(from: Date, count: number) {
   return out;
 }
 
-/** Tidigast bokningsbara dag: i morgon, och aldrig en helg. */
-export function minBookableDate(today = new Date()) {
-  const d = new Date(today);
-  d.setDate(d.getDate() + 1);
-  return d;
-}
-
 /** Dagens datum i svensk tid. Servern går på UTC, mötena på väggklockan. */
 export function todayInSweden(now = new Date()): string {
   return now.toLocaleDateString('sv-SE', { timeZone: 'Europe/Stockholm' });
@@ -55,11 +48,6 @@ export function timeInSweden(now = new Date()): string {
     minute: '2-digit',
     hour12: false,
   });
-}
-
-/** Vilket svenskt datum en tidsstämpel inföll på. */
-export function swedishDateOf(iso: string): string {
-  return todayInSweden(new Date(iso));
 }
 
 export function formatMeetingDate(dateStr: string) {

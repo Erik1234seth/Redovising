@@ -1,9 +1,6 @@
 import type { NeManuellt } from '@/lib/ne/ne';
 import type { SieIb } from '@/lib/sie/ingaende-balans';
 import type { Deadlineperiod } from '@/lib/deadlines';
-import type { Dublettkoll } from '@/lib/transaktioner/dublettkoll';
-import type { Tillrackligt } from '@/lib/transaktioner/tillrackligt';
-import type { Momsdel, Omvand } from '@/lib/kontering/momsdelar';
 /**
  * Formen på det adminpanelen visar.
  *
@@ -192,27 +189,6 @@ export interface SmsDraft {
   optedOut: boolean;
 }
 
-/** En bokad tid, som den visas i mötesvyn. */
-export interface AdminMeeting {
-  id: string;
-  name: string | null;
-  email: string | null;
-  phone: string | null;
-  /** "YYYY-MM-DD" och "HH:MM", svensk tid. Lagras som text, inte tidsstämpel. */
-  date: string;
-  time: string;
-  message: string | null;
-  bookedAt: string;
-  /** Var bokningen gjordes. */
-  source: 'boka-mote' | 'popup' | 'flodet' | 'facebook' | 'okand';
-  /** Nyckel till personvyn, när mötet går att knyta till en adress. */
-  personKey: string | null;
-  /** Påminnelse-SMS:ets status samma dag: 'sent', 'failed' eller null. */
-  reminder: string | null;
-  /** Tiden har passerat. Räknat i svensk tid på servern. */
-  past: boolean;
-}
-
 /** En rad i notisklockan. */
 export interface AdminNotice {
   id: string;
@@ -355,42 +331,6 @@ export interface AdminVerifikation {
 
 /** Hur kunden betalar sina affärshändelser (`profiles.har_foretagskonto`). Avgör betalkontot i konteringen. */
 export type Betalsatt = 'foretagskonto' | 'privatkonto' | 'bada';
-
-/** En modells kontering av en transaktion (tabellen konteringar). */
-export interface AdminKontering {
-  modell: string;
-  konto: string | null;
-  kontonamn: string | null;
-  momssats: number | null;
-  /** Flera momssatser på samma underlag, annars null. */
-  momsdelar: Momsdel[] | null;
-  /** Omvänd skattskyldighet — momssatsen är då den köparen räknar ut momsen med. */
-  omvand: Omvand | null;
-  motivering: string;
-  /**
-   * Hur modellen kom fram (se `@/lib/kontering/kontera`): analysen, kontona den
-   * läste och reglerna som inte stämde. `forstaKonto` och `jamkning` finns bara
-   * på äldre konteringar, från när modellerna fick se varandras svar.
-   */
-  granskning: {
-    stammer?: boolean; battre_konto?: string | null; granskning_kravs?: boolean; motivering?: string; forstaKonto?: string; svarade?: string;
-    brutna_regler?: string[];
-    sakerhet?: 'hog' | 'medel' | 'lag';
-    analys?: string;
-    kandidater?: { konto: string; namn: string; varfor: string }[];
-    /** Vad modellen sökte på webben. */
-    sokningar?: string[];
-    /** Kundens andra filer som modellen öppnade. */
-    filer?: string[];
-    jamkning?: {
-      fore: { konto: string | null; momssats: number | null; momsdelar: Momsdel[] | null; omvand?: Omvand | null; omdome: string; motivering: string };
-      andradeSig: boolean;
-      motivering: string;
-    } | null;
-  } | null;
-  flaggor: { typ: string; allvar: 'stopp' | 'granskning'; text: string }[];
-  omdome: 'gron' | 'gul' | 'rod';
-}
 
 /** En period på inlämningssidan: deadline, om den är inlämnad och vad som ser fel ut. */
 export interface InlamningPeriod extends Deadlineperiod {

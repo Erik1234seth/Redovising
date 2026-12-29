@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { KUND_KOLUMNER, byggKundkontext, type Kund } from '@/lib/ai-test/kundkontext';
+import { KUND_KOLUMNER, byggKundkontext, type Kund } from '@/lib/kundkontext';
 import { iKo } from '@/lib/ai-anrop';
 import { byggMejlkontext } from '@/lib/mejlkontext';
 import { hamtaInstruktioner, kontextFor, type Instruktion } from '@/lib/transaktioner/instruktioner';

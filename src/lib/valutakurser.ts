@@ -105,15 +105,3 @@ export async function valutakurs(
   if (error) throw new Error(`Kunde inte läsa valutakursen: ${error.message}`);
   return data ? { sek: Number(data.sek), datum: data.datum } : null;
 }
-
-/** Beloppet i kronor, avrundat till ören, med kursen som användes. null utan kurs. */
-export async function tillKronor(
-  supabase: SupabaseClient,
-  belopp: number,
-  valuta: string,
-  datum: string,
-): Promise<{ sek: number; kurs: Valutakurs } | null> {
-  const kurs = await valutakurs(supabase, valuta, datum);
-  if (!kurs) return null;
-  return { sek: Math.round(belopp * kurs.sek * 100) / 100, kurs };
-}

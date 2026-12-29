@@ -5,8 +5,7 @@
  * inblandad. Läser #VER-blocken med sina #TRANS-rader, kontonamn från #KONTO,
  * ingående balanser från #IB och företagsuppgifterna i huvudet.
  *
- * Portad från ai-test/sie.mjs, som bara körs lokalt. Den här används av
- * adminpanelen för att visa verifikationerna i inskickade SIE-filer.
+ * Används av adminpanelen för att visa verifikationerna i inskickade SIE-filer.
  *
  * Spec: SIE 4B (importfil med verifikationer).
  */

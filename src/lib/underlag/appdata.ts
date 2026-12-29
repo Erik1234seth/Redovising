@@ -51,9 +51,6 @@ const rad = (etikett: string, varde: unknown) =>
 
 const kr = (v: unknown) => (v === null || v === undefined || v === '' ? null : Number(v).toLocaleString('sv-SE', { maximumFractionDigits: 2 }));
 
-/** Bara tecken som duger i en sökväg i lagringen. */
-const sakert = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-zA-Z0-9.-]+/g, '_').slice(0, 40);
-
 function fakturaFil(f: Record<string, any>): Fil { // eslint-disable-line @typescript-eslint/no-explicit-any
   const valuta = f.valuta || 'SEK';
   const rader = (Array.isArray(f.rader) ? f.rader : []) as Fakturarad[];

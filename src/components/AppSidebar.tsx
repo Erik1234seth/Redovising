@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import { useFrageantal } from './useFrageantal';
 import { BRAND, Wordmark } from '@/components/Logo';
@@ -21,17 +21,11 @@ function getInitials(fullName: string | null | undefined, email: string) {
 
 export default function AppSidebar() {
   const pathname = usePathname();
-  const router = useRouter();
-  const { user, profile, signOut } = useAuth();
+  const { user, profile } = useAuth();
   const fragor = useFrageantal();
 
   const isActive = (href: string) => pathname === href;
   const isRapporterActive = pathname.startsWith('/rapporter');
-
-  const handleSignOut = async () => {
-    await signOut();
-    router.push('/auth/login');
-  };
 
   const navItemBase = 'flex items-center gap-3 px-4 py-2.5 rounded-lg mx-2 text-sm font-medium transition-all duration-150 cursor-pointer';
   const navItemActive = 'bg-white/10 text-white';

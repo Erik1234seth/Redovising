@@ -75,12 +75,6 @@ function IkonKnapp({ ikon, titel, onClick, disabled, className = '', snurrar }: 
   );
 }
 
-const KATEGORIER: { id: InkorgKategori; namn: string }[] = [
-  { id: 'lead', namn: 'Leads' },
-  { id: 'saknar', namn: 'Saknar uppgifter' },
-  { id: 'kund', namn: 'Kunder' },
-];
-
 const KATEGORI_NAMN: Record<InkorgKategori, string> = {
   lead: 'Lead',
   saknar: 'Saknar uppgifter',

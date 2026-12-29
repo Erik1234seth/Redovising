@@ -14,8 +14,6 @@ import { isSlotTaken, SLOT_TAKEN_MESSAGE } from '@/lib/meetingAvailability';
 import { TIME_SLOTS } from '@/lib/meetingSlots';
 
 const resend = new Resend(process.env.RESEND_API_KEY);
-
-const CORAL = '#E95C63';
 const NAV_BG = '#173b57';
 
 function escapeHtml(s: string) {

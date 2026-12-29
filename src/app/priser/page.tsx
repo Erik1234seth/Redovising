@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import Image from 'next/image';
 import { BRAND } from '@/components/Logo';
-import { BildSektion, Svang } from '@/components/BildSektion';
+import { Svang } from '@/components/BildSektion';
 import { Arspris } from '@/components/Arspris';
 import { packages } from '@/data/packages';
 import { baraArsbetalning } from '@/lib/arsbetalning';
@@ -92,14 +92,6 @@ function Bock({ color = GREEN }: { color?: string }) {
   return (
     <svg viewBox="0 0 24 24" className="flex-shrink-0 w-5 h-5 mt-0.5" fill="none" stroke={color} strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M5 12.5l4.5 4.5L19 7.5" />
-    </svg>
-  );
-}
-
-function Ikon({ children }: { children: React.ReactNode }) {
-  return (
-    <svg viewBox="0 0 24 24" className="w-6 h-6" fill="none" stroke="currentColor" strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      {children}
     </svg>
   );
 }
