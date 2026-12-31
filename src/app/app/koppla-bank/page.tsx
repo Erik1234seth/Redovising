@@ -53,6 +53,7 @@ function LoggaIn({ text }: { text: string }) {
 
 function Koppla() {
   const [fel, setFel] = useState<string | null>(null);
+  const [saknarVal, setSaknarVal] = useState(false);
   const [kopplade, setKopplade] = useState<string[]>([]);
   const [utloggad, setUtloggad] = useState(false);
   // En session som gått ut ser inloggad ut i webbläsaren men nekas av servern
@@ -67,7 +68,10 @@ function Koppla() {
       if (res.status === 401 && !avbruten) setUtloggad(true);
       if (!res.ok || avbruten) return;
       const json = await res.json().catch(() => ({}));
-      const namn = (json.kopplingar ?? []).map((k: { aspsp_name: string }) => k.aspsp_name);
+      const banker: { aspsp_name: string; status: string; konton: { vald: boolean }[] }[] = json.kopplingar ?? [];
+      if (avbruten) return;
+      setSaknarVal(banker.some((k) => k.status === 'aktiv' && k.konton.length > 0 && !k.konton.some((a) => a.vald)));
+      const namn = banker.map((k) => k.aspsp_name);
       if (!avbruten) setKopplade([...new Set<string>(namn)]);
     })().catch(() => {});
     return () => { avbruten = true; };
@@ -78,7 +82,12 @@ function Koppla() {
   return (
     <div className="flex flex-col gap-4">
       <p className="text-sm text-slate-500">Välj din bank och om det är ett företags- eller privatkonto.</p>
-      {kopplade.length > 0 && (
+      {saknarVal ? (
+        <div className="rounded-xl bg-brand-skySurface p-4 text-sm text-brand-navy">
+          En bank är redan ansluten utan valt konto. Du kan välja konto utan att logga in hos banken igen.
+          <Link href="/integrationer" className="mt-2 block font-semibold underline">Välj och bekräfta konto</Link>
+        </div>
+      ) : kopplade.length > 0 && (
         <p className="text-sm text-slate-600 rounded-xl px-4 py-3" style={{ backgroundColor: `${NAV_BG}08`, border: `1px solid ${NAV_BG}18` }}>
           Du har redan kopplat {kopplade.join(', ')}. Du kan koppla fler banker här eller se dina kopplingar under{' '}
           <Link href="/integrationer" className="font-semibold underline" style={{ color: NAV_BG }}>Integrationer</Link>.
@@ -113,7 +122,7 @@ export default function KopplaBankPage() {
             Nu kan du koppla din bank
           </h1>
           <p className="text-slate-600 leading-relaxed mb-6">
-            Koppla ditt bankkonto till Enkla Bokslut så hämtar vi kontots transaktioner åt dig. Det tar ungefär en minut och du godkänner hos din bank med BankID.
+            Koppla ditt bankkonto till Enkla Bokslut med BankID. När du kommer tillbaka väljer och bekräftar du vilka nya konton vi ska hämta transaktioner från.
           </p>
 
           <ul className="space-y-3 mb-8">

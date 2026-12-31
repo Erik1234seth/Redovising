@@ -49,6 +49,7 @@ interface Arsoversikt {
 
 interface Start {
   checklista: Checkpunkt[];
+  saknarKontoval: boolean;
   konton: Bankkonto[];
   senaste: Bankrad[];
   ar: Arsoversikt;
@@ -208,7 +209,8 @@ function Checklista({ punkter, onOmbud, onKopplaBank }: { punkter: Checkpunkt[];
 
 // ---------- Bankkonton ----------
 
-function Bankkonton({ konton, senaste, kopplaOppen, setKopplaOppen, meddelande, hamtar, onFel }: {
+function Bankkonton({ saknarKontoval, konton, senaste, kopplaOppen, setKopplaOppen, meddelande, hamtar, onFel }: {
+  saknarKontoval: boolean;
   konton: Bankkonto[];
   senaste: Bankrad[];
   kopplaOppen: boolean;
@@ -224,7 +226,7 @@ function Bankkonton({ konton, senaste, kopplaOppen, setKopplaOppen, meddelande, 
         <h2 className="font-bold text-slate-800 text-[17px]">Bankkonton</h2>
         {!kopplaOppen && (
           <button onClick={() => setKopplaOppen(true)} className="text-sm font-semibold hover:underline" style={{ color: NAV_BG }}>
-            {konton.length ? 'Koppla fler' : 'Koppla bank'}
+            {konton.length || saknarKontoval ? 'Koppla fler' : 'Koppla bank'}
           </button>
         )}
       </div>
@@ -244,7 +246,12 @@ function Bankkonton({ konton, senaste, kopplaOppen, setKopplaOppen, meddelande, 
         </div>
       )}
 
-      {konton.length === 0 ? (
+      {saknarKontoval && (
+        <p className="mt-3 text-sm text-amber-800">
+          En bank är ansluten utan valt konto. <Link className="underline font-semibold" href="/integrationer">Välj och bekräfta konto</Link> för att börja hämta transaktioner.
+        </p>
+      )}
+      {konton.length === 0 ? !saknarKontoval && (
         <p className="text-sm text-slate-400 mt-3">
           Koppla ditt bankkonto så hämtar vi transaktionerna varje morgon och kopplar dem till dina kvitton och fakturor.
         </p>
@@ -393,6 +400,7 @@ export default function HomePage() {
   }, [user, ladda]);
 
   function oppnaKoppla() {
+    if (data?.saknarKontoval) return router.push('/integrationer');
     setKopplaOppen(true);
     setBankMeddelande(null);
     setTimeout(() => document.getElementById('bankkonton')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0);
@@ -433,6 +441,7 @@ export default function HomePage() {
           <>
             <Checklista punkter={data.checklista} onOmbud={ombudKlart} onKopplaBank={oppnaKoppla} />
             <Bankkonton
+              saknarKontoval={data.saknarKontoval}
               konton={data.konton}
               senaste={data.senaste}
               kopplaOppen={kopplaOppen}

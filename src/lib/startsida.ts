@@ -161,12 +161,16 @@ async function kontonMedKopplingar(supabase: SupabaseClient, userId: string) {
     supabase.from('bank_kopplingar').select('session_id, aspsp_name, status, senast_synkad_at').eq('user_id', userId),
   ]);
   const session = new Map((kopplingar ?? []).map((k) => [k.session_id, k]));
-  return (konton ?? []).map((k) => ({ ...k, koppling: session.get(k.session_id) ?? null }));
+  const valda = new Set((konton ?? []).map((k) => k.session_id));
+  return {
+    konton: (konton ?? []).map((k) => ({ ...k, koppling: session.get(k.session_id) ?? null })),
+    saknarKontoval: (kopplingar ?? []).some((k) => k.status === 'aktiv' && !valda.has(k.session_id)),
+  };
 }
 
 /** Kundens bankkonton med saldo och hur många rader som är kopplade, plus de senast kopplade raderna. */
 export async function bankoversikt(supabase: SupabaseClient, userId: string, antalSenaste = 6) {
-  const [konton, kopplingar] = await Promise.all([kontonMedKopplingar(supabase, userId), bankkopplingar(supabase, userId)]);
+  const [{ konton, saknarKontoval }, kopplingar] = await Promise.all([kontonMedKopplingar(supabase, userId), bankkopplingar(supabase, userId)]);
   const rader = await allaSidor<{ konto_hash: string; transaktion_id: string; bokforingsdag: string }>((a, b) =>
     supabase.from('bank_transaktioner').select('konto_hash, transaktion_id, bokforingsdag').eq('user_id', userId).order('bokforingsdag', { ascending: false }).order('transaktion_id').range(a, b));
 
@@ -209,12 +213,12 @@ export async function bankoversikt(supabase: SupabaseClient, userId: string, ant
       .map((r) => tillBankrad(r, egetKonto.get(r.konto_hash), kopplingar))
       .sort((a, b) => b.bokforingsdag.localeCompare(a.bokforingsdag));
   }
-  return { konton: ut, senaste };
+  return { konton: ut, senaste, saknarKontoval };
 }
 
 /** Ett kontos alla rader, nyast först, med vad varje rad är kopplad till. Null om kontot inte är kundens. */
 export async function kontotsRader(supabase: SupabaseClient, userId: string, kontoHash: string) {
-  const konton = await kontonMedKopplingar(supabase, userId);
+  const { konton } = await kontonMedKopplingar(supabase, userId);
   const k = konton.find((x) => x.konto_hash === kontoHash);
   if (!k) return null;
   const [kopplingar, rader] = await Promise.all([
@@ -302,7 +306,7 @@ export interface Checkpunkt {
 export async function checklista(supabase: SupabaseClient, userId: string): Promise<Checkpunkt[]> {
   const [profil, bank, underlag, zettle, shopify, woo] = await Promise.all([
     supabase.from('profiles').select('ombud_klart_at, company_name, org_nr').eq('id', userId).maybeSingle(),
-    supabase.from('bank_kopplingar').select('session_id', { count: 'exact', head: true }).eq('user_id', userId),
+    supabase.from('bank_konton').select('konto_hash', { count: 'exact', head: true }).eq('user_id', userId).eq('vald', true),
     supabase.from('bokforing_underlag').select('id', { count: 'exact', head: true }).eq('user_id', userId).or('source.is.null,source.neq.appdata'),
     supabase.from('zettle_kopplingar').select('user_id', { count: 'exact', head: true }).eq('user_id', userId),
     supabase.from('shopify_butiker').select('shop', { count: 'exact', head: true }).eq('user_id', userId),

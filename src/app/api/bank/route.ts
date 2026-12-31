@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { userFromRequest } from '@/lib/auth-user';
 import { createServerClient } from '@/lib/supabase-server';
-import { synkaBank, valjKonto } from '@/lib/bank/sync';
+import { bekraftaKonton, synkaBank, valjBortKonto } from '@/lib/bank/sync';
 import { bankFalt } from '@/lib/bank/falt';
 import type { EbTransaktion } from '@/lib/bank/enablebanking';
 import { HAMTA_FEL, kundfel } from '@/lib/bank/kundfel';
@@ -109,20 +109,28 @@ export async function GET(request: Request) {
   });
 }
 
-/** PATCH { konto_hash, vald, rensa? }: kunden väljer vilka konton vi läser. */
+/** Nya konton bekräftas tillsammans. Bortval hanteras separat per konto. */
 export async function PATCH(request: Request) {
   const user = await userFromRequest(request);
   if (!user) return NextResponse.json({ error: 'Inte inloggad' }, { status: 401 });
 
   const body = await request.json().catch(() => ({}));
-  if (typeof body.konto_hash !== 'string' || typeof body.vald !== 'boolean') {
-    return NextResponse.json({ error: 'konto_hash och vald krävs' }, { status: 400 });
-  }
   try {
-    return NextResponse.json(await valjKonto(createServerClient(), user.id, body.konto_hash, body.vald, body.rensa === true));
+    const supabase = createServerClient();
+    if (body?.vald === false && typeof body.konto_hash === 'string') {
+      return NextResponse.json(await valjBortKonto(supabase, user.id, body.konto_hash, body.rensa === true));
+    }
+    const val = body?.bekraftade;
+    if (typeof body?.session_id !== 'string' || !body.session_id || !Array.isArray(val) || !val.length ||
+        val.some((v) => typeof v !== 'string' || !v.trim()) || new Set(val).size !== val.length) {
+      return NextResponse.json({ error: 'Ladda om sidan och bekräfta ditt kontoval.' }, { status: 400 });
+    }
+    const ok = await bekraftaKonton(supabase, user.id, body.session_id, val);
+    if (!ok) return NextResponse.json({ error: 'Bankkopplingen har ändrats. Ladda om sidan och kontrollera dina val.' }, { status: 409 });
+    return NextResponse.json({ ok });
   } catch (err) {
     console.error('[bank] välj konto', err);
-    return NextResponse.json({ error: err instanceof Error ? err.message : 'Kunde inte spara valet' }, { status: 500 });
+    return NextResponse.json({ error: 'Kunde inte spara kontovalet. Ladda om sidan och kontrollera dina val.' }, { status: 500 });
   }
 }
 

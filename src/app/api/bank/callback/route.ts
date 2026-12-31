@@ -41,17 +41,17 @@ export async function GET(request: Request) {
     return tillbaka(request, 'fel', row?.tillbaka);
   }
 
-  let attValja = 0;
+  let visaKontoval = true;
   try {
     const session = await skapaSession(code);
-    ({ attValja } = await sparaSession(supabase, row.user_id, { name: row.aspsp_name, country: row.aspsp_country }, session));
+    ({ visaKontoval } = await sparaSession(supabase, row.user_id, { name: row.aspsp_name, country: row.aspsp_country }, session));
   } catch (err) {
     console.error('[bank/callback]', err);
     return tillbaka(request, 'fel', row.tillbaka);
   }
 
-  // Nya konton väntar på kundens val, och kryssrutorna finns på Integrationer.
+  // Även återanslutningar utan val måste gå till kontovalet.
   // Annars startar sidan kunden kom från första hämtningen.
-  if (attValja) return tillbaka(request, 'valj');
+  if (visaKontoval) return tillbaka(request, 'valj');
   return tillbaka(request, 'kopplad', row.tillbaka);
 }

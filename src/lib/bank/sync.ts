@@ -99,17 +99,15 @@ function transaktionsrad(r: ReturnType<typeof rad>) {
 /**
  * Sparar en ny session och dess konton. En äldre koppling mot samma bank ersätts.
  *
- * Banken lämnar ofta ut alla kundens konton, så kunden väljer själv hos oss
- * vilka vi läser. Ett konto vi sett förut behåller sitt val; ett nytt konto är
- * valt bara om det är bankens enda. Svarar med antalet nya konton som väntar
- * på kundens val.
+ * Bara tidigare valda konton får hämtas direkt. Även ett ensamt nytt konto
+ * och en återanslutning utan val ska gå via kontovalet.
  */
 export async function sparaSession(
   supabase: SupabaseClient,
   userId: string,
   aspsp: { name: string; country: string },
   session: EbSession,
-): Promise<{ attValja: number }> {
+): Promise<{ visaKontoval: boolean }> {
   const { data: gamla } = await supabase
     .from('bank_kopplingar')
     .select('session_id')
@@ -135,13 +133,14 @@ export async function sparaSession(
     namn: k.name || k.details || k.product || null,
     valuta: k.currency ?? null,
   }));
-  let attValja = 0;
+  let visaKontoval = true;
   if (konton.length) {
-    const { data: kanda } = await supabase
+    const { data: kanda, error: lasFel } = await supabase
       .from('bank_konton')
-      .select('konto_hash')
+      .select('konto_hash, vald')
       .eq('user_id', userId)
       .in('konto_hash', konton.map((k) => k.konto_hash));
+    if (lasFel) throw lasFel;
     const kandaHash = new Set((kanda ?? []).map((k) => k.konto_hash));
     const nya = konton.filter((k) => !kandaHash.has(k.konto_hash));
     const gamlaKonton = konton.filter((k) => kandaHash.has(k.konto_hash));
@@ -151,41 +150,59 @@ export async function sparaSession(
       const { error: kontoFel } = await supabase.from('bank_konton').upsert(gamlaKonton);
       if (kontoFel) throw new Error(`Kunde inte spara bankkontona: ${kontoFel.message}`);
     }
+    visaKontoval = nya.length > 0 || !kanda?.some((k) => k.vald);
     if (nya.length) {
-      const ensamt = konton.length === 1;
-      const { error: kontoFel } = await supabase.from('bank_konton').insert(nya.map((k) => ({ ...k, vald: ensamt })));
+      const { error: kontoFel } = await supabase.from('bank_konton').insert(nya.map((k) => ({ ...k, vald: false })));
       if (kontoFel) throw new Error(`Kunde inte spara bankkontona: ${kontoFel.message}`);
-      if (!ensamt) attValja = nya.length;
     }
   }
 
   const gamlaIdn = (gamla ?? []).map((g) => g.session_id);
   if (gamlaIdn.length) await supabase.from('bank_kopplingar').delete().in('session_id', gamlaIdn);
-  return { attValja };
+  return { visaKontoval };
 }
 
-/**
- * Kunden väljer bort eller till ett konto. Bortvalt konto läses inte längre;
- * med rensa tas dess hämtade rader bort också, utom de som redan bokförts
- * (en verifikation raderas annars med raden).
- */
-export async function valjKonto(
+/** Aktivera hela det bekräftade urvalet i en UPDATE. Tidigare val fortsätter
+ * tills kunden uttryckligen stoppar dem och tar ställning till historiken. */
+export async function bekraftaKonton(
+  supabase: SupabaseClient, userId: string, sessionId: string, val: string[],
+): Promise<boolean> {
+  const { data: bank, error } = await supabase.from('bank_kopplingar')
+    .select('giltig_till')
+    .eq('user_id', userId).eq('session_id', sessionId).eq('status', 'aktiv').maybeSingle();
+  if (error) throw error;
+  if (!bank || (bank.giltig_till && Date.parse(bank.giltig_till) <= Date.now())) return false;
+
+  const { data: konton, error: lasFel } = await supabase.from('bank_konton')
+    .select('konto_hash').eq('user_id', userId).eq('session_id', sessionId);
+  if (lasFel) throw lasFel;
+  const tillatna = new Set(konton.map((k) => k.konto_hash));
+  if (!val.length || !val.every((hash) => tillatna.has(hash))) return false;
+
+  const { data, error: skrivFel } = await supabase.from('bank_konton')
+    .update({ vald: true }).eq('user_id', userId).eq('session_id', sessionId)
+    .in('konto_hash', val).select('konto_hash');
+  if (skrivFel) throw skrivFel;
+  return data.length === val.length;
+}
+
+/** Med rensa tas även hämtade rader bort, utom de som redan bokförts. */
+export async function valjBortKonto(
   supabase: SupabaseClient,
   userId: string,
   kontoHash: string,
-  vald: boolean,
   rensa = false,
 ): Promise<{ borttagna: number; kvar: number }> {
   const { data, error } = await supabase
     .from('bank_konton')
-    .update({ vald })
+    .update({ vald: false })
     .eq('user_id', userId)
     .eq('konto_hash', kontoHash)
     .select('konto_hash')
     .maybeSingle();
   if (error) throw new Error(`Kunde inte spara valet: ${error.message}`);
   if (!data) throw new Error('Kontot finns inte');
-  if (vald || !rensa) return { borttagna: 0, kvar: 0 };
+  if (!rensa) return { borttagna: 0, kvar: 0 };
 
   const ids: string[] = [];
   for (let from = 0; ; from += 1000) {
@@ -305,16 +322,20 @@ export async function synkaBank(supabase: SupabaseClient, userId: string, { daga
   const fel: string[] = [];
   for (const k of kopplingar ?? []) {
     try {
+      const { data: konton, error: kontoFel } = await supabase
+        .from('bank_konton')
+        .select('konto_hash, uid, synkad_till')
+        .eq('user_id', userId)
+        .eq('session_id', k.session_id)
+        .eq('vald', true);
+      if (kontoFel) throw kontoFel;
       if (k.giltig_till && new Date(k.giltig_till).getTime() < Date.now()) throw new BankSessionUtgangen('Bankens medgivande har gått ut');
+      if (!konton.length) continue;
+
       const session = await hamtaSession(k.session_id);
       if (session.status && session.status !== 'AUTHORIZED') throw new BankSessionUtgangen(`Sessionen är ${session.status}`);
 
-      const { data: konton } = await supabase
-        .from('bank_konton')
-        .select('konto_hash, uid, synkad_till')
-        .eq('session_id', k.session_id)
-        .eq('vald', true);
-      for (const konto of konton ?? []) {
+      for (const konto of konton) {
         if (konto.uid) transaktioner += await synkaKonto(supabase, userId, konto, dagarBakat);
       }
       await supabase

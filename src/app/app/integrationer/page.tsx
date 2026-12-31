@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/contexts/AuthContext';
 import { createClient } from '@/lib/supabase';
+import BankKontoval, { Kontonummer, type BankKonto } from '@/components/BankKontoval';
 import BankKoppla from '@/components/BankKoppla';
 import BankHamtar from '@/components/BankHamtar';
 import { BRAND } from '@/components/Logo';
@@ -406,14 +407,6 @@ function WooKort({ meddela }: { meddela: Meddela }) {
   );
 }
 
-interface BankKonto {
-  konto_hash: string;
-  iban: string | null;
-  namn: string | null;
-  valuta: string | null;
-  vald: boolean;
-}
-
 interface BankKoppling {
   session_id: string;
   aspsp_name: string;
@@ -486,7 +479,7 @@ function BankRad({ t, kontonamn }: { t: BankTransaktion; kontonamn: string | nul
 
 const BANK_RESULTAT: Record<string, { text: string; ok: boolean }> = {
   kopplad: { text: 'Banken är kopplad! Vi hämtar transaktionerna nu.', ok: true },
-  valj: { text: 'Banken är kopplad! Kryssa i de konton som hör till företaget, så hämtar vi bara dem.', ok: true },
+  valj: { text: 'Banken är ansluten. Välj och bekräfta vilka konton vi ska hämta transaktioner från.', ok: true },
   avbruten: { text: 'Bankkopplingen avbröts. Du kan försöka igen när du vill.', ok: false },
   fel: { text: 'Något gick fel när banken skulle kopplas. Försök igen.', ok: false },
 };
@@ -519,6 +512,7 @@ function BankKort({ meddela }: { meddela: Meddela }) {
   const [visaAlla, setVisaAlla] = useState(false);
   /** Första hämtningen efter en ny koppling, som går längre bakåt och tar längre tid. */
   const [forstaHamtning, setForstaHamtning] = useState(false);
+  const [visaNya, setVisaNya] = useState(false);
   const [bortval, setBortval] = useState<BankKonto | null>(null);
   const startad = useRef(false);
 
@@ -563,9 +557,14 @@ function BankKort({ meddela }: { meddela: Meddela }) {
       meddela({ text: 'Hämtningen misslyckades.', ok: false });
     }
     // Rutan om hämtningen står kvar tills de nya raderna syns
-    await laddaStatus();
-    setBusy(null);
-    setForstaHamtning(false);
+    try {
+      await laddaStatus();
+    } catch {
+      meddela({ text: 'Kunde inte uppdatera banköversikten. Ladda om sidan.', ok: false });
+    } finally {
+      setBusy(null);
+      setForstaHamtning(false);
+    }
   }, [laddaStatus, meddela]);
 
   useEffect(() => {
@@ -582,6 +581,7 @@ function BankKort({ meddela }: { meddela: Meddela }) {
         laddaStatus().then(synka);
         return;
       }
+      if (resultat === 'valj') setVisaNya(true);
       meddela(BANK_RESULTAT[resultat]);
     }
     laddaStatus();
@@ -589,24 +589,45 @@ function BankKort({ meddela }: { meddela: Meddela }) {
 
   const kopplingsfel = useCallback((text: string) => meddela({ text, ok: false }), [meddela]);
 
-  async function valjKonto(a: BankKonto, vald: boolean, rensa = false) {
+  async function bekrafta(k: BankKoppling, bekraftade: string[]) {
+    setBusy('bekrafta');
+    meddela(null);
+    try {
+      const res = await api('/api/bank', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ session_id: k.session_id, bekraftade }),
+      }).catch(() => null);
+      if (!res) throw new Error('Anslutningen bröts. Ladda om sidan och kontrollera dina val.');
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) throw new Error(data.error ?? 'Kunde inte bekräfta valet.');
+      setVisaNya(false);
+      setForstaHamtning(true);
+      setBank((prev) => prev && {
+        ...prev,
+        kopplingar: prev.kopplingar.map((b) => b.session_id !== k.session_id ? b : {
+          ...b, konton: b.konton.map((a) => bekraftade.includes(a.konto_hash) ? { ...a, vald: true } : a),
+        }),
+      });
+      await synka();
+    } finally {
+      setBusy(null);
+      setForstaHamtning(false);
+    }
+  }
+
+  async function valjBort(a: BankKonto, rensa = false) {
     setBusy(a.konto_hash);
     setBortval(null);
     const res = await api('/api/bank', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ konto_hash: a.konto_hash, vald, rensa }),
+      body: JSON.stringify({ konto_hash: a.konto_hash, vald: false, rensa }),
     });
     const data = await res.json().catch(() => ({}));
     setBusy(null);
     if (!res.ok) {
       meddela({ text: data.error ?? 'Kunde inte spara valet.', ok: false });
-      return;
-    }
-    if (vald) {
-      // Hämta direkt, så kunden ser att kontot kom med
-      await laddaStatus();
-      synka();
       return;
     }
     meddela({
@@ -631,105 +652,111 @@ function BankKort({ meddela }: { meddela: Meddela }) {
     laddaStatus();
   }
 
-  const aktiva = bank?.kopplingar.filter((k) => k.status === 'aktiv') ?? [];
+  const harVal = bank?.kopplingar.some((k) => k.status === 'aktiv' && k.konton.some((a) => a.vald));
   // Kontots namn på varje rad, men bara när kunden har fler än ett konto
   const allaKonton = bank?.kopplingar.flatMap((k) => k.konton) ?? [];
   const kontonamn = (hash: string) =>
     allaKonton.length > 1 ? allaKonton.find((a) => a.konto_hash === hash)?.namn ?? null : null;
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200 p-6">
+    <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6">
       <div className="flex items-start gap-4">
-        <div className="w-12 h-12 rounded-xl flex items-center justify-center flex-shrink-0 text-white font-extrabold text-lg" style={{ backgroundColor: NAV_BG }}>
-          B
-        </div>
+        <div className="hidden sm:flex w-12 h-12 rounded-xl items-center justify-center flex-shrink-0 text-white font-extrabold text-lg bg-brand-navy">B</div>
         <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2 flex-wrap">
-            <p className="font-semibold text-slate-800 text-[15px]">Bankkonto</p>
-            {aktiva.length > 0 && <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700">Kopplad</span>}
-            {aktiva.some((k) => k.konton.length > 0 && !k.konton.some((a) => a.vald)) && (
-              <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700">Välj konton</span>
-            )}
-          </div>
-          <p className="text-sm text-slate-400 mt-0.5 leading-snug">
-            Vi läser kontots transaktioner varje morgon. Vi kan aldrig flytta pengar eller göra betalningar.
+          <h2 className="font-semibold text-slate-800 text-[15px]">Bankkonto</h2>
+          <p className="text-sm text-slate-500 mt-0.5 leading-snug">
+            Vi kan bara läsa transaktioner. Vi kan aldrig flytta pengar eller göra betalningar.
           </p>
 
-          {bank?.kopplingar.map((k) => (
-            <div key={k.session_id} className="mt-4 rounded-xl border border-slate-100 p-4">
-              <div className="flex items-center gap-2 flex-wrap">
-                <p className="font-semibold text-slate-700 text-sm">{k.aspsp_name}</p>
-                {k.status === 'utgangen' && (
-                  <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700">Behöver kopplas om</span>
+          {bank?.kopplingar.map((k) => {
+            const valda = k.konton.filter((a) => a.vald);
+            const aktiv = k.status === 'aktiv';
+            const kontoval = (
+              <BankKontoval bank={k.aspsp_name} konton={k.konton} busy={busy !== null} onBekrafta={(val) => bekrafta(k, val)} />
+            );
+            return (
+              <div key={k.session_id} className="mt-4 rounded-xl border border-slate-100 p-4">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <p className="font-semibold text-slate-700 text-sm">{k.aspsp_name}</p>
+                  {k.status === 'utgangen' && (
+                    <span className="text-xs font-semibold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700">Behöver kopplas om</span>
+                  )}
+                </div>
+                {aktiv && !valda.length && (
+                  <p className="mt-2 text-sm font-medium text-amber-800">
+                    {k.konton.length ? 'Banken är ansluten. Hämtningen börjar först när du bekräftar ditt kontoval.' : 'Banken lämnade inga konton. Koppla om banken eller kontakta oss.'}
+                  </p>
                 )}
-              </div>
-              {k.konton.length > 1 && (
-                <p className="mt-1 text-xs text-slate-400">Kryssa i de konton som hör till företaget. Vi läser bara dem.</p>
-              )}
-              <ul className="mt-2 flex flex-col gap-1">
-                {k.konton.map((a) => (
-                  <li key={a.konto_hash}>
-                    <label className={`flex items-center gap-3 rounded-lg px-2 py-1.5 text-sm transition ${busy === null ? 'cursor-pointer hover:bg-slate-50' : ''}`}>
-                      <input
-                        type="checkbox"
-                        checked={a.vald}
-                        disabled={busy !== null || k.status !== 'aktiv'}
-                        onChange={(e) => (e.target.checked ? valjKonto(a, true) : setBortval(a))}
-                        className="w-4 h-4 rounded accent-brand-navy flex-shrink-0"
-                      />
-                      <span className={`truncate ${a.vald ? 'text-slate-700' : 'text-slate-400'}`}>{kontoText(a)}</span>
-                      {busy === a.konto_hash && <span className="text-xs text-slate-400 flex-shrink-0">Sparar…</span>}
-                    </label>
-                    {bortval?.konto_hash === a.konto_hash && (
-                      <div className="ml-9 mt-1 mb-2 rounded-xl bg-slate-50 border border-slate-100 p-3">
-                        <p className="text-sm text-slate-600">Sluta läsa det här kontot. Vad ska hända med transaktionerna vi redan hämtat?</p>
-                        <div className="mt-2 flex flex-wrap gap-2">
-                          <button
-                            onClick={() => valjKonto(a, false, true)}
-                            className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white hover:opacity-90 transition"
-                            style={{ backgroundColor: BRAND.error }}
-                          >
-                            Ta bort dem
-                          </button>
-                          <button
-                            onClick={() => valjKonto(a, false)}
-                            className="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 bg-white border border-slate-200 hover:bg-slate-100 transition"
-                          >
-                            Behåll dem
-                          </button>
-                          <button
-                            onClick={() => setBortval(null)}
-                            className="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-slate-600 transition"
-                          >
-                            Avbryt
-                          </button>
+                {valda.length > 0 && (
+                  <p className="mt-2 text-sm font-semibold text-brand-green">{aktiv ? 'Aktiva konton' : 'Tidigare valda konton'}</p>
+                )}
+                <ul className="divide-y divide-slate-100">
+                  {valda.map((a) => (
+                    <li key={a.konto_hash} className="py-3">
+                      <Kontonummer konto={a} />
+                      {bortval?.konto_hash !== a.konto_hash && (
+                        <button type="button" className="mt-2 text-sm font-semibold underline text-slate-600"
+                          disabled={busy !== null} onClick={() => setBortval(a)}>
+                          Sluta hämta
+                        </button>
+                      )}
+                      {bortval?.konto_hash === a.konto_hash && (
+                        <div className="ml-9 mt-1 mb-2 rounded-xl bg-slate-50 border border-slate-100 p-3">
+                          <p className="text-sm text-slate-600">Sluta läsa det här kontot. Vad ska hända med transaktionerna vi redan hämtat?</p>
+                          <div className="mt-2 flex flex-wrap gap-2">
+                            <button
+                              onClick={() => valjBort(a, true)}
+                              className="px-3 py-1.5 rounded-lg text-xs font-semibold text-white hover:opacity-90 transition"
+                              style={{ backgroundColor: BRAND.error }}
+                            >
+                              Ta bort dem
+                            </button>
+                            <button
+                              onClick={() => valjBort(a)}
+                              className="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 bg-white border border-slate-200 hover:bg-slate-100 transition"
+                            >
+                              Behåll dem
+                            </button>
+                            <button
+                              onClick={() => setBortval(null)}
+                              className="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-400 hover:text-slate-600 transition"
+                            >
+                              Avbryt
+                            </button>
+                          </div>
+                          <p className="mt-2 text-xs text-slate-400">Transaktioner som redan bokförts tas aldrig bort.</p>
                         </div>
-                        <p className="mt-2 text-xs text-slate-400">Transaktioner som redan bokförts tas aldrig bort.</p>
-                      </div>
-                    )}
-                  </li>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+                {aktiv && k.konton.length > valda.length && (valda.length === 0 ? kontoval : (
+                  <details open={visaNya} className="mt-2" key={JSON.stringify(valda.map((a) => a.konto_hash))}>
+                    <summary className="cursor-pointer text-sm font-semibold text-brand-navy">Välj fler konton</summary>
+                    {kontoval}
+                  </details>
                 ))}
-              </ul>
-              <dl className="mt-3 grid grid-cols-2 gap-3 text-sm">
-                <div>
-                  <dt className="text-xs font-semibold text-slate-400 uppercase tracking-wide">Senast hämtad</dt>
-                  <dd className="text-slate-700 mt-0.5">{formatTid(k.senast_synkad_at)}</dd>
-                </div>
-                <div>
-                  <dt className="text-xs font-semibold text-slate-400 uppercase tracking-wide">Medgivande till</dt>
-                  <dd className="text-slate-700 mt-0.5">{k.giltig_till ? new Date(k.giltig_till).toLocaleDateString('sv-SE') : '–'}</dd>
-                </div>
-              </dl>
-              {k.senaste_fel && <p className="mt-3 text-sm text-rose-600">{k.senaste_fel}</p>}
-              <button
-                onClick={() => kopplaBort(k)}
-                disabled={busy !== null}
-                className="mt-3 px-4 py-2 rounded-xl text-xs font-semibold text-slate-500 bg-slate-100 hover:bg-slate-200 disabled:opacity-60 transition"
-              >
-                Koppla bort
-              </button>
-            </div>
-          ))}
+                <dl className="mt-4 grid sm:grid-cols-2 gap-3 text-sm">
+                  <div>
+                    <dt className="text-xs font-semibold text-slate-400 uppercase tracking-wide">Senast hämtad</dt>
+                    <dd className="text-slate-700 mt-0.5">{valda.length ? formatTid(k.senast_synkad_at) : '–'}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-xs font-semibold text-slate-400 uppercase tracking-wide">Medgivande till</dt>
+                    <dd className="text-slate-700 mt-0.5">{k.giltig_till ? new Date(k.giltig_till).toLocaleDateString('sv-SE') : '–'}</dd>
+                  </div>
+                </dl>
+                {k.senaste_fel && <p className="mt-3 text-sm text-rose-600">{k.senaste_fel}</p>}
+                <button
+                  onClick={() => kopplaBort(k)}
+                  disabled={busy !== null}
+                  className="mt-3 px-4 py-2 rounded-xl text-xs font-semibold text-slate-500 bg-slate-100 hover:bg-slate-200 disabled:opacity-60 transition"
+                >
+                  Koppla bort
+                </button>
+              </div>
+            );
+          })}
 
           {visaVal && (
             <div className="mt-4">
@@ -748,7 +775,7 @@ function BankKort({ meddela }: { meddela: Meddela }) {
                 {bank?.kopplingar.length ? 'Koppla en bank till' : 'Koppla bank'}
               </button>
             )}
-            {aktiva.length > 0 && (
+            {harVal && (
               <button
                 onClick={synka}
                 disabled={busy !== null}
@@ -760,6 +787,7 @@ function BankKort({ meddela }: { meddela: Meddela }) {
             )}
           </div>
 
+          {busy === 'bekrafta' && <p role="status" className="mt-3 text-sm">Sparar kontoval…</p>}
           {busy === 'synka' && <div className="mt-4"><BankHamtar forsta={forstaHamtning} /></div>}
 
           {!!bank?.senaste.length && (
@@ -770,7 +798,7 @@ function BankKort({ meddela }: { meddela: Meddela }) {
                 </p>
                 <button
                   onClick={vaxlaAlla}
-                  disabled={busy === 'alla'}
+                  disabled={busy !== null}
                   className="text-sm font-semibold hover:underline disabled:opacity-60"
                   style={{ color: NAV_BG }}
                 >
