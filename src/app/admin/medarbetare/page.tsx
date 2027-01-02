@@ -70,6 +70,7 @@ const dag = (s: string) => DAG.format(new Date(`${s}T12:00:00`));
 const utanMarkdown = (t: string) => utanFillankar(t).replace(/[*#>`_]+/g, '').replace(/\s+/g, ' ').trim();
 
 const VERKTYG: Record<string, string> = {
+  starta_flode: 'start av Flöde',
   sql_las: 'läste i databasen', sql_skriv: 'ändrade i databasen', kund: 'läste kunden', meddelanden: 'läste meddelandena', mejl: 'läste mejlet',
   flode: 'läste Flöde', kundoversikt: 'läste kundöversikten', sok_kunskap: 'sökte i kunskapsbasen',
   arende: 'ändrade ett ärende', anteckna: 'antecknade', ta_bort_anteckning: 'tog bort en anteckning',
@@ -80,6 +81,7 @@ const VERKTYG: Record<string, string> = {
 
 /** Samma verktyg medan det pågår. */
 const VERKTYG_NU: Record<string, string> = {
+  starta_flode: 'Startar Flöde',
   sql_las: 'Läser i databasen', sql_skriv: 'Ändrar i databasen', kund: 'Läser om kunden', meddelanden: 'Läser meddelandena',
   mejl: 'Läser mejlet', flode: 'Kollar Flöde', kundoversikt: 'Går igenom kunderna', sok_kunskap: 'Söker i kunskapsbasen',
   arende: 'Uppdaterar ärendena', anteckna: 'Antecknar', ta_bort_anteckning: 'Tar bort en anteckning',

@@ -55,6 +55,5 @@ alter table public.bokslut
 create index if not exists bokslut_forra_ne on public.bokslut (forra_ne_underlag_id) where forra_ne_underlag_id is not null;
 create index if not exists bokslut_lager on public.bokslut (lager_underlag_id) where lager_underlag_id is not null;
 
--- Uppgifterna är kopierade från profiles. När den nya koden är ute, och
--- kopian är gjord en sista gång, kan de gamla kolumnerna tas bort:
--- alter table public.profiles drop column bokslut_checklista, drop column ne_uppgifter;
+-- Uppgifterna kopierades från profiles, och de gamla kolumnerna togs bort samma dag.
+alter table public.profiles drop column if exists bokslut_checklista, drop column if exists ne_uppgifter;

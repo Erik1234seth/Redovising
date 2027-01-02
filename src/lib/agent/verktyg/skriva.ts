@@ -14,7 +14,7 @@ import { arUuid } from './person';
  * AGENT_SKICKA inte är på blir mejl och sms utkast som Erik godkänner.
  */
 
-export interface Ctx { jobb: Jobb; sessionId: string }
+export interface Ctx { jobb: Jobb; sessionId: string; eventId: string }
 
 const text = (v: unknown, max = 10_000): string => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 const datum = (v: unknown): string | null => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);

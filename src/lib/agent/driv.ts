@@ -95,7 +95,7 @@ async function hanteraVerktyg(jobb: Jobb, a: Anrop): Promise<void> {
   let bilder: string[] = [];
   let fel = false;
   try {
-    const svar = await korVerktyg(a.name, indata, { jobb, sessionId });
+    const svar = await korVerktyg(a.name, indata, { jobb, sessionId, eventId: a.call_id });
     if (typeof svar === 'string') text = svar;
     else {
       bilder = svar.bilder;

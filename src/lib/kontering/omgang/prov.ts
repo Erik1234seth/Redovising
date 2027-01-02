@@ -104,11 +104,12 @@ export async function underlagAttKora(supabase: SupabaseClient, userId: string, 
 }
 
 /** Lägger till sidorna som hör till underlagen, så att dokumenten läses hela. */
-async function medSidor(supabase: SupabaseClient, userId: string, ids: string[]): Promise<string[]> {
+export async function medSidor(supabase: SupabaseClient, userId: string, ids: string[]): Promise<string[]> {
   const alla = new Set(ids);
   for (let i = 0; i < ids.length; i += 200) {
-    const { data } = await supabase.from('bokforing_underlag').select('id')
+    const { data, error } = await supabase.from('bokforing_underlag').select('id')
       .eq('user_id', userId).in('del_av', ids.slice(i, i + 200)).is('verifikationer_inlagda_at', null);
+    if (error) throw new Error(`Kunde inte läsa underlagens sidor: ${error.message}`);
     for (const u of data ?? []) alla.add(u.id as string);
   }
   return [...alla];

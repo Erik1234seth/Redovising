@@ -6,7 +6,7 @@ import { agentId, klient } from './klient';
 import { jobbetsVal, type Modell, type Tankande } from './modeller';
 import { driv } from './driv';
 import { vackKon } from './vacka';
-import { VERKTYG, WEBBSOKNING } from './verktyg/definitioner';
+import { STARTA_FLODE, VERKTYG, WEBBSOKNING } from './verktyg/definitioner';
 
 /**
  * Kön för AI-medarbetaren (tabellen agent_jobb).
@@ -189,6 +189,7 @@ async function startaJobb(jobb: Jobb): Promise<string> {
   // en ändring. Annars kan agenten be om ett verktyg som den här versionen inte
   // har (eller tvärtom) tills agent-setup körts.
   const tools = [...VERKTYG, WEBBSOKNING];
+  if (jobb.typ === 'chatt') tools.push(STARTA_FLODE);
   const agent = chatt ? { model: modell, reasoning: { effort: tankande }, tools } : { tools };
 
   if (sessionId) {

@@ -1,4 +1,5 @@
 import { createServerClient } from '@/lib/supabase-server';
+import { startaFlode } from './starta-flode';
 import { flode, kund, kundoversikt, meddelanden, mejl, oppnaUnderlag, sokKunskap, sqlLas, type SvarMedBilder } from './lasa';
 import {
   anteckna, arende, foreslaUnderlagsandring, markeraNyInfoVerktyg, skrivMejl, skrivSms, sqlSkriv, taBortAnteckning, type Ctx,
@@ -22,6 +23,7 @@ export async function korVerktyg(namn: string, indata: unknown, ctx: Ctx): Promi
     case 'mejl': return json(await mejl(supabase, in_.gmail_message_id));
     case 'oppna_underlag': return oppnaUnderlag(supabase, in_.underlag_id);
     case 'flode': return json(await flode(supabase, in_.person));
+    case 'starta_flode': return json(await startaFlode(supabase, ctx, in_));
     case 'kundoversikt': return json(await kundoversikt(supabase));
     case 'sok_kunskap': return sokKunskap(supabase, in_.fraga);
     case 'arende': return arende(supabase, ctx, in_);
