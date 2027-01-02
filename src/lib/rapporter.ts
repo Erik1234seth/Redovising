@@ -1,232 +1,171 @@
-import { createClient } from '@/lib/supabase';
+import type { Bokforingsar, Verifikation } from './bokforingsar';
+import { giltiga, raknaRakningar, type Period, type Sektion } from './huvudbok';
+import { RUTNAMN, type Ruta } from './moms/eskd';
+import { momsForPeriod } from './moms/period';
 
-export type Transaktion = {
+/**
+ * Kundens rapporter i portalen. Varje rapport blir en tabell som både sidan
+ * (app/rapporter) och PDF:en (./pdf) ritar, så att de alltid visar samma sak.
+ * Beräkningarna är byråns: ./huvudbok och ./moms/period.
+ */
+
+export type RapportId = 'resultat' | 'balans' | 'moms' | 'huvudbok' | 'verifikationer' | 'ne';
+
+export interface Tabellrad {
   id: string;
-  haendelse_typ: string;
-  datum: string;
-  beskrivning: string;
-  belopp: number;
-  moms: number;
-  ai_debit_konto: string | null;
-  ai_debit_namn: string | null;
-  ai_kredit_konto: string | null;
-  ai_kredit_namn: string | null;
-  ai_momsats: string | null;
-  ai_kategori: string | null;
-};
-
-export async function hämtaTransaktioner(year: number): Promise<Transaktion[]> {
-  const supabase = createClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user) return [];
-
-  const { data } = await supabase
-    .from('bokforing_transaktioner')
-    .select('id, haendelse_typ, datum, beskrivning, belopp, moms, ai_debit_konto, ai_debit_namn, ai_kredit_konto, ai_kredit_namn, ai_momsats, ai_kategori')
-    .eq('user_id', user.id)
-    .gte('datum', `${year}-01-01`)
-    .lte('datum', `${year}-12-31`)
-    .order('datum', { ascending: false });
-
-  return (data as Transaktion[]) ?? [];
+  slag: 'rubrik' | 'rad' | 'summa';
+  /** Konto, ruta, verifikationsnummer eller NE-rad. */
+  kod?: string;
+  namn: string;
+  /** Ett värde per kolumn efter den första. */
+  v: (number | string)[];
+  /** Raderna som visas när man trycker på raden. */
+  under?: Tabellrad[];
+}
+export interface Rapporttabell {
+  kolumner: string[];
+  rader: Tabellrad[];
+  /** Belopp med ören i stället för hela kronor. */
+  oren?: boolean;
+  /** Raderna under ska med i PDF:en. */
+  underIPdf?: boolean;
+  noter: string[];
 }
 
-export function filterMånad(transaktioner: Transaktion[], month: number): Transaktion[] {
-  if (month === 0) return transaktioner;
-  const m = String(month).padStart(2, '0');
-  return transaktioner.filter(t => t.datum.slice(5, 7) === m);
+const ore = (n: number) => Math.round(n * 100) / 100;
+const arNamn = (ar: Period) => ar.namn.replace(' (förlängt)', '');
+
+/** Sektionens konton, med en summa när de är fler än ett. */
+function sektion(s: Sektion, namnFor: (konto: string, namn: string) => string): Tabellrad[] {
+  const konton = s.grupper.flatMap((g) => g.konton);
+  if (!konton.length) return [];
+  return [
+    { id: s.rubrik, slag: 'rubrik', namn: s.rubrik, v: [] },
+    ...konton.map((k): Tabellrad => ({ id: `${s.rubrik}|${k.konto}`, slag: 'rad', kod: k.konto, namn: k.konto ? namnFor(k.konto, k.namn) : 'Årets resultat', v: k.v })),
+    ...(konton.length > 1 ? [{ id: `${s.rubrik}|summa`, slag: 'summa' as const, namn: `Summa ${s.rubrik.toLowerCase()}`, v: s.v }] : []),
+  ];
 }
 
-export function netto(t: Transaktion): number {
-  return t.belopp - t.moms;
-}
+export function byggRapport(id: RapportId, data: Bokforingsar, del: Period): Rapporttabell {
+  const ar = data.ar!;
+  const namnFor = (konto: string, namn: string) => namn || data.kontonamn[konto] || `Konto ${konto}`;
+  if (id === 'verifikationer') return verifikationslista(data.verifikationer, del, namnFor);
+  if (id === 'huvudbok') return huvudbok(data, ar, del, namnFor);
+  if (id === 'moms') return momsrapport(data.verifikationer, del);
+  if (id === 'ne') return neBilaga(data);
 
-const INTÄKT_TYPER = ['kund-betalat'];
-const KOSTNAD_TYPER = ['kopt-nagot', 'skatteverket'];
-
-export function isIntäkt(t: Transaktion): boolean {
-  return INTÄKT_TYPER.includes(t.haendelse_typ) ||
-    (!KOSTNAD_TYPER.includes(t.haendelse_typ) && (t.ai_kredit_konto?.startsWith('3') ?? false));
-}
-
-export function isKostnad(t: Transaktion): boolean {
-  return KOSTNAD_TYPER.includes(t.haendelse_typ) ||
-    (!INTÄKT_TYPER.includes(t.haendelse_typ) && /^[4567]/.test(t.ai_debit_konto ?? ''));
-}
-
-// ── Resultat ──────────────────────────────────────────────────────────────────
-
-export type ResultatData = {
-  intäkterRader: Array<{ konto: string; namn: string; belopp: number }>;
-  kostnadRader: Array<{ konto: string; namn: string; belopp: number }>;
-  sumIntäkter: number;
-  sumKostnader: number;
-  rörelseresultat: number;
-};
-
-export function beräknaResultat(transaktioner: Transaktion[]): ResultatData {
-  const intMap: Record<string, { namn: string; belopp: number }> = {};
-  const kostMap: Record<string, { namn: string; belopp: number }> = {};
-
-  for (const t of transaktioner) {
-    const n = netto(t);
-    if (isIntäkt(t)) {
-      const k = t.ai_kredit_konto ?? '3000';
-      const namn = t.ai_kredit_namn ?? 'Försäljning';
-      if (!intMap[k]) intMap[k] = { namn, belopp: 0 };
-      intMap[k].belopp += n;
-    } else if (isKostnad(t)) {
-      const k = t.ai_debit_konto ?? '6000';
-      const namn = t.ai_debit_namn ?? 'Övriga kostnader';
-      if (!kostMap[k]) kostMap[k] = { namn, belopp: 0 };
-      kostMap[k].belopp += n;
-    }
+  // Den ingående balansen är redan uträknad för året, så den läggs in som årets egen
+  const r = raknaRakningar(data.verifikationer, { [ar.id]: { fil: '', start: ar.fran, saldon: data.ingaende } }, ar, del);
+  if (id === 'resultat') {
+    const sista = r.rr.reduce((n, s, i) => (s.grupper.length ? i : n), -1);
+    const rader = r.rr.flatMap((s, i): Tabellrad[] => [
+      ...sektion(s, namnFor),
+      // Delsumman före den sista sektionen; efter den är delsumman årets resultat
+      ...(s.summa && i < sista ? [{ id: s.summa.namn, slag: 'summa' as const, namn: s.summa.namn, v: s.summa.v }] : []),
+    ]);
+    const slut = r.rr[r.rr.length - 1].summa!;
+    if (rader.length) rader.push({ id: 'slut', slag: 'summa', namn: 'Årets resultat', v: slut.v });
+    return { kolumner: r.helaAret ? [arNamn(ar)] : ['Perioden', 'Året hittills'], rader, noter: [] };
   }
 
-  const intäkterRader = Object.entries(intMap)
-    .map(([konto, v]) => ({ konto, ...v }))
-    .sort((a, b) => a.konto.localeCompare(b.konto));
-
-  const kostnadRader = Object.entries(kostMap)
-    .map(([konto, v]) => ({ konto, ...v }))
-    .sort((a, b) => a.konto.localeCompare(b.konto));
-
-  const sumIntäkter = intäkterRader.reduce((s, r) => s + r.belopp, 0);
-  const sumKostnader = kostnadRader.reduce((s, r) => s + r.belopp, 0);
-
-  return { intäkterRader, kostnadRader, sumIntäkter, sumKostnader, rörelseresultat: sumIntäkter - sumKostnader };
+  // En ensam sektion har samma summa som slutsumman direkt under
+  const sida = (s: Sektion[]) => {
+    const ensam = s.filter((x) => x.grupper.length).length === 1;
+    return s.flatMap((x) => sektion(x, namnFor)).filter((x) => !ensam || x.slag !== 'summa');
+  };
+  const slutsumma = (s: Sektion[]): Tabellrad[] => {
+    const summa = s.find((x) => x.summa)!.summa!;
+    return s.some((x) => x.grupper.length) ? [{ id: summa.namn, slag: 'summa', namn: summa.namn, v: summa.v }] : [];
+  };
+  const rader = [
+    ...sida(r.tillgangar), ...slutsumma(r.tillgangar),
+    ...sida(r.skulder), ...slutsumma(r.skulder),
+  ];
+  const noter: string[] = [];
+  if (Math.abs(r.differens) >= 0.5) noter.push(`Tillgångarna och skulderna skiljer ${fmtKr(Math.abs(r.differens))}. Det brukar bero på att siffrorna från förra året inte är helt klara.`);
+  if (rader.some((x) => x.kod?.startsWith('19') && Number(x.v[2]) < 0)) noter.push('Banken kan visa minus om vi inte har saldot från årets början. Det rättas i bokslutet.');
+  return { kolumner: ['Ingående', 'Förändring', 'Utgående'], rader, noter };
 }
 
-// ── Moms ──────────────────────────────────────────────────────────────────────
+function momsrapport(verifikationer: Verifikation[], del: Period): Rapporttabell {
+  const { rutor } = momsForPeriod(verifikationer, del.fran, del.tom);
+  const rader = (Object.keys(rutor) as Ruta[]).filter((r) => r !== '49').sort()
+    .map((r): Tabellrad => ({ id: r, slag: 'rad', kod: r, namn: RUTNAMN[r], v: [rutor[r] ?? 0] }));
+  const netto = rutor['49'] ?? 0;
+  if (rader.length) rader.push({ id: '49', slag: 'summa', kod: '49', namn: netto < 0 ? 'Moms att få tillbaka' : 'Moms att betala', v: [Math.abs(netto)] });
+  return { kolumner: ['Belopp'], rader, noter: rader.length ? ['Momsen är räknad på det vi bokfört hittills. Den kan ändras tills deklarationen är inlämnad.'] : [] };
+}
 
-export type MomsData = {
-  utgående25: { underlag: number; moms: number };
-  utgående12: { underlag: number; moms: number };
-  utgående6:  { underlag: number; moms: number };
-  sumUtgående: number;
-  ingående: number;
-  netto: number;
-};
-
-export function beräknaMoms(transaktioner: Transaktion[]): MomsData {
-  let u25u = 0, u25m = 0;
-  let u12u = 0, u12m = 0;
-  let u6u  = 0, u6m  = 0;
-  let ing  = 0;
-
-  for (const t of transaktioner) {
-    if (t.haendelse_typ === 'kund-betalat') {
-      const sats = t.ai_momsats ?? '';
-      const n = netto(t);
-      if (sats.includes('12')) { u12u += n; u12m += t.moms; }
-      else if (sats.includes('6')) { u6u += n; u6m += t.moms; }
-      else { u25u += n; u25m += t.moms; }
-    } else if (t.haendelse_typ === 'kopt-nagot') {
-      ing += t.moms;
+function huvudbok(data: Bokforingsar, ar: Period, del: Period, namnFor: (konto: string, namn: string) => string): Rapporttabell {
+  const konton = new Map<string, { namn: string; ingaende: number; rader: { v: Verifikation; belopp: number }[] }>();
+  const konto = (k: string) => {
+    let x = konton.get(k);
+    if (!x) konton.set(k, x = { namn: '', ingaende: 0, rader: [] });
+    return x;
+  };
+  for (const [k, b] of Object.entries(data.ingaende)) konto(k).ingaende = b;
+  for (const v of data.verifikationer) {
+    if (v.datum < ar.fran || v.datum > del.tom) continue;
+    for (const t of giltiga(v)) {
+      const x = konto(t.konto);
+      x.namn ||= t.kontonamn;
+      if (v.datum < del.fran) x.ingaende += t.belopp;
+      else x.rader.push({ v, belopp: t.belopp });
     }
   }
-
-  const sumUtgående = u25m + u12m + u6m;
+  const rader = [...konton].sort(([a], [b]) => a.localeCompare(b)).flatMap(([k, x]): Tabellrad[] => {
+    if (Math.abs(x.ingaende) < 0.005 && !x.rader.length) return [];
+    let saldo = x.ingaende;
+    const under = x.rader.map(({ v, belopp }, i): Tabellrad => {
+      saldo += belopp;
+      return { id: `${k}|${i}`, slag: 'rad', kod: v.datum, namn: v.text || 'Bokförd händelse', v: ['', ore(belopp), ore(saldo)] };
+    });
+    return [{ id: k, slag: 'rad', kod: k, namn: namnFor(k, x.namn), v: [ore(x.ingaende), ore(saldo - x.ingaende), ore(saldo)], under }];
+  });
   return {
-    utgående25: { underlag: u25u, moms: u25m },
-    utgående12: { underlag: u12u, moms: u12m },
-    utgående6:  { underlag: u6u,  moms: u6m  },
-    sumUtgående,
-    ingående: ing,
-    netto: sumUtgående - ing,
+    kolumner: ['Ingående', 'Förändring', 'Utgående'], rader, oren: true, underIPdf: true,
+    noter: rader.length ? ['Plus är debet och minus är kredit. Därför står försäljning och skulder med minus.'] : [],
   };
 }
 
-// ── Kontosaldo ────────────────────────────────────────────────────────────────
-
-export type Kontorad = {
-  konto: string;
-  namn: string;
-  debet: number;
-  kredit: number;
-  saldo: number;
-};
-
-export function beräknaKontosaldo(transaktioner: Transaktion[]): Kontorad[] {
-  const konton: Record<string, { namn: string; debet: number; kredit: number }> = {};
-
-  function add(konto: string | null, namn: string | null, side: 'debet' | 'kredit', amount: number) {
-    if (!konto || amount === 0) return;
-    if (!konton[konto]) konton[konto] = { namn: namn ?? konto, debet: 0, kredit: 0 };
-    konton[konto][side] += amount;
-    if (namn && konton[konto].namn === konto) konton[konto].namn = namn;
-  }
-
-  for (const t of transaktioner) {
-    const n = netto(t);
-
-    if (isIntäkt(t)) {
-      // Dr bank(belopp), Cr income(netto), Cr VAT(moms)
-      add(t.ai_debit_konto, t.ai_debit_namn, 'debet', t.belopp);
-      add(t.ai_kredit_konto, t.ai_kredit_namn, 'kredit', n);
-      if (t.moms > 0) add('2610', 'Utgående moms', 'kredit', t.moms);
-    } else if (isKostnad(t)) {
-      // Dr expense(netto), Dr VAT(moms), Cr bank(belopp)
-      add(t.ai_debit_konto, t.ai_debit_namn, 'debet', n);
-      if (t.moms > 0) add('2641', 'Ingående moms', 'debet', t.moms);
-      add(t.ai_kredit_konto, t.ai_kredit_namn, 'kredit', t.belopp);
-    } else {
-      // privat-pengar, ovrigt etc — post as-is
-      add(t.ai_debit_konto, t.ai_debit_namn, 'debet', t.belopp);
-      add(t.ai_kredit_konto, t.ai_kredit_namn, 'kredit', t.belopp);
-    }
-  }
-
-  return Object.entries(konton).map(([konto, v]) => {
-    const klass = konto[0];
-    const debetNormal = ['1', '4', '5', '6', '7'].includes(klass);
-    const saldo = debetNormal ? v.debet - v.kredit : v.kredit - v.debet;
-    return { konto, namn: v.namn, debet: v.debet, kredit: v.kredit, saldo };
-  }).sort((a, b) => a.konto.localeCompare(b.konto));
+function verifikationslista(verifikationer: Verifikation[], del: Period, namnFor: (konto: string, namn: string) => string): Rapporttabell {
+  const rader = verifikationer.filter((v) => v.datum >= del.fran && v.datum <= del.tom).reverse().map((v): Tabellrad => {
+    const t = giltiga(v);
+    return {
+      id: v.id, slag: 'rad', kod: `${v.serie}${v.nummer}`, namn: v.text || 'Bokförd händelse',
+      v: [v.datum, ore(t.reduce((s, r) => s + Math.max(0, r.belopp), 0))],
+      under: t.map((r, i) => ({ id: `${v.id}|${i}`, slag: 'rad', kod: r.konto, namn: namnFor(r.konto, r.kontonamn), v: ['', ore(r.belopp)] })),
+    };
+  });
+  return { kolumner: ['Datum', 'Belopp'], rader, oren: true, noter: [] };
 }
 
-// ── NE-bilaga radvärden ───────────────────────────────────────────────────────
-
-export type NERader = {
-  R1: number;  // Nettoomsättning
-  R4: number;  // Råvaror och förnödenheter
-  R5: number;  // Handelsvaror
-  R6: number;  // Övriga externa kostnader
-  R7: number;  // Personalkostnader
-  R8: number;  // Av- och nedskrivningar
-  R9: number;  // Övriga rörelsekostnader
-  R10: number; // Rörelseresultat
-  R11: number; // Finansiella intäkter
-  R12: number; // Finansiella kostnader
-  R13: number; // Resultat efter finansiella poster
-};
-
-export function beräknaNE(transaktioner: Transaktion[]): NERader {
-  let R1 = 0, R4 = 0, R5 = 0, R6 = 0, R7 = 0, R8 = 0, R9 = 0, R11 = 0, R12 = 0;
-
-  for (const t of transaktioner) {
-    const n = netto(t);
-
-    if (isIntäkt(t)) {
-      R1 += n;
-    } else if (isKostnad(t)) {
-      const k = t.ai_debit_konto ?? '';
-      if (k.startsWith('4') && parseInt(k) < 4600) R4 += n;
-      else if (k.startsWith('4')) R5 += n;
-      else if (k.startsWith('5') || k.startsWith('6')) R6 += n;
-      else if (k.startsWith('7')) R7 += n;
-      else if (k.startsWith('8') && parseInt(k) < 8400) R11 -= n;
-      else if (k.startsWith('8')) R12 += n;
-      else R6 += n; // default unknown costs to R6
-    }
-  }
-
-  const R10 = R1 - R4 - R5 - R6 - R7 - R8 - R9;
-  const R13 = R10 + R11 - R12;
-
-  return { R1, R4, R5, R6, R7, R8, R9, R10, R11, R12, R13 };
+function neBilaga(data: Bokforingsar): Rapporttabell {
+  const del = (rubrik: string, rader: NonNullable<Bokforingsar['ne']>['resultat']): Tabellrad[] => [
+    { id: rubrik, slag: 'rubrik', namn: rubrik, v: [] },
+    ...rader.map((r): Tabellrad => ({ id: r.rad, slag: r.summa ? 'summa' : 'rad', kod: r.rad, namn: r.namn, v: [r.belopp] })),
+  ];
+  return {
+    kolumner: ['Belopp'], noter: [],
+    rader: data.ne ? [...del('Resultaträkning', data.ne.resultat), ...del('Balansräkning', data.ne.balans)] : [],
+  };
 }
 
+/** Raderna som matchar sökningen på text, nummer, datum eller belopp. */
+export function sokRader(rader: Tabellrad[], sok: string): Tabellrad[] {
+  const platt = (s: string) => s.toLowerCase().replace(/[\s\u00a0]/g, '').replace(/\./g, ',');
+  const q = platt(sok);
+  if (!q) return rader;
+  return rader.filter((r) => platt([r.kod, r.namn, ...r.v.map((x) => (typeof x === 'number' ? x.toFixed(2) : x))].join(' ')).includes(q));
+}
+
+/** Hela kronor. `|| 0` tar bort minustecknet på det som avrundas till noll. */
 export function fmtKr(v: number): string {
-  return v.toLocaleString('sv-SE', { minimumFractionDigits: 0, maximumFractionDigits: 0 }) + ' kr';
+  return (Math.round(v) || 0).toLocaleString('sv-SE') + ' kr';
+}
+
+/** Ett värde i en tabell: belopp utan "kr", text som den är. */
+export function fmtCell(v: number | string, oren = false): string {
+  if (typeof v === 'string') return v;
+  return oren ? (ore(v) || 0).toLocaleString('sv-SE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : (Math.round(v) || 0).toLocaleString('sv-SE');
 }

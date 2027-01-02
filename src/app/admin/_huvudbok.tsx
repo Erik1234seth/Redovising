@@ -2,6 +2,7 @@
 
 import { Fragment, useMemo, useState } from 'react';
 import type { SieIb } from '@/lib/sie/ingaende-balans';
+import { giltiga, ingaendeBalans, perioder } from '@/lib/huvudbok';
 import { kr, type Ver } from './_verifikationer';
 
 /**
@@ -20,8 +21,6 @@ import { kr, type Ver } from './_verifikationer';
  * Resultatkonton (3000–8999) börjar på noll varje år.
  */
 
-export interface Period { id: string; namn: string; fran: string; tom: string }
-
 interface Rad { datum: string; ver: string; text: string; belopp: number }
 
 interface Konto {
@@ -31,59 +30,8 @@ interface Konto {
   rader: Rad[];
 }
 
-// Som i verifikationslistan: borttagna rader gäller inte, och en rad
-// "tillagd i efterhand" (#RTRANS) följs av samma rad som vanlig rad
-export const giltiga = (v: Ver) => v.transaktioner.filter((t) => !t.borttagen && !t.tillagd);
-const arBalanskonto = (k: string) => /^[12]\d{3}$/.test(k);
 const arResultatkonto = (k: string) => /^[3-8]\d{3}$/.test(k);
 const ore = (n: number) => Math.round(n * 100) / 100;
-
-/** Räkenskapsåren som har verifikationer, nyast först. */
-export function perioder(verifikationer: Ver[], startAr: number | null, forlangt: boolean): Period[] {
-  const ar = [...new Set(verifikationer.map((v) => Number(v.datum.slice(0, 4))).filter((y) => y > 1900))].sort();
-  const ut: Period[] = [];
-  for (const y of ar) {
-    if (forlangt && startAr && (y === startAr || y === startAr + 1)) {
-      if (!ut.some((p) => p.id === `${startAr}`)) {
-        ut.push({ id: `${startAr}`, namn: `${startAr}–${startAr + 1} (förlängt)`, fran: `${startAr}-01-01`, tom: `${startAr + 1}-12-31` });
-      }
-      continue;
-    }
-    ut.push({ id: `${y}`, namn: `${y}`, fran: `${y}-01-01`, tom: `${y}-12-31` });
-  }
-  return ut.reverse();
-}
-
-/** Ingående balanser för perioden, och var de kommer ifrån. */
-export function ingaendeBalans(verifikationer: Ver[], sieIb: Record<string, SieIb>, p: Period): { saldon: Map<string, number>; kalla: string } {
-  const ibs = Object.values(sieIb).filter((ib) => /^\d{4}-\d{2}-\d{2}$/.test(ib.start)).sort((a, b) => a.start.localeCompare(b.start));
-  // En IB som börjar i perioden är periodens egen
-  const egen = ibs.find((ib) => ib.start >= p.fran && ib.start <= p.tom);
-  const balans = (saldon: Record<string, number>) =>
-    new Map(Object.entries(saldon).filter(([k]) => arBalanskonto(k)).map(([k, b]) => [k, ore(b)] as [string, number]));
-  if (egen) return { saldon: balans(egen.saldon), kalla: `Ingående balans från ${egen.fil}` };
-
-  const bas = [...ibs].reverse().find((ib) => ib.start < p.fran);
-  const saldon = bas ? balans(bas.saldon) : new Map<string, number>();
-  const fran = bas?.start ?? '';
-  let resultat = 0;
-  let bokfort = false;
-  for (const v of verifikationer) {
-    if (v.datum < fran || v.datum >= p.fran) continue;
-    for (const t of giltiga(v)) {
-      bokfort = true;
-      // Privata konton och resultatet stängs mot eget kapital vid årsskiftet
-      if (arResultatkonto(t.konto) || /^201[1-9]$/.test(t.konto)) resultat += t.belopp;
-      else if (arBalanskonto(t.konto)) saldon.set(t.konto, ore((saldon.get(t.konto) ?? 0) + t.belopp));
-    }
-  }
-  if (resultat) saldon.set('2010', ore((saldon.get('2010') ?? 0) + resultat));
-  for (const [k, b] of saldon) if (Math.abs(b) < 0.005) saldon.delete(k);
-  const kalla = bas
-    ? `Ingående balans uträknad från ${bas.fil} (${bas.start}) och bokföringen sedan dess`
-    : bokfort ? 'Ingående balans uträknad ur tidigare års bokföring' : 'Ingen ingående balans — inga tidigare år finns';
-  return { saldon, kalla };
-}
 
 export function Huvudbok({ verifikationer, sieIb, startAr, forlangt, kundnamn }: {
   verifikationer: Ver[];

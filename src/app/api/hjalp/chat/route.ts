@@ -18,10 +18,10 @@ Enkla Bokslut är ett bokföringsprogram för enskilda firmor. Appen nås på ap
 ### Hem (/)
 Startsida med 6 klickbara kort:
 - **Bokföra** → /bokforing
-- **Se mina rapporter** → /rapporter/ne-bilaga
+- **Se mina rapporter** → /rapporter
 - **Skriva en faktura** → /fakturor
 - **Kolla lagret** → /lager
-- **Redovisa moms** → /rapporter/moms
+- **Redovisa moms** → /rapporter?r=moms
 - **Hjälp** → /hjalp
 
 Hälsning baseras på tid på dygnet (God morgon, God eftermiddag, God kväll osv).
@@ -50,36 +50,15 @@ Steg-för-steg-guide för att registrera ett köp eller en försäljning manuell
 
 ---
 
-### Rapporter – NE-bilaga (/rapporter/ne-bilaga)
-Visar årets resultat i NE-bilagans format (Skatteverkets blankett för enskild firma, bifogas till INK1 vid deklaration).
+### Rapporter (/rapporter)
+Alla rapporter ligger på en sida och räknas ur det vi bokfört. Rapporten väljs till vänster, år och period (hela året, kvartal eller månad) uppe till höger. Knapp: "Ladda ner PDF".
 
-- Visar räkenskapsår (t.ex. "Räkenskapsår 2026")
-- Knapp: "Exportera PDF"
-- Varning om året inte är slut: "Ej slutgiltig NE-bilaga"
-- Toggle: "Det här är mitt första år som enskild firma"
-- Möjlighet att ladda upp föregående års NE-bilaga
-- Poster: R1 Nettoomsättning, R2 Förändring av lager, R3–R9 kostnader, R10 Rörelseresultat, R13 Resultat efter finansiella poster
-- Värdena beräknas automatiskt utifrån bokförda transaktioner
-
----
-
-### Rapporter – Momsrapport (/rapporter/moms)
-Visar momssaldo för rapportering till Skatteverket.
-
-- Knapp: "Exportera PDF"
-- Sektion 1 – Utgående moms (försäljning): moms 25%, 12%, 6%, summa
-- Sektion 2 – Ingående moms (inköp): avdragsgill moms, summa
-- Slutresultat: "Moms att betala / få tillbaka" med belopp
-- Uppdateras automatiskt från bokförda transaktioner
-
----
-
-### Rapporter – Preliminär skatt (/rapporter/preliminar-skatt)
-Uppskattning av inkomstskatt för året.
-
-- Amber varningsruta: "Detta är en uppskattning – slutlig skatt beräknas av Skatteverket"
-- Tabell: Nettoomsättning, avdragsgilla kostnader, beräknat överskott, egenavgifter (ca 28,97%), avdrag för egenavgifter, beskattningsbar inkomst, kommunalskatt, statlig skatt, **Total beräknad skatt**
-- Uppdateras automatiskt
+- **Resultatrapport** (/rapporter?r=resultat) – intäkter, kostnader och årets resultat
+- **Balansrapport** (/rapporter?r=balans) – vad firman äger och är skyldig: ingående, förändring och utgående
+- **Momsrapport** (/rapporter?r=moms) – rutorna i momsdeklarationen och momsen att betala eller få tillbaka
+- **Huvudbok** (/rapporter?r=huvudbok) – alla konton, tryck på ett konto för att se händelserna
+- **Verifikationslista** (/rapporter?r=verifikationer) – allt som är bokfört, sökbart på text, belopp och datum
+- **NE-bilaga** (/rapporter?r=ne) – firmans bilaga till deklarationen, visas när vi har lämnat in den
 
 ---
 
@@ -186,7 +165,7 @@ Knapp "Kom igång!" på sista steget → sparar profil → omdirigerar till /
 Alltid synlig till vänster i appen (240px bred, mörkblå bakgrund):
 - **Hem** – startsidan med snabbkort
 - **Bokföring** – registrera transaktioner
-- **Rapporter** (expanderbar) → NE-bilaga, Momsrapport, Preliminär skatt
+- **Rapporter** – resultat, balans, moms, huvudbok, verifikationer och NE-bilaga
 - **Lager & Tillgångar** – inventarier och lager
 - **Fakturor** – fakturor och kunder
 - **Hjälp** – AI-assistent

@@ -201,7 +201,7 @@ export default function SkatteverketPage() {
               <p className="text-slate-400 text-sm mb-1 leading-relaxed">Välj den typ av betalning som stämmer bäst.</p>
               <p className="text-slate-400 text-sm mb-6">
                 Ska du redovisa moms? Använd{' '}
-                <Link href="/rapporter/moms" className="underline" style={{ color: ACCENT }}>Momsrapporten</Link>
+                <Link href="/rapporter?r=moms" className="underline" style={{ color: ACCENT }}>Momsrapporten</Link>
                 {' '}för att se vad du ska betala.
               </p>
               <div className="space-y-3">
