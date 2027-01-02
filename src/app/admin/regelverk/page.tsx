@@ -1,6 +1,7 @@
 'use client';
 
-import { Suspense, useMemo, useState } from 'react';
+import { Suspense, useEffect, useMemo, useState } from 'react';
+import { REGELARK_URL } from '@/lib/regelark-id';
 import { useSearchParams } from 'next/navigation';
 import type { Slag } from '@/lib/regelverk';
 import { RegelverkRuta, SLAGNAMN, useRegelverk } from '../_regelverk';
@@ -25,6 +26,27 @@ function RegelverkSida() {
   const [valdFlik, setValdFlik] = useState(iAdressen);
   const flik = FLIKAR.find((f) => f.id === valdFlik) ?? FLIKAR[0];
   const { poster, fel, ladda } = useRegelverk();
+  const [synk, setSynk] = useState<{ klar_at: string | null; fel: string | null }>();
+  useEffect(() => {
+    let aktiv = true;
+    let sist: string | null = null;
+    const kontrollera = async () => {
+      try {
+        const svar = await fetch('/api/admin/regelverk?synk=1');
+        if (!svar.ok) throw new Error();
+        const info = await svar.json();
+        if (!aktiv) return;
+        if (sist && sist !== info.klar_at) void ladda();
+        sist = info.klar_at;
+        setSynk(info);
+      } catch {
+        if (aktiv) setSynk({ klar_at: null, fel: 'Kunde inte läsa synkstatus.' });
+      }
+    };
+    void kontrollera();
+    const timer = setInterval(kontrollera, 30000);
+    return () => { aktiv = false; clearInterval(timer); };
+  }, [ladda]);
   const [sok, setSok] = useState('');
   const [oppen, setOppen] = useState<{ slag: Slag; nyckel: string | null } | null>(null);
   const antal = (slag: Slag) => (poster ?? []).filter((p) => p.slag === slag).length;
@@ -34,9 +56,14 @@ function RegelverkSida() {
     <div>
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
         <h1 className="text-2xl font-bold text-slate-900">Regelverk</h1>
-        <a href="/api/admin/regelverk?fil=xlsx" className="ml-auto text-sm text-blue-700 hover:underline">Ladda ner som Excel</a>
+        <a href={REGELARK_URL} target="_blank" rel="noopener noreferrer" className="ml-auto text-sm text-blue-700 hover:underline">Öppna i Google Sheets</a>
+        <a href="/api/admin/regelverk?fil=xlsx" className="text-sm text-blue-700 hover:underline">Ladda ner som Excel</a>
       </div>
       <p className="text-sm text-slate-600 mt-1">Det Flöde bokför efter. En ändring gäller alla kunder från nästa körning. Det som redan är bokfört ändras först när filen körs om.</p>
+      <p className="text-sm text-slate-600 mt-1">
+        Google Sheets synkas varje minut. {synk?.klar_at && <>Senaste körning {new Date(synk.klar_at).toLocaleString('sv-SE')}.</>}
+        {' '}<span className="text-amber-800">{synk?.fel || (synk?.klar_at && Date.now() - Date.parse(synk.klar_at) > 180000 ? 'Synkningen är försenad.' : '')}</span>
+      </p>
 
       <div className="flex gap-5 sm:gap-6 mt-4 mb-4 overflow-x-auto [scrollbar-width:none] shadow-[inset_0_-1px_0_#e2e8f0]">
         {FLIKAR.map((f) => (

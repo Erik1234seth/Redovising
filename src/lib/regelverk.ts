@@ -70,7 +70,7 @@ async function kontrollera(supabase: SupabaseClient, slag: Slag, d: Record<strin
 }
 
 /** Nästa lediga Regel-ID. Ett borttaget ID används inte igen, för gamla konteringar hänvisar till det. */
-async function nastaRegelId(supabase: SupabaseClient): Promise<string> {
+export async function nastaRegelId(supabase: SupabaseClient): Promise<string> {
   const [a, b] = await Promise.all([
     supabase.from('regelverk').select('nyckel').eq('slag', 'regel').order('nyckel', { ascending: false }).limit(1),
     supabase.from('regelverk_historik').select('nyckel').eq('slag', 'regel').order('nyckel', { ascending: false }).limit(1),
@@ -92,11 +92,13 @@ async function laggTill(supabase: SupabaseClient, slag: Slag, nyckel: string, da
  */
 export async function sparaPost(
   supabase: SupabaseClient, slag: Slag, nyckel: string, falt: Record<string, unknown>, andradAt: string | null,
+  reserveradNyckel?: string,
 ): Promise<string> {
   const data = await kontrollera(supabase, slag, falt);
   if (!andradAt) {
     if (slag === 'konto' && !/^[1-8]\d{3}$/.test(nyckel)) throw new Regelverksfel('Kontonumret ska vara fyra siffror och börja på 1–8');
-    const ny = slag === 'konto' ? nyckel : slag === 'regel' ? await nastaRegelId(supabase) : crypto.randomUUID();
+    const ny = slag === 'konto' ? nyckel : slag === 'regel' ? await nastaRegelId(supabase) : reserveradNyckel ?? crypto.randomUUID();
+    if (reserveradNyckel && ny !== reserveradNyckel) throw new Regelverksfel('Regel-ID upptaget. Kontrollera raden i admin.');
     await laggTill(supabase, slag, ny, data);
     return ny;
   }

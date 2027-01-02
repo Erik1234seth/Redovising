@@ -40,6 +40,11 @@ export async function GET(request: NextRequest) {
   const q = request.nextUrl.searchParams;
   const supabase = createServerClient();
   try {
+    if (q.get('synk')) {
+      const { data, error } = await supabase.from('regelverk_synk').select('klar_at, fel').single();
+      if (error) throw new Error('Kunde inte läsa synkstatus');
+      return NextResponse.json(data);
+    }
     if (q.get('historik')) return NextResponse.json({ historik: await hamtaHistorik(supabase) });
     const poster = await hamtaRegelverk(supabase);
     if (q.get('fil') === 'xlsx') {

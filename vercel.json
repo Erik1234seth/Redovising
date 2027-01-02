@@ -1,6 +1,10 @@
 {
   "crons": [
     {
+      "path": "/api/cron/regelverk",
+      "schedule": "* * * * *"
+    },
+    {
       "path": "/api/cron/sms-queue",
       "schedule": "0 7 * * *"
     },
