@@ -5,6 +5,7 @@ import Link from 'next/link';
 import type { Filkund, Kundfil } from '@/lib/agent/kundfiler';
 import { avkodaText, lasKalkylblad } from '@/lib/underlag/kalkylblad';
 import { filadress } from '../_derek-text';
+import { useNummersok } from '../_nummersok';
 import { Ikon, IKON } from './_ikon';
 
 /**
@@ -195,9 +196,11 @@ export function Kundfilsvaljare({ plats, redan, kund, onKund, onVal, onStang }: 
   const falt = useRef<HTMLInputElement>(null);
 
   const q = sok.trim().toLowerCase();
+  const { nr, traffar, status } = useNummersok(kund ? '' : q);
   /** Kundens filer hämtas en gång och filtreras här; bland alla kunder söker servern. */
-  const fraga = kund ? `kund=${kund.id}` : q ? `sok=${encodeURIComponent(q)}` : '';
+  const fraga = kund ? `kund=${kund.id}` : nr ? null : q ? `sok=${encodeURIComponent(q)}` : '';
   useEffect(() => {
+    if (fraga === null) return;
     const av = new AbortController();
     setFiler(null); setFel('');
     const timer = setTimeout(() => {
@@ -217,7 +220,8 @@ export function Kundfilsvaljare({ plats, redan, kund, onKund, onVal, onStang }: 
     return () => window.removeEventListener('keydown', esc);
   }, [visad, onStang]);
 
-  const kundtraffar = useMemo(() => (kund || !q ? [] : kunder.filter((k) => `${k.namn} ${k.email ?? ''}`.toLowerCase().includes(q)).slice(0, 5)), [kund, q, kunder]);
+  const kundtraffar = useMemo(() => (kund || !q ? [] : kunder.filter((k) =>
+    traffar.some((t) => t.id === k.id) || `${k.namn} ${k.email ?? ''}`.toLowerCase().includes(q)).slice(0, 5)), [kund, q, kunder, traffar]);
   const lista = useMemo(() => (kund && q ? filer?.filter((f) => `${f.namn} ${f.fil_namn}`.toLowerCase().includes(q)) : filer) ?? null, [filer, kund, q]);
 
   const byt = (k: Filkund | null) => { onKund(k); setSok(''); falt.current?.focus(); };
@@ -248,9 +252,9 @@ export function Kundfilsvaljare({ plats, redan, kund, onKund, onVal, onStang }: 
             <input ref={falt} value={sok} onChange={(e) => setSok(e.target.value)} autoFocus aria-label="Sök"
               onKeyDown={(e) => {
                 if (e.key === 'Backspace' && !sok && kund) byt(null);
-                if (e.key === 'Enter' && kundtraffar[0]) byt(kundtraffar[0]);
+                if (e.key === 'Enter' && kundtraffar[0] && (!nr || (!status && kundtraffar.length === 1))) byt(kundtraffar[0]);
               }}
-              placeholder={kund ? 'Sök bland filerna' : 'Sök kund eller fil'}
+              placeholder={kund ? 'Sök bland filerna' : 'Sök kund, person- eller org.nr eller fil'} autoComplete="off"
               className="flex-1 min-w-0 bg-transparent py-2 text-[15px] text-slate-900 placeholder:text-slate-500 focus:outline-none" />
           </div>
 
@@ -270,11 +274,12 @@ export function Kundfilsvaljare({ plats, redan, kund, onKund, onVal, onStang }: 
                 ))}
               </>
             )}
-            <p className={rubrik}>{kund || q ? 'Filer' : 'Senast inkomna'}</p>
-            {fel && <p className="px-3 py-2 text-sm text-slate-600">{fel}</p>}
-            {!lista && !fel && [0, 1, 2, 3, 4].map((i) => <div key={i} className="mx-3 my-2.5 h-9 rounded-lg bg-slate-100 animate-pulse" />)}
-            {lista && !lista.length && <p className="px-3 py-2 text-sm text-slate-500">{q ? 'Ingen fil matchar sökningen.' : 'Kunden har inga filer än.'}</p>}
-            {lista?.map((f) => {
+            {nr ? <p role="status" className={rubrik}>{status || (kundtraffar.length ? 'Välj kund för att visa filer.' : 'Ingen kund med det numret.')}</p>
+              : <p className={rubrik}>{kund || q ? 'Filer' : 'Senast inkomna'}</p>}
+            {!nr && fel && <p className="px-3 py-2 text-sm text-slate-600">{fel}</p>}
+            {!nr && !lista && !fel && [0, 1, 2, 3, 4].map((i) => <div key={i} className="mx-3 my-2.5 h-9 rounded-lg bg-slate-100 animate-pulse" />)}
+            {!nr && lista && !lista.length && <p className="px-3 py-2 text-sm text-slate-500">{q ? 'Ingen fil matchar sökningen.' : 'Kunden har inga filer än.'}</p>}
+            {!nr && lista?.map((f) => {
               const finns = redan.includes(f.id);
               const vald = finns || valda.some((x) => x.id === f.id);
               const av = finns || !f.lasbar || (!vald && valda.length >= plats);

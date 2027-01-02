@@ -2,9 +2,10 @@
 
 import { useMemo, useState } from 'react';
 import type { Person } from '@/lib/admin-types';
+import { harTraff, useNummersok } from './_nummersok';
 
 /**
- * Sökfält för att välja en person — på namn, företag, mejl eller telefon.
+ * Sökfält för namn, företag, mejl, telefon och person-/organisationsnummer.
  * Valet blir en bricka med kryss. Enter väljer första träffen och skickar
  * aldrig formuläret runt omkring.
  */
@@ -21,15 +22,16 @@ export function PersonValjare({ personer, valt, onVal, className = '' }: {
 }) {
   const [sok, setSok] = useState('');
   const [oppen, setOppen] = useState(false);
+  const nummer = useNummersok(sok);
 
   const traffar = useMemo(() => {
     const q = sok.trim().toLowerCase();
     if (!q) return [];
     return personer
-      .filter((p) => [p.name, p.company, p.email, p.phone].some((f) => f?.toLowerCase().includes(q)))
+      .filter((p) => harTraff(p.profileIds, nummer.traffar) || [p.name, p.company, p.email, p.phone].some((f) => f?.toLowerCase().includes(q)))
       .sort((a, b) => Number(b.isCustomer) - Number(a.isCustomer))
       .slice(0, 8);
-  }, [sok, personer]);
+  }, [sok, personer, nummer.traffar]);
 
   const valj = (p: Person) => {
     onVal({ personKey: p.email || p.phone || p.key, personNamn: p.name || p.company || null });
@@ -57,11 +59,11 @@ export function PersonValjare({ personer, valt, onVal, className = '' }: {
         onKeyDown={(e) => {
           if (e.key === 'Enter') {
             e.preventDefault();
-            if (traffar[0]) valj(traffar[0]);
+            if (traffar[0] && (!nummer.nr || (!nummer.status && traffar.length === 1 && nummer.traffar.length <= 1))) valj(traffar[0]);
           }
           if (e.key === 'Escape') setOppen(false);
         }}
-        placeholder="Kund (valfritt) — sök namn, mejl eller telefon"
+        placeholder="Kund (valfritt) — namn, mejl, telefon, person- eller org.nr" autoComplete="off"
         className="w-full bg-white border border-slate-300 rounded-lg px-3 py-2 text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
       />
       {oppen && traffar.length > 0 && (
@@ -83,7 +85,7 @@ export function PersonValjare({ personer, valt, onVal, className = '' }: {
       )}
       {oppen && sok.trim() && traffar.length === 0 && (
         <p className="absolute z-20 left-0 right-0 mt-1 bg-white border border-slate-200 rounded-lg shadow-lg px-3 py-2 text-xs text-slate-500">
-          Ingen träff
+          {nummer.status || 'Ingen träff'}
         </p>
       )}
     </div>

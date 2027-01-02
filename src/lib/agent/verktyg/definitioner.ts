@@ -10,7 +10,7 @@
 type Schema = { type: 'object'; properties: Record<string, unknown>; required?: string[] };
 export interface Verktygsdefinition { type: 'function'; name: string; description: string; parameters: Schema }
 
-const person = { type: 'string', description: 'Kundens mejladress, telefonnummer, user_id eller namn.' };
+const person = { type: 'string', description: 'Kundens mejladress, telefonnummer (helst +46), user_id, namn eller hela person-/organisationsnummer. Ange numret som pnr:ÅÅMMDD-XXXX eller orgnr:NNNNNN-NNNN. Vid flera träffar, be om rätt konto.' };
 
 /**
  * OpenAIs inbyggda webbsökning. Körs hos OpenAI, inte i vår kod, så den har

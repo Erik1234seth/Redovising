@@ -37,11 +37,6 @@ export interface Built extends Person {
   seen: { at: string; email?: string; phone?: string }[];
   /** Underlagen personen mejlat in eller laddat upp, för listan på personsidan. */
   files: PersonUnderlag[];
-  /**
-   * Alla konton som slagits ihop till personen. profileId är bara ett av dem,
-   * men kvitton, verifikationer och bankrader kan ligga på vilket som helst.
-   */
-  profileIds: string[];
 }
 
 /**

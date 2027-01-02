@@ -1,9 +1,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { normalizePhone } from '@/lib/sms/phone';
+import { soknummer, sokProfiler } from '@/lib/nummersok';
 
 /**
  * Slår upp en person från det agenten skickar: mejladress, telefonnummer,
- * kundens user_id eller ett namn. Ger kontot (om det finns), person_key och
+ * person-/organisationsnummer, kundens user_id eller ett namn. Ger kontot (om det finns), person_key och
  * alla adresser och nummer personen känns igen på.
  */
 
@@ -40,7 +41,7 @@ async function franProfil(supabase: SupabaseClient, userId: string): Promise<Per
 
 export async function hittaPerson(supabase: SupabaseClient, person: unknown): Promise<Personuppslag> {
   const fraga = typeof person === 'string' ? person.trim() : '';
-  if (!fraga) throw new Error('Ange person: mejladress, telefonnummer, user_id eller namn.');
+  if (!fraga) throw new Error('Ange mejladress, telefonnummer, personnummer, organisationsnummer, user_id eller namn.');
 
   if (UUID.test(fraga)) {
     const p = await franProfil(supabase, fraga);
@@ -63,6 +64,25 @@ export async function hittaPerson(supabase: SupabaseClient, person: unknown): Pr
       .order('created_at', { ascending: false }).limit(1).maybeSingle();
     const tel = normalizePhone(lead?.phone);
     return { personKey: e, userId: null, namn: (lead?.name as string | null) ?? null, emails: [e], phones: tel ? [tel] : [] };
+  }
+
+  // Telefon och personnummer kan båda ha tio siffror. Med uttryckligt
+  // prefix får en utebliven träff aldrig bli en ny telefonkontakt.
+  const prefix = /^(?:orgnr|organisationsnummer|personnummer|pnr)\s*:\s*/i;
+  const uttryckligt = prefix.test(fraga);
+  const nr = soknummer(fraga.replace(prefix, ''));
+  if (uttryckligt && !nr) throw new Error('Ange hela person- eller organisationsnumret med 10 eller 12 siffror.');
+  if (nr) {
+    const traffar = await sokProfiler(supabase, nr);
+    if (traffar.length > 1) {
+      throw new Error(`Flera konton har samma nummer. Ange mejladress eller user_id: ${traffar.map((t) => t.email || t.id).join(', ')}.`);
+    }
+    if (traffar.length === 1) {
+      const p = await franProfil(supabase, traffar[0].id);
+      if (p) return p;
+      throw new Error('Det gick inte att läsa kundkontot.');
+    }
+    if (uttryckligt || !/^(?:0|46)/.test(nr)) throw new Error('Ingen kund med det person- eller organisationsnumret.');
   }
 
   const tel = normalizePhone(fraga);

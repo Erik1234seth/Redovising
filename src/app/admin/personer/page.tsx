@@ -6,6 +6,7 @@ import type { Person } from '@/lib/admin-types';
 import { STAGES, REDOVISNINGSMETODER, shortDate } from '../_pipeline';
 import DeletePerson from '../_delete-person';
 import { formatPhone } from '@/lib/sms/phone';
+import { harTraff, useNummersok } from '../_nummersok';
 
 type Filter = 'alla' | 'prospekt' | 'kunder';
 
@@ -65,15 +66,16 @@ export default function PeoplePage() {
   };
 
   useEffect(load, []);
+  const { traffar, status } = useNummersok(query);
 
   /** Sökningen gäller oavsett flik — antalen på flikarna ska följa den. */
   const found = useMemo(() => {
     const q = query.trim().toLowerCase();
     if (!q) return people;
     return people.filter((p) =>
-      [p.name, p.email, p.phone, p.company, p.source].some((v) => v?.toLowerCase().includes(q)),
+      harTraff(p.profileIds, traffar) || [p.name, p.email, p.phone, p.company, p.source].some((v) => v?.toLowerCase().includes(q)),
     );
-  }, [people, query]);
+  }, [people, query, traffar]);
 
   const counts = useMemo(() => ({
     alla: found.length,
@@ -146,7 +148,7 @@ export default function PeoplePage() {
         <input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Sök namn, mejl eller telefon"
+          placeholder="Sök namn, mejl, telefon, personnummer eller org.nr" autoComplete="off"
           className="flex-1 px-4 py-2.5 bg-slate-50 border border-slate-200 text-slate-900 placeholder-slate-400 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition text-sm"
         />
         <div className="flex gap-1 bg-slate-50 border border-slate-200 rounded-xl p-1">
@@ -170,7 +172,7 @@ export default function PeoplePage() {
       </div>
 
       <div className="bg-slate-50 border border-slate-200 rounded-xl overflow-hidden">
-        {loading ? (
+        {status ? <p role="status" className="text-center py-6 text-slate-600">{status}</p> : loading ? (
           <div className="text-center py-16 text-slate-600">Laddar...</div>
         ) : visible.length === 0 ? (
           <div className="text-center py-16 text-slate-600">

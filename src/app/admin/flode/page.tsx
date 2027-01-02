@@ -7,6 +7,7 @@ import { Flode } from '../_flode';
 import { Forhandsvisning } from '../_forhandsvisning';
 import { Kundfragor, useKundfragor } from '../_kundfragor';
 import { RAKNA_OM } from '../_nav-menu';
+import { useNummersok } from '../_nummersok';
 import { KundKontext } from './_kundkontext';
 import { Anteckningar, useAnteckningar } from './_anteckningar';
 import { KundensMejl } from './_mejl';
@@ -46,12 +47,13 @@ function saknasHos(k: FlodeKund): string {
 }
 
 /** En kund i listan: namnet, och under det vad som väntar. */
-function Kundrad({ k, vald, onValj }: { k: FlodeKund; vald: boolean; onValj: () => void }) {
+function Kundrad({ k, vald, onValj, visaMejl }: { k: FlodeKund; vald: boolean; onValj: () => void; visaMejl: boolean }) {
   return (
     <li>
       <button type="button" onClick={onValj} aria-current={vald} title={k.foretag && k.foretag !== k.namn ? k.foretag : undefined}
         className={`w-full text-left px-4 py-2.5 transition ${vald ? 'bg-sky-100' : 'hover:bg-slate-50'}`}>
         <span className={`block text-[15px] truncate text-slate-900 ${vald ? 'font-semibold' : ''}`}>{k.namn}</span>
+        {visaMejl && k.epost && <span className="block text-xs text-slate-600 break-all">{k.epost}</span>}
         <span className="block text-[13px] truncate text-slate-500 tabular-nums">
           {k.nya > 0 && <span className="font-medium text-blue-700">{k.nya} {k.nya === 1 ? 'nytt' : 'nya'} underlag</span>}
           {k.nya > 0 && k.granska > 0 && ' · '}
@@ -139,10 +141,11 @@ function FlodeSida() {
   const valj = (id: string) => { if (id !== valdId && farByta()) router.replace(`${pathname}?kund=${encodeURIComponent(id)}`, { scroll: false }); };
   const tillListan = () => { if (farByta()) router.replace(pathname, { scroll: false }); };
 
+  const { traffar, status } = useNummersok(sok);
   const synliga = useMemo(() => {
     const q = sok.trim().toLowerCase();
-    return (kunder ?? []).filter((k) => !q || k.namn.toLowerCase().includes(q) || k.foretag?.toLowerCase().includes(q) || k.epost?.includes(q));
-  }, [kunder, sok]);
+    return (kunder ?? []).filter((k) => !q || traffar.some((t) => t.id === k.userId) || k.namn.toLowerCase().includes(q) || k.foretag?.toLowerCase().includes(q) || k.epost?.includes(q));
+  }, [kunder, sok, traffar]);
 
   const vald = kunder?.find((k) => k.userId === valdId) ?? null;
   const medNya = (kunder ?? []).filter((k) => k.nya > 0).length;
@@ -162,7 +165,7 @@ function FlodeSida() {
         <input
           value={sok}
           onChange={(e) => setSok(e.target.value)}
-          placeholder="Sök kund"
+          placeholder="Sök kund, person- eller org.nr" autoComplete="off"
           className="w-full mb-2 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
         />
         {fel && <p className="text-sm text-red-600 mb-2">{fel}</p>}
@@ -172,10 +175,10 @@ function FlodeSida() {
             {([['Att göra', synliga.filter((k) => k.nya + k.granska > 0)], ['Klara', synliga.filter((k) => !(k.nya + k.granska))]] as const).map(([namn, lista]) => lista.length > 0 && (
               <section key={namn}>
                 <h2 className="sticky top-0 bg-white px-4 pt-3 pb-1.5 text-[13px] font-medium text-slate-500">{namn} <span className="tabular-nums">{lista.length}</span></h2>
-                <ul>{lista.map((k) => <Kundrad key={k.userId} k={k} vald={k.userId === valdId} onValj={() => valj(k.userId)} />)}</ul>
+                <ul>{lista.map((k) => <Kundrad key={k.userId} k={k} visaMejl={traffar.length > 0} vald={k.userId === valdId} onValj={() => valj(k.userId)} />)}</ul>
               </section>
             ))}
-            {!synliga.length && <p className="px-4 py-3 text-sm text-slate-500">Inga kunder</p>}
+            {!synliga.length && <p role="status" className="px-4 py-3 text-sm text-slate-500">{status || 'Inga kunder'}</p>}
           </div>
         )}
       </aside>

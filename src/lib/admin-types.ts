@@ -76,6 +76,8 @@ export interface Person {
   contactId: string | null;
   /** Profilraden, när personen har ett konto. Metoden nedan skrivs helst hit. */
   profileId: string | null;
+  /** Alla konton på personkortet. profileId är bara ett av dem. */
+  profileIds: string[];
   /** Kontantmetoden eller faktureringsmetoden. Null tills någon valt. */
   redovisningsmetod: Redovisningsmetod | null;
   /** Momsperioden kunden valde i onboardingen. Finns bara när personen har konto. */
@@ -399,6 +401,7 @@ export type InkorgKategori = 'lead' | 'saknar' | 'kund';
 /** En rad i inkorgen — en person, med det senaste som hänt i mejl eller SMS. */
 export interface InkorgKonversation {
   key: string;
+  profileIds: string[];
   namn: string;
   email: string | null;
   phone: string | null;
@@ -415,6 +418,7 @@ export interface InkorgKonversation {
 /** Ett mejl vi skickat, för fliken Skickat. Personen saknas när mottagaren inte finns hos oss. */
 export interface InkorgSkickat {
   id: string;
+  profileIds: string[];
   kanal: 'mejl' | 'sms';
   /** SMS: Twilio-status, t.ex. 'failed'. Mejl: null. */
   status: string | null;

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { RAKNA_OM } from '../_nav-menu';
 import { AndraPrompt } from '../_prompt';
+import { harTraff, useNummersok } from '../_nummersok';
 import type {
   AiAnteckning, InkorgFil, InkorgKategori, InkorgKonversation, InkorgMeddelande, InkorgSkickat, InkorgTrad, InkorgUtkast, MejlBilaga,
 } from '@/lib/admin-types';
@@ -205,16 +206,19 @@ export default function InkorgPage() {
   }, []);
 
   const q = sok.trim().toLowerCase();
+  const { nr, traffar, status } = useNummersok(sok);
   /** Söker man letar man i alla mappar, som i Gmail. */
   const synliga = useMemo(() => (lista ?? []).filter((k) =>
     (q ? true : mapp === 'utkast' ? k.utkast > 0 : mappFor(k) === mapp)
     && (bara === 'alla' || (bara === 'olasta' ? k.olast : k.utkast > 0))
-    && (!q || [k.namn, k.email, k.phone, k.senaste.text, k.senaste.amne].some((f) => f?.toLowerCase().includes(q)))),
-  [lista, mapp, bara, q]);
+    && (!q || harTraff(k.profileIds, traffar) || [k.namn, k.email, k.phone, k.senaste.text, k.senaste.amne].some((f) => f?.toLowerCase().includes(q)))),
+  [lista, mapp, bara, q, traffar]);
   const blandat = !!q || mapp === 'utkast';
+  // Även den som bara fått utgående mejl kan öppnas via sitt konto.
+  const utanTrad = lista && bara === 'alla' ? traffar.filter((t) => !lista.some((k) => k.profileIds.includes(t.id))) : [];
 
   const synligaSkickade = useMemo(() => (skickade ?? []).filter((m) =>
-    !q || [m.namn, m.till, m.amne, m.text].some((f) => f?.toLowerCase().includes(q))), [skickade, q]);
+    !q || harTraff(m.profileIds, traffar) || [m.namn, m.till, m.amne, m.text].some((f) => f?.toLowerCase().includes(q))), [skickade, q, traffar]);
   const skickat = skickade?.find((m) => m.id === valtSkickat) ?? null;
 
   const olasta = (id: InkorgKategori | 'kampanj') => (lista ?? []).filter((k) => mappFor(k) === id && k.olast).length;
@@ -290,7 +294,7 @@ export default function InkorgPage() {
     if (!lista || franLank.current) return;
     franLank.current = true;
     const k = new URLSearchParams(window.location.search).get('key');
-    const traff = k && lista.find((x) => x.key === k || x.email === k || x.phone === k);
+    const traff = k && lista.find((x) => x.key === k || x.email === k || x.phone === k || x.profileIds.includes(k));
     if (traff) { setMapp(mappFor(traff)); oppna(traff.key, 'replace'); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lista]);
@@ -331,7 +335,7 @@ export default function InkorgPage() {
   const visaText = !smal || meny;
 
   const mappKnapp = (id: Mapp, namn: string, ikon: IkonNamn, antal: number, titel?: string) => {
-    const aktiv = mapp === id && !q;
+    const aktiv = mapp === id && (!q || id === 'skickat');
     return (
       <button key={id} type="button" onClick={() => valjMapp(id)} title={titel ?? namn}
         className={`relative w-full flex items-center gap-4 h-9 rounded-full text-sm transition ${visaText ? 'pl-5 pr-4' : 'justify-center'} ${
@@ -403,7 +407,8 @@ export default function InkorgPage() {
             <Ikon namn="sok" className="w-5 h-5 text-slate-500 shrink-0" />
             <input ref={sokfalt} value={sok}
               onChange={(e) => { setSok(e.target.value); if (iTrad) tillbaka(); }}
-              placeholder={mapp === 'skickat' ? 'Sök bland skickade' : 'Sök i alla konversationer'}
+              autoComplete="off"
+              placeholder={mapp === 'skickat' ? 'Sök bland skickade, även på person- eller org.nr' : 'Sök i alla konversationer, även på person- eller org.nr'}
               className="flex-1 min-w-0 bg-transparent text-[15px] text-slate-900 placeholder:text-slate-500 focus:outline-none" />
             {sok && <IkonKnapp ikon="x" titel="Rensa sökningen" onClick={() => setSok('')} className="-mr-2" />}
           </label>
@@ -432,7 +437,7 @@ export default function InkorgPage() {
                       className="w-4 h-4 accent-sky-700" />
                   </label>
                 )}
-                <IkonKnapp ikon="uppdatera" titel="Uppdatera" snurrar={laddar} onClick={() => (mapp === 'skickat' && !q ? laddaSkickat() : ladda())} />
+                <IkonKnapp ikon="uppdatera" titel="Uppdatera" snurrar={laddar} onClick={() => (mapp === 'skickat' ? laddaSkickat() : ladda())} />
                 {markerade.size > 0 && (
                   <>
                     <span className="w-px h-5 bg-slate-200 mx-1" />
@@ -461,14 +466,14 @@ export default function InkorgPage() {
                   </div>
                 )}
                 <span className="text-xs text-slate-500 tabular-nums px-2 whitespace-nowrap">
-                  {mapp === 'skickat' && !q
+                  {mapp === 'skickat'
                     ? skickade && `${synligaSkickade.length} skickade`
-                    : lista && (q ? `${synliga.length} träffar i alla mappar` : `${synliga.length} st`)}
+                    : lista && (q ? `${synliga.length + utanTrad.length} träffar i alla mappar` : `${synliga.length} st`)}
                 </span>
               </div>
 
-              {mapp === 'skickat' && !q ? (
-                !skickade ? <Skelett /> : synligaSkickade.length === 0 ? <Tomt text="Inget skickat än." /> : (
+              {status ? <Tomt text={status} /> : mapp === 'skickat' ? (
+                !skickade ? <Skelett /> : synligaSkickade.length === 0 ? <Tomt text={q ? 'Inget skickat matchar sökningen.' : 'Inget skickat än.'} /> : (
                   <ul className="flex-1 overflow-y-auto">
                     {synligaSkickade.map((m) => (
                       <li key={m.id} tabIndex={0} onClick={() => setValtSkickat(m.id)} onKeyDown={(e) => { if (e.key === 'Enter') setValtSkickat(m.id); }}
@@ -476,7 +481,7 @@ export default function InkorgPage() {
                         <Avatar namn={m.namn ?? m.till} storlek="sm" />
                         <div className="flex-1 min-w-0 flex flex-col md:flex-row md:items-center md:gap-3">
                           <div className="md:w-56 shrink-0 truncate text-sm text-slate-800">
-                            <span className="text-slate-500">Till: </span>{m.namn ?? m.till}
+                            <span className="text-slate-500">Till: </span>{nr ? m.till : m.namn ?? m.till}
                           </div>
                           <div className="flex-1 min-w-0 flex items-center gap-2 text-sm">
                             {m.kanal === 'sms' ? <SmsChip /> : null}
@@ -493,12 +498,21 @@ export default function InkorgPage() {
                     ))}
                   </ul>
                 )
-              ) : !lista ? <Skelett /> : synliga.length === 0 ? (
-                <Tomt text={q ? `Inget matchar ”${sok.trim()}”.`
+              ) : !lista ? <Skelett /> : synliga.length === 0 && !utanTrad.length ? (
+                <Tomt text={q ? 'Inget matchar sökningen.'
                   : mapp === 'utkast' ? 'Inga utkast väntar. Allt är skickat.'
                     : bara === 'olasta' ? 'Inget oläst här.' : bara === 'utkast' ? 'Inga utkast här.' : 'Inget här.'} />
               ) : (
                 <ul className="flex-1 overflow-y-auto">
+                  {utanTrad.map((t) => (
+                    <li key={t.id}>
+                      <button type="button" onClick={() => oppna(t.id)} className="flex items-center gap-3 w-full text-left text-sm px-4 py-3 hover:bg-sky-50 border-b border-slate-100">
+                        <span className="font-medium">{t.full_name || t.company_name || 'Kund'}</span>
+                        <span className="truncate text-slate-600">{t.email || t.phone}</span>
+                        <span className="ml-auto text-sky-700">Öppna konversation</span>
+                      </button>
+                    </li>
+                  ))}
                   {synliga.map((k) => {
                     const markerad = markerade.has(k.key);
                     const amne = k.senaste.kanal === 'mejl' ? k.senaste.amne : null;
@@ -514,7 +528,9 @@ export default function InkorgPage() {
                         <span className="hidden sm:block mr-1"><Avatar namn={k.namn} storlek="sm" /></span>
                         <div className="flex-1 min-w-0 flex flex-col md:flex-row md:items-center md:gap-3">
                           <div className="md:w-56 xl:w-64 shrink-0 flex items-center gap-2 min-w-0">
-                            <span className={`truncate text-sm ${k.olast ? 'font-bold text-slate-900' : 'text-slate-700'}`}>{k.namn}</span>
+                            <span className={`truncate text-sm ${k.olast ? 'font-bold text-slate-900' : 'text-slate-700'}`}>{k.namn}
+                              {nr && <span className="block truncate text-xs font-normal text-slate-500">{k.email || k.phone}</span>}
+                            </span>
                             {k.utkast > 0 && mapp !== 'utkast' && <span className="shrink-0 text-[11px] font-semibold px-1.5 rounded bg-amber-100 text-amber-800">Utkast</span>}
                           </div>
                           <div className="flex-1 min-w-0 flex items-center gap-2 text-sm">
@@ -1261,7 +1277,13 @@ function NyttMejl({ minimerad, onMinimera, onSkickat, onAvbryt }: {
 }) {
   const [kanal, setKanal] = useState<'mejl' | 'sms'>('mejl');
   const [till, setTill] = useState('');
-  const [namn, setNamn] = useState('');
+  const [kundsok, setKundsok] = useState('');
+  const nummer = useNummersok(kundsok);
+  const [namnPerKanal, setNamnPerKanal] = useState({ mejl: '', sms: '' });
+  const namn = namnPerKanal[kanal];
+  const setNamn = (v: string) => setNamnPerKanal({ ...namnPerKanal, [kanal]: v });
+  // SMS-mottagaren får aldrig bli aviseringsnummer när man byter till mejl.
+  const [smsTill, setSmsTill] = useState('');
   const [telefon, setTelefon] = useState('');
   const [rubrik, setRubrik] = useState('');
   const [text, setText] = useState('');
@@ -1269,9 +1291,9 @@ function NyttMejl({ minimerad, onMinimera, onSkickat, onAvbryt }: {
   const [fel, setFel] = useState('');
   const bilagor = useBilagor();
 
-  const klar = kanal === 'sms'
-    ? telefon.trim() && text.trim()
-    : till.includes('@') && rubrik.trim() && text.trim() && !bilagor.laddar;
+  const klar = !kundsok.trim() && (kanal === 'sms'
+    ? smsTill.trim() && text.trim()
+    : till.includes('@') && rubrik.trim() && text.trim() && !bilagor.laddar);
 
   const skicka = async () => {
     setSkickar(true); setFel('');
@@ -1280,7 +1302,7 @@ function NyttMejl({ minimerad, onMinimera, onSkickat, onAvbryt }: {
         // Okänt nummer blir lead i sms-send, så att svaret hamnar rätt
         const res = await fetch('/api/admin/sms-send', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ phone: telefon, body: text, namn, nyKontakt: true }),
+          body: JSON.stringify({ phone: smsTill, body: text, namn, nyKontakt: true }),
         });
         const d = await res.json().catch(() => ({}));
         if (!res.ok || d.error) throw new Error(d.error || 'Kunde inte skicka');
@@ -1318,7 +1340,7 @@ function NyttMejl({ minimerad, onMinimera, onSkickat, onAvbryt }: {
           <IkonKnapp ikon="x" titel="Stäng" onClick={stang} className="w-8 h-8" />
         </span>
       </div>
-      <div className={minimerad ? 'hidden' : 'flex flex-col'}>
+      <div className={minimerad ? 'hidden' : 'flex flex-col max-h-[calc(100dvh-2.5rem)] overflow-y-auto'}>
         <div className="flex items-center gap-2 px-4 h-11 border-b border-slate-100">
           <div className="flex p-0.5 rounded-full bg-slate-100">
             {(['mejl', 'sms'] as const).map((k) => (
@@ -1329,9 +1351,35 @@ function NyttMejl({ minimerad, onMinimera, onSkickat, onAvbryt }: {
             ))}
           </div>
         </div>
+        {rad('Kund', <input type="search" value={kundsok} onChange={(e) => setKundsok(e.target.value)}
+          autoComplete="off" placeholder="Sök på personnummer eller org.nr" className={falt} />)}
+        {kundsok.trim() && (
+          <div className="bg-slate-50 border-b border-slate-200 max-h-36 overflow-y-auto shrink-0 text-sm" aria-live="polite">
+            {!nummer.traffar.length && <p className="px-4 py-2 text-slate-600">
+              {nummer.status || (nummer.nr ? 'Ingen kund med det numret.' : 'Ange 10 eller 12 siffror.')}
+            </p>}
+            {nummer.traffar.length > 1 && <p className="px-4 pt-2 text-xs text-amber-800">Flera konton har samma nummer. Välj mottagare.</p>}
+            {nummer.traffar.map((t) => {
+              const adress = kanal === 'sms' ? t.phone : t.email;
+              return (
+                <button key={t.id} type="button" disabled={!adress} className="block w-full text-left px-4 py-2 enabled:hover:bg-sky-100 disabled:text-slate-400"
+                  onClick={() => {
+                    setNamnPerKanal({ mejl: '', sms: '', [kanal]: t.full_name || '' });
+                    setTill(kanal === 'mejl' ? t.email || '' : '');
+                    setSmsTill(kanal === 'sms' ? t.phone || '' : '');
+                    setTelefon('');
+                    setKundsok(''); setFel('');
+                  }}>
+                  <span className="font-medium">{t.full_name || t.company_name || t.email || 'Kund'}</span>
+                  <span className="ml-2">{adress || (kanal === 'sms' ? 'Telefon saknas' : 'Mejladress saknas')}</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
         {kanal === 'sms' ? (
           <>
-            {rad('Till', <input autoFocus value={telefon} onChange={(e) => setTelefon(e.target.value)} placeholder="Telefonnummer" type="tel" className={falt} />)}
+            {rad('Till', <input autoFocus value={smsTill} onChange={(e) => setSmsTill(e.target.value)} placeholder="Telefonnummer" type="tel" className={falt} />)}
             {rad('Namn', <input value={namn} onChange={(e) => setNamn(e.target.value)} placeholder="Frivilligt" className={falt} />)}
           </>
         ) : (

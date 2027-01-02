@@ -210,6 +210,7 @@ async function skickatLista(supabase: Supabase, people: Map<string, Built>, klar
     const p = perAlias.get(emailKey(till) ?? '');
     return {
       id, kanal: 'mejl', status: null, till, amne, text: text.slice(0, SKICKAT_MAX_TEXT), at, bilagor,
+      profileIds: p?.profileIds ?? [],
       personKey: p?.key ?? null, namn: p ? visningsnamn(p) : null, kategori: p ? kategori(p, klara) : null,
     };
   };
@@ -217,6 +218,7 @@ async function skickatLista(supabase: Supabase, people: Map<string, Built>, klar
     const p = perAlias.get(phoneKey(s.phone) ?? '');
     return {
       id: `sms-${s.id}`, kanal: 'sms', status: s.status,
+      profileIds: p?.profileIds ?? [],
       till: s.phone, amne: null, text: s.body ?? '', at: s.created_at, bilagor: [],
       personKey: p?.key ?? null, namn: p ? visningsnamn(p) : null, kategori: p ? kategori(p, klara) : null,
     };
@@ -307,6 +309,7 @@ export async function GET(request: NextRequest) {
       const visa = sista ?? { kanal: utkast[0].kanal, riktning: 'out' as const, text: utkast[0].text, amne: utkast[0].amne ?? null, at: utkast[0].at };
       konversationer.push({
         key: p.key,
+        profileIds: p.profileIds,
         namn: visningsnamn(p),
         email: p.email,
         phone: p.phone,
