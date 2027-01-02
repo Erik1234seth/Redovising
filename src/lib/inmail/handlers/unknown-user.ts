@@ -42,8 +42,8 @@ ${prisRegel
   ? `Personen har rätt till det tidigare priset. Lägg med registreringslänken (${registrationLink}) om de tydligt vill komma igång eller skapa konto, eller när priset tas upp i svaret, och sätt då includeLink till true. Skriv då att länken är för att få det tidigare priset och att de ska registrera sig via just den. Använd aldrig den vanliga registreringslänken. Annars svarar du bara på frågan.`
   : `Lägg bara med registreringslänken (${registrationLink}) om de tydligt vill komma igång eller skapa konto, och sätt då includeLink till true. Annars svarar du bara på frågan.`} Andra länkar får du bara använda om de står i länkregistret och passar frågan.
 ${attachmentNames.length ? `
-Personen har bifogat filer. De är redan sparade, och att vi tagit emot dem bekräftas automatiskt i ett eget stycke efter ditt svar. Nämn inte filerna och ställ inga frågor om dem.
-Innehåller mejltexten ingen egen fråga eller begäran utöver filerna (tom text, bara en hälsning eller signatur, "se bifogat" och liknande), sätt message till en tom sträng och includeLink till false. Då skickas bara bekräftelsen.
+Personen har bifogat filer. Bekräfta inte mottagandet och kommentera inte filerna om personen inte uttryckligen frågar om dem.
+Innehåller mejltexten ingen egen fråga eller begäran utöver filerna (tom text, bara en hälsning eller signatur, "se bifogat" och liknande), sätt message till en tom sträng och includeLink till false.
 ` : ''}
 ${history ? `
 Det här är ett svar i en pågående mejlkonversation, inte första kontakten. Hälsa inte som om ni aldrig pratat, och upprepa inte sådant som redan står i historiken. Har länken redan skickats behöver den inte med igen.

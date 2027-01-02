@@ -9,7 +9,6 @@ import { handleViewTransactions } from '@/lib/inmail/handlers/view-transactions'
 import { handleGeneralQuestion } from '@/lib/inmail/handlers/general-question';
 import { handleUnknownUser, noteraLeadTrad } from '@/lib/inmail/handlers/unknown-user';
 import { saveMailAttachments } from '@/lib/inmail/save-attachments';
-import { withUnderlagAck } from '@/lib/inmail/underlag-ack';
 import { arendenEfterMejl } from '@/lib/arenden/efter-mejl';
 import { sparaMejlutkast } from '@/lib/inkorg/mejlutkast';
 import { smsKontextForMejl } from '@/lib/inkorg/kontext';
@@ -31,11 +30,10 @@ const OKAND_AVSANDARE = 'Avsändaren har inget konto: ett lead, en okänd eller 
 /** Avläsning och kontroll av underlag körs efter svaret, men inom samma anrop. */
 export const maxDuration = 300;
 
-/** Svaret på mejlet, plus en bekräftelse när det kom underlag med det. */
 export async function POST(request: Request) {
   const kopia = request.clone();
   const utkastKopia = request.clone();
-  const svar = await withUnderlagAck(request, await handlePost(request.clone()));
+  const svar = await handlePost(request);
   // Ger mejlet något vi ska göra senare blir det ett ärende, efter svaret
   arendenEfterMejl(kopia, svar);
   // Svaret blir ett utkast i adminpanelens inkorg, inte i Gmail
@@ -219,7 +217,6 @@ async function handlePost(request: Request) {
 
       default:
         // Filer utan begriplig text är inlämnade underlag — ingen ändringsfråga.
-        // Bekräftelsen läggs på av withUnderlagAck.
         if (attachments.length) {
           return NextResponse.json({ action: 'saved_as_underlag', saved: savedUnderlag });
         }

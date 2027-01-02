@@ -31,6 +31,7 @@ import { cleanBody } from '@/lib/inmail/clean-body';
 const MODELL = 'gpt-6.2-sol';
 /** AI:ns svar när underlaget är komplett och kunden inte frågar något. Då skrivs inget utkast. */
 const INGET_SVAR = 'INGET_SVAR';
+const SVARSREGEL = `Skriv inget svar om kunden bara skickar in underlag eller svarar på våra frågor. Returnera då exakt ${INGET_SVAR} och ingenting annat. Om kunden ställer en fråga eller ber om något som behöver ett svar, svara bara på det. Bekräfta mottagandet endast om kunden uttryckligen ber om det.`;
 
 interface Profil { id: string; full_name: string; email: string }
 
@@ -60,7 +61,7 @@ const arBokford = (f: FilRad) => !!f.verifikationer_inlagda_at && !f.verifikatio
 /**
  * Kundens egna underlag: inte de vi skickat, och inte övriga filer som en
  * NE-bilaga eller ett avtal — dem finns det inget att kontrollera i. Med
- * medOvriga kommer de med ändå, för svaret som ska bekräfta att vi fått dem.
+ * medOvriga kommer de med ändå, så att de kan identifieras vid frågor.
  */
 async function kundensFiler(supabase: SupabaseClient, userId: string, { medOvriga = false } = {}): Promise<FilRad[]> {
   const { data, error } = await supabase.from('bokforing_underlag')
@@ -276,7 +277,7 @@ export async function korUnderlagsomgang(supabase: SupabaseClient, _bas: string,
     console.error('[underlag-kontroll]', fel);
     await supabase.from('mejl_utkast').insert({
       till_email: jobb.avsandare.trim().toLowerCase(), amne: jobb.amne || null,
-      text: 'Hej!\n\nTack för ditt mejl. Vi tittar på underlaget och återkommer.',
+      text: '',
       gmail_thread_id: jobb.threadId, svar_pa_message_id: jobb.messageId, kalla: jobb.kalla ?? 'ai', fel,
     }).then(() => {}, () => {});
     return;
@@ -337,9 +338,7 @@ async function svara(supabase: SupabaseClient, profil: Profil, opts: UnderlagsJo
 
   // Skickar kunden bara underlag, eller svarar på våra frågor, behövs inget
   // svar. Då skrivs inget utkast. När Erik själv bett om ett utkast skrivs det ändå.
-  const inget = opts.kalla !== 'manuell'
-    ? `\n\nINGET SVAR BEHÖVS om kunden bara skickar in underlag eller svarar på våra frågor: kunden behöver ingen bekräftelse. Svara då med exakt ${INGET_SVAR} och ingenting annat. Skriv ett vanligt svar bara om kunden i mejlet ställer en fråga eller ber om något som behöver ett svar, och svara då bara på det.`
-    : '';
+  const inget = opts.kalla !== 'manuell' ? `\n\n${SVARSREGEL}` : '';
 
   const svar = await handleGeneralQuestion({
     supabase, profile: profil, subject: opts.amne, body: opts.text, messageId: opts.messageId,
@@ -374,10 +373,12 @@ async function reservutkast(supabase: SupabaseClient, profil: Profil, opts: Unde
   const fel = `Underlagsflödet misslyckades (${message}) — titta på underlaget i personkortet innan du skickar.`;
   const reserv = await handleGeneralQuestion({
     supabase, profile: profil, subject: opts.amne, body: opts.text, emailHistory: opts.historik, messageId: opts.messageId,
+    underlagKontext: opts.kalla !== 'manuell' ? SVARSREGEL : undefined,
   }).catch(() => null);
+  const text = reserv?.replyBody?.trim() ?? '';
+  if (opts.kalla !== 'manuell' && text.includes(INGET_SVAR)) return;
   await supabase.from('mejl_utkast').insert({
-    till_email: email, amne: opts.amne || null,
-    text: reserv?.replyBody?.trim() || 'Hej!\n\nTack för ditt mejl. Vi tittar på underlaget och återkommer.',
+    till_email: email, amne: opts.amne || null, text,
     gmail_thread_id: opts.threadId, svar_pa_message_id: opts.messageId, kalla: opts.kalla ?? 'ai', fel,
   }).then(() => kastaErsatt(supabase, opts), () => {});
 }

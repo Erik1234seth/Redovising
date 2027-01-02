@@ -9,7 +9,6 @@ import { handleViewTransactions } from '@/lib/inmail/handlers/view-transactions'
 import { handleUnknownUser, noteraLeadTrad } from '@/lib/inmail/handlers/unknown-user';
 import { handleGeneralQuestion } from '@/lib/inmail/handlers/general-question';
 import { saveMailAttachments } from '@/lib/inmail/save-attachments';
-import { withUnderlagAck } from '@/lib/inmail/underlag-ack';
 import { arendenEfterMejl } from '@/lib/arenden/efter-mejl';
 import { sparaMejlutkast } from '@/lib/inkorg/mejlutkast';
 import { smsKontextForMejl } from '@/lib/inkorg/kontext';
@@ -31,11 +30,10 @@ const OKAND_AVSANDARE = 'Avsändaren har inget konto: ett lead, en okänd eller 
 /** Avläsning och kontroll av underlag körs efter svaret, men inom samma anrop. */
 export const maxDuration = 300;
 
-/** Svaret på mejlet, plus en bekräftelse när det kom underlag med det. */
 export async function POST(request: Request) {
   const kopia = request.clone();
   const utkastKopia = request.clone();
-  const svar = await withUnderlagAck(request, await handlePost(request.clone()));
+  const svar = await handlePost(request);
   // Ger mejlet något vi ska göra senare blir det ett ärende, efter svaret
   arendenEfterMejl(kopia, svar);
   // Svaret blir ett utkast i adminpanelens inkorg, inte i Gmail
@@ -115,7 +113,7 @@ async function handlePost(request: Request) {
     }
 
     // AI-medarbetaren tar över svaret, underlagsflödet och kund_svar_at
-    // (@/lib/agent). Bilagorna är redan sparade och kvitteras av withUnderlagAck.
+    // (@/lib/agent). Bilagorna är redan sparade.
     if (agentPa() && await laggJobb({ typ: 'mejl', personKey: profile.email || senderEmail, userId: profile.id, ref: { typ: 'mejl', id: messageId, fran: senderEmail, text: driveText(body.drive) } })) {
       return NextResponse.json({ action: 'agent' });
     }
@@ -221,7 +219,6 @@ async function handlePost(request: Request) {
       case 'UNCLEAR':
       default:
         // Filer utan begriplig text är inlämnade underlag, inget att fråga om.
-        // Bekräftelsen läggs på av withUnderlagAck.
         if (attachments.length) {
           return NextResponse.json({ action: 'saved_as_underlag', saved: savedUnderlag });
         }

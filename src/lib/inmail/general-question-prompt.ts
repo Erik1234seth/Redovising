@@ -301,7 +301,7 @@ Regler:
 ${attachmentNames.length ? `
 Om kunden har bifogat filer:
 
-Kunden har bifogat filer (${attachmentNames.join(', ')}). Filerna sparas och hanteras separat och mottagandet bekräftas automatiskt efter ditt svar. Svara därför endast på kundens fråga. Nämn inte filerna, kommentera inte deras innehåll och ställ inga frågor om dem, om inte kundens fråga uttryckligen gäller filerna.
+Kunden har bifogat filer (${attachmentNames.join(', ')}). Filerna hanteras separat. Svara bara på kundens fråga. Bekräfta inte mottagandet och kommentera inte filerna om kunden inte uttryckligen frågar om dem.
 ` : ''}
 DEL 6 – TECKEN OCH AVSLUTNING
 
