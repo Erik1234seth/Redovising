@@ -45,7 +45,16 @@ const nextConfig: NextConfig = {
   turbopack: {},
   // Prisförklaringen låg först på /varfor-sa-billigt (sitelänk i Google Ads).
   async redirects() {
-    return [{ source: '/varfor-sa-billigt', destination: '/prisforklaring', permanent: true }];
+    return [
+      { source: '/varfor-sa-billigt', destination: '/prisforklaring', permanent: true },
+      // Kundens rapporter ligger på en sida sedan 2026-12-28, rapporten väljs med ?r=
+      ...Object.entries({
+        resultatrapport: 'resultat', balansrapport: 'balans', momsredovisning: 'moms', moms: 'moms', kontosaldo: 'huvudbok',
+        transaktionslista: 'verifikationer', historik: 'resultat', 'preliminar-skatt': 'resultat', 'ne-bilaga': 'ne',
+      }).map(([gammal, r]) => ({ source: `/rapporter/${gammal}`, destination: `/rapporter?r=${r}`, permanent: false })),
+      // Bokslutsformulären sparar ingenting och är dolda tills de gör det
+      { source: '/rapporter/bokslut/:sida*', destination: '/rapporter', permanent: false },
+    ];
   },
 };
 

@@ -3,7 +3,8 @@
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { MomsFil, momsForPeriod } from '../_momsfil';
+import { MomsFil } from '../_momsfil';
+import { momsForPeriod } from '@/lib/moms/period';
 import { NeBilaga } from '../_ne';
 import { PeriodiskSammanstallning } from '../_periodisk';
 import { RAKNA_OM } from '../_nav-menu';

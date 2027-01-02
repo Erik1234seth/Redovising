@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { bankFalt, type BankFalt } from './bank/falt';
 import type { EbTransaktion } from './bank/enablebanking';
+import { arMomsavrakning } from './moms/eskd';
 
 /**
  * Det kundens startsida och kontovy visar: checklistan, bankkontona med vad
@@ -257,7 +258,8 @@ export interface Arsoversikt {
 /**
  * Året hittills ur huvudboken, räknat som byråns rapporter (admin/_rapporter):
  * debet positivt, borttagna och tillagda rader räknas inte. Intäkter är
- * klass 3, kostnaderna klass 4–8 utom bokslutets resultatkonto 8999.
+ * klass 3, kostnaderna klass 4–8 utom bokslutets resultatkonto 8999. Momsavräkningen
+ * mot 2650 räknas inte in i momsen, som i kundens rapporter.
  */
 export async function arsoversikt(supabase: SupabaseClient, userId: string, idag = new Date()): Promise<Arsoversikt> {
   const ar = idag.getFullYear();
@@ -274,13 +276,14 @@ export async function arsoversikt(supabase: SupabaseClient, userId: string, idag
   let moms = 0;
   for (const v of ver) {
     const m = manader[Number(v.datum.slice(5, 7)) - 1];
+    const avrakning = arMomsavrakning(v.verifikation_rader ?? []);
     for (const r of v.verifikation_rader ?? []) {
       if (r.borttagen || r.tillagd) continue;
       const k = Number(r.konto);
       const b = Number(r.belopp);
       if (k >= 3000 && k <= 3999) { intakter -= b; m.intakter -= b; }
       else if (k >= 4000 && k <= 8989) { kostnader += b; m.kostnader += b; }
-      else if (k >= 2610 && k <= 2649) moms -= b;
+      else if (!avrakning && k >= 2610 && k <= 2649) moms -= b;
     }
   }
   const avrunda = (n: number) => Math.round(n * 100) / 100;

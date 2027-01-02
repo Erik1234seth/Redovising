@@ -27,12 +27,12 @@ const guides = [
   },
   {
     title: 'Förstå dina rapporter',
-    desc: 'NE-bilagan, momsrapporten och preliminär skatt fylls i automatiskt när du bokför.',
+    desc: 'Resultat, balans och moms räknas ur det vi bokfört, så att du alltid ser hur det går.',
     icon: 'M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z',
-    href: '/rapporter/ne-bilaga',
+    href: '/rapporter',
     color: BRAND.green,
     bg: BRAND.mintSurface,
-    steps: ['Bokför dina transaktioner löpande', 'Öppna Rapporter i menyn', 'Exportera som PDF vid behov'],
+    steps: ['Skicka in dina underlag löpande', 'Öppna Rapporter i menyn', 'Ladda ner som PDF vid behov'],
   },
   {
     title: 'Lager & Inventarier',
@@ -76,9 +76,9 @@ const faqItems = [
     bg: BRAND.mintSurface,
     icon: 'M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z',
     items: [
-      { q: 'Vad är en NE-bilaga?', a: 'NE-bilagan är en blankett från Skatteverket som bifogas till din inkomstdeklaration (INK1). Den sammanfattar årets intäkter och kostnader i din enskilda firma. Enkla Bokslut fyller i den automatiskt utifrån dina bokförda transaktioner — du hittar den under Rapporter → NE-bilaga.' },
-      { q: 'Hur redovisar jag moms?', a: 'Under Rapporter → Momsrapport ser du hur mycket utgående moms (från försäljning) och ingående moms (från inköp) du har. Skillnaden är det du betalar till eller får tillbaka från Skatteverket. Rapporten uppdateras automatiskt.' },
-      { q: 'Vad är preliminär skatt?', a: 'En uppskattning av den inkomstskatt du förväntas betala för året. Under Rapporter → Preliminär skatt ser du beräknat överskott, egenavgifter (ca 28,97%) och total beräknad skatt. Observera att detta är en uppskattning — Skatteverket beräknar den slutliga skatten.' },
+      { q: 'Vad är en NE-bilaga?', a: 'NE-bilagan är en blankett från Skatteverket som bifogas till din inkomstdeklaration (INK1). Den sammanfattar årets intäkter och kostnader i din enskilda firma. Vi gör den åt dig. När bokslutet är klart och bilagan är inlämnad finns den under Rapporter → NE-bilaga.' },
+      { q: 'Hur redovisar jag moms?', a: 'Under Rapporter → Momsrapport ser du hur mycket utgående moms (från försäljning) och ingående moms (från inköp) du har. Skillnaden är det du betalar till eller får tillbaka från Skatteverket. Rapporten visar det vi bokfört hittills.' },
+      { q: 'Vad är preliminär skatt?', a: 'En uppskattning av den inkomstskatt du förväntas betala för året. Utgå från resultatet under Rapporter → Resultatrapport. Skatteverket beräknar den slutliga skatten.' },
       { q: 'Vilka momssatser finns?', a: '25% – de flesta varor och tjänster\n12% – livsmedel och hotell\n6% – böcker, tidningar och persontransport\n\nOm du är osäker kan du skriva 0 i momsbeloppet vid bokföring, så räknar systemet ut det.' },
     ],
   },

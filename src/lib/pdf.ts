@@ -1,5 +1,5 @@
 import { jsPDF } from 'jspdf';
-import { fmtKr } from './rapporter';
+import { fmtCell, fmtKr, type Rapporttabell, type Tabellrad } from './rapporter';
 import { BRAND } from './brand';
 
 function rgb(hex: string): [number, number, number] {
@@ -11,11 +11,14 @@ const NAV_BG = rgb(BRAND.navy);
 /** Förlust och minusbelopp. */
 const MINUS = rgb(BRAND.error);
 const SLATE_700: [number, number, number] = [51, 65, 85];
+const SLATE_500: [number, number, number] = [71, 85, 105];
 const SLATE_400: [number, number, number] = [148, 163, 184];
 const SLATE_100: [number, number, number] = [241, 245, 249];
 const WHITE: [number, number, number] = [255, 255, 255];
 const EMERALD: [number, number, number] = [5, 150, 105];
-const RED: [number, number, number] = [239, 68, 68];
+
+/** Helvetica i jsPDF saknar U+2212 (minus) och smala mellanslag, som Intl skriver. */
+const utskrivbar = (t: string) => t.replace(/\u2212/g, '-').replace(/[\u00a0\u202f]/g, ' ');
 
 function createDoc() {
   return new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
@@ -92,233 +95,77 @@ function drawTotalRow(doc: jsPDF, left: string, right: string, y: number, color:
   return y + 9;
 }
 
-// ─── Resultatrapport ───────────────────────────────────────────────────────────
-export function exportResultatrapportPDF(data: {
-  intäkterRader: { namn: string; belopp: number }[];
-  kostnadRader: { namn: string; belopp: number }[];
-  sumIntäkter: number;
-  sumKostnader: number;
-  rörelseresultat: number;
-}, period: string) {
-  const doc = createDoc();
-  drawHeader(doc, 'Resultatrapport', period);
-
-  let y = 36;
-
-  y = drawSectionHeader(doc, 'Intäkter', y);
-  for (const r of data.intäkterRader) {
-    if (y > 270) { doc.addPage(); y = 14; }
-    y = drawTableRow(doc, r.namn, fmtKr(r.belopp), y);
-  }
-  y = drawTotalRow(doc, 'Summa intäkter', fmtKr(data.sumIntäkter), y + 1);
-
-  y += 6;
-  y = drawSectionHeader(doc, 'Kostnader', y);
-  for (const r of data.kostnadRader) {
-    if (y > 270) { doc.addPage(); y = 14; }
-    y = drawTableRow(doc, r.namn, fmtKr(r.belopp), y);
-  }
-  y = drawTotalRow(doc, 'Summa kostnader', fmtKr(data.sumKostnader), y + 1);
-
-  y += 6;
-  const resColor: [number,number,number] = data.rörelseresultat >= 0 ? EMERALD : MINUS;
-  drawTotalRow(doc, 'Rörelseresultat', fmtKr(data.rörelseresultat), y, resColor);
-
-  drawFooter(doc);
-  doc.save(`Resultatrapport_${period.replace(/\s/g, '_')}.pdf`);
+// ─── Kundens rapporter ───────────────────────────────────────────────────────
+/** En rapport ur kundportalen (@/lib/rapporter) som PDF. */
+export function exportRapportPDF(titel: string, period: string, tabell: Rapporttabell, firma: string) {
+  byggRapportPDF(titel, period, tabell, firma).save(`${titel}_${period}.pdf`.replace(/\s+/g, '_'));
 }
 
-// ─── Balansrapport ─────────────────────────────────────────────────────────────
-export function exportBalansrapportPDF(data: {
-  tillgångar: { konto: string; namn: string; saldo: number }[];
-  skulderEK: { konto: string; namn: string; saldo: number }[];
-  periodresltat: number;
-  sumTillgångar: number;
-  sumSkulderEKMedResultat: number;
-  year: number;
-}) {
+/** Själva dokumentet — skilt från nedladdningen så att det går att prova. */
+export function byggRapportPDF(titel: string, period: string, tabell: Rapporttabell, firma: string): jsPDF {
   const doc = createDoc();
-  drawHeader(doc, 'Balansrapport', `Räkenskapsår ${data.year} · ${new Date().toLocaleDateString('sv-SE')}`);
-
-  let y = 36;
-
-  // Tillgångar
-  y = drawSectionHeader(doc, 'Anläggningstillgångar (1000–1499)', y);
-  const anlagg = data.tillgångar.filter(k => parseInt(k.konto) < 1500);
-  for (const k of anlagg) {
-    if (y > 270) { doc.addPage(); y = 14; }
-    y = drawTableRow(doc, `${k.konto}  ${k.namn}`, fmtKr(k.saldo), y);
-  }
-
-  y += 3;
-  y = drawSectionHeader(doc, 'Omsättningstillgångar (1500–1999)', y);
-  const omsTillg = data.tillgångar.filter(k => parseInt(k.konto) >= 1500);
-  for (const k of omsTillg) {
-    if (y > 270) { doc.addPage(); y = 14; }
-    y = drawTableRow(doc, `${k.konto}  ${k.namn}`, fmtKr(k.saldo), y);
-  }
-  y = drawTotalRow(doc, 'Summa tillgångar', fmtKr(data.sumTillgångar), y + 1);
-
-  y += 8;
-
-  // Skulder & EK
-  y = drawSectionHeader(doc, 'Eget kapital (2000–2099)', y);
-  const ek = data.skulderEK.filter(k => parseInt(k.konto) < 2100);
-  for (const k of ek) {
-    if (y > 270) { doc.addPage(); y = 14; }
-    y = drawTableRow(doc, `${k.konto}  ${k.namn}`, fmtKr(k.saldo), y);
-  }
-
-  y += 3;
-  y = drawSectionHeader(doc, 'Kortfristiga skulder (2100–2999)', y);
-  const skulder = data.skulderEK.filter(k => parseInt(k.konto) >= 2100);
-  for (const k of skulder) {
-    if (y > 270) { doc.addPage(); y = 14; }
-    y = drawTableRow(doc, `${k.konto}  ${k.namn}`, fmtKr(k.saldo), y);
-  }
-
-  if (data.periodresltat !== 0) {
-    y = drawTableRow(doc, 'Årets resultat (ej bokfört)', fmtKr(data.periodresltat), y, {
-      valueColor: data.periodresltat >= 0 ? EMERALD : RED,
-    });
-  }
-
-  drawTotalRow(doc, 'Summa skulder & eget kapital', fmtKr(data.sumSkulderEKMedResultat), y + 1);
-
-  drawFooter(doc);
-  doc.save(`Balansrapport_${data.year}.pdf`);
-}
-
-// ─── Momsredovisning ───────────────────────────────────────────────────────────
-export function exportMomsredovisningPDF(data: {
-  utgåendeMoms: number;
-  ingåendeMoms: number;
-  netto: number;
-  moms25: number;
-  moms12: number;
-  moms6: number;
-}, period: string) {
-  const doc = createDoc();
-  drawHeader(doc, 'Momsredovisning', period);
-
-  let y = 36;
-
-  y = drawSectionHeader(doc, 'Utgående moms', y);
-  y = drawTableRow(doc, 'Ruta 05 — Utgående moms 25%', fmtKr(data.moms25), y);
-  y = drawTableRow(doc, 'Ruta 06 — Utgående moms 12%', fmtKr(data.moms12), y);
-  y = drawTableRow(doc, 'Ruta 07 — Utgående moms 6%', fmtKr(data.moms6), y);
-  y = drawTotalRow(doc, 'Summa utgående moms', fmtKr(data.utgåendeMoms), y + 1);
-
-  y += 6;
-  y = drawSectionHeader(doc, 'Ingående moms', y);
-  y = drawTableRow(doc, 'Ruta 48 — Ingående moms', fmtKr(data.ingåendeMoms), y);
-  y = drawTotalRow(doc, 'Summa ingående moms', fmtKr(data.ingåendeMoms), y + 1);
-
-  y += 8;
-  const nettoColor: [number,number,number] = data.netto <= 0 ? EMERALD : MINUS;
-  drawTotalRow(doc, data.netto <= 0 ? 'Moms att få tillbaka' : 'Moms att betala', fmtKr(Math.abs(data.netto)), y, nettoColor);
-
-  drawFooter(doc);
-  doc.save(`Momsredovisning_${period.replace(/\s/g, '_')}.pdf`);
-}
-
-// ─── NE-bilaga ─────────────────────────────────────────────────────────────────
-export function exportNEBilagaPDF(rows: { kod: string; label: string; value: number; bold?: boolean }[], year: number) {
-  const doc = createDoc();
-  drawHeader(doc, 'NE-bilaga', `Räkenskapsår ${year}`);
-
-  let y = 36;
-  y = drawSectionHeader(doc, 'Resultaträkning', y);
-
-  for (const row of rows) {
-    const valueColor: [number,number,number] | undefined = row.bold
-      ? (row.value >= 0 ? EMERALD : MINUS)
-      : undefined;
-    y = drawTableRow(doc, `${row.kod.padEnd(4)}  ${row.label}`, fmtKr(row.value), y, {
-      bold: row.bold,
-      valueColor,
-      shade: row.bold,
-    });
-  }
-
-  y += 8;
-  doc.setFontSize(8);
-  doc.setFont('helvetica', 'normal');
-  doc.setTextColor(...SLATE_400);
-  doc.text('Denna NE-bilaga är preliminär och ska granskas av en revisor innan inlämning till Skatteverket.', 14, y);
-
-  drawFooter(doc);
-  doc.save(`NE-bilaga_${year}.pdf`);
-}
-
-// ─── Kontosaldo ────────────────────────────────────────────────────────────────
-export function exportKontosaldoPDF(
-  grupper: Record<string, { konto: string; namn: string; saldo: number; debet: number; kredit: number }[]>,
-  year: number
-) {
-  const doc = createDoc();
-  drawHeader(doc, 'Kontosaldo', `Per ${new Date().toLocaleDateString('sv-SE')} · ${year}`);
-
-  let y = 36;
-
-  for (const [klass, kontor] of Object.entries(grupper).sort()) {
-    if (y > 260) { doc.addPage(); y = 14; }
-    y = drawSectionHeader(doc, `Klass ${klass}`, y);
-    for (const k of kontor) {
-      if (y > 270) { doc.addPage(); y = 14; }
-      // Draw konto + namn on left, Dr/Cr small, saldo right
-      doc.setFontSize(8.5);
-      doc.setFont('helvetica', 'normal');
-      doc.setTextColor(71, 85, 105);
-      doc.text(`${k.konto}  ${k.namn}`, 17, y + 5.5);
-      doc.setFontSize(7);
-      doc.setTextColor(...SLATE_400);
-      doc.text(`Dr ${fmtKr(k.debet)} / Cr ${fmtKr(k.kredit)}`, 120, y + 5.5);
-      doc.setFontSize(8.5);
-      doc.setFont('helvetica', 'bold');
-      doc.setTextColor(...SLATE_700);
-      doc.text(fmtKr(k.saldo), 193, y + 5.5, { align: 'right' });
-      doc.setDrawColor(226, 232, 240);
-      doc.line(14, y + 7.5, 196, y + 7.5);
-      y += 7.5;
-    }
-    y += 2;
-  }
-
-  drawFooter(doc);
-  doc.save(`Kontosaldo_${year}.pdf`);
-}
-
-// ─── Transaktionslista ─────────────────────────────────────────────────────────
-export function exportTransaktionslistaPDF(
-  transaktioner: { datum: string; beskrivning: string; belopp: number; haendelse_typ: string; ai_debit_konto?: string | null; ai_kredit_konto?: string | null }[],
-  period: string
-) {
-  const doc = createDoc();
-  drawHeader(doc, 'Transaktionslista', period);
-
-  let y = 36;
-  y = drawSectionHeader(doc, `${transaktioner.length} transaktioner`, y);
-
-  for (const t of transaktioner) {
-    if (y > 272) { doc.addPage(); y = 14; }
-    const isIn = t.haendelse_typ === 'kund-betalat';
-    doc.setFontSize(8.5);
+  drawHeader(doc, titel, firma ? `${firma} · ${period}` : period);
+  const antal = tabell.kolumner.length;
+  const kolumn = 30;
+  /** Högerkanten för värdekolumn i. */
+  const hoger = (i: number) => 193 - (antal - 1 - i) * kolumn;
+  const kapa = (text: string, bredd: number) => {
+    if (doc.getTextWidth(text) <= bredd) return text;
+    let t = text;
+    while (t && doc.getTextWidth(`${t}…`) > bredd) t = t.slice(0, -1);
+    return `${t.trimEnd()}…`;
+  };
+  let y = 34;
+  const kolumnrubriker = () => {
+    doc.setFontSize(7.5);
     doc.setFont('helvetica', 'normal');
-    doc.setTextColor(71, 85, 105);
-    doc.text(t.datum, 17, y + 5.5);
-    const desc = t.beskrivning.length > 55 ? t.beskrivning.slice(0, 55) + '…' : t.beskrivning;
-    doc.text(desc, 42, y + 5.5);
-    doc.setFont('helvetica', 'bold');
-    doc.setTextColor(...(isIn ? EMERALD : RED));
-    doc.text((isIn ? '+' : '-') + fmtKr(Math.abs(t.belopp)), 193, y + 5.5, { align: 'right' });
-    doc.setDrawColor(226, 232, 240);
-    doc.line(14, y + 7.5, 196, y + 7.5);
-    y += 7.5;
-  }
+    doc.setTextColor(...SLATE_400);
+    tabell.kolumner.forEach((k, i) => doc.text(k, hoger(i), y + 4, { align: 'right' }));
+    y += 7;
+  };
+  const plats = (hojd: number) => { if (y + hojd > 280) { doc.addPage(); y = 14; kolumnrubriker(); } };
+  const rad = (r: Tabellrad, indrag: number) => {
+    const summa = r.slag === 'summa';
+    const hojd = indrag ? 5.5 : 7.5;
+    // En rubrik ska inte stå ensam längst ner på sidan
+    plats(r.slag === 'rubrik' ? 22 : hojd);
+    if (r.slag === 'rubrik') { y = drawSectionHeader(doc, r.namn, y + 2); return; }
+    if (summa) { doc.setFillColor(...SLATE_100); doc.rect(14, y, 182, hojd, 'F'); }
+    doc.setFontSize(indrag ? 7.5 : 9);
+    doc.setFont('helvetica', summa ? 'bold' : 'normal');
+    doc.setTextColor(...(summa ? SLATE_700 : SLATE_500));
+    const bas = y + hojd - 2;
+    const vansterkant = 17 + indrag;
+    const kodbredd = r.kod ? doc.getTextWidth(`${r.kod}  `) : 0;
+    if (r.kod) doc.text(r.kod, vansterkant, bas);
+    // Texten får gå in under tomma kolumner, men aldrig in i ett värde
+    const forsta = r.v.findIndex((x) => x !== '');
+    const slut = forsta < 0 ? 193 : hoger(forsta) - kolumn + 2;
+    doc.text(kapa(utskrivbar(r.namn), slut - vansterkant - kodbredd), vansterkant + kodbredd, bas);
+    r.v.forEach((x, i) => {
+      if (typeof x === 'number' && x < 0) doc.setTextColor(...MINUS); else doc.setTextColor(...(summa ? SLATE_700 : SLATE_500));
+      doc.text(utskrivbar(fmtCell(x, tabell.oren)), hoger(i), bas, { align: 'right' });
+    });
+    if (!indrag) { doc.setDrawColor(226, 232, 240); doc.line(14, y + hojd, 196, y + hojd); }
+    y += hojd;
+  };
 
+  kolumnrubriker();
+  for (const r of tabell.rader) {
+    rad(r, 0);
+    if (tabell.underIPdf) for (const u of r.under ?? []) rad(u, 6);
+  }
+  for (const not of tabell.noter) {
+    doc.setFontSize(8);
+    doc.setFont('helvetica', 'normal');
+    const rader = doc.splitTextToSize(utskrivbar(not), 182) as string[];
+    if (y + 5 + rader.length * 4 > 280) { doc.addPage(); y = 14; }
+    doc.setTextColor(...SLATE_400);
+    doc.text(rader, 14, y + 6);
+    y += 4 + rader.length * 4;
+  }
   drawFooter(doc);
-  doc.save(`Transaktionslista_${period.replace(/\s/g, '_')}.pdf`);
+  return doc;
 }
 
 // ─── Förenklat årsbokslut (K1) ─────────────────────────────────────────────────
